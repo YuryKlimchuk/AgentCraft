@@ -72,6 +72,7 @@ OpenSpec.
 | D8 | **Формат хранения**: Markdown + плоский YAML-frontmatter (скаляры и списки). Никаких DSL, JSON-схем, генераторов, вложенных структур в frontmatter | простота; frontmatter `pi-subagents` парсится упрощённо |
 | D9 | **Тесты без внешних зависимостей**: Node (встроенный `node --test` или автономный скрипт) + bash. Мини-парсер frontmatter пишем сами (плоский подмножество YAML) | репозиторий остаётся dependency-free |
 | D10 | **Статусы Quality Gate**: `PASSED` / `FAILED` / `BLOCKED` / `NOT_APPLICABLE`; `NOT_APPLICABLE` — только если разрешён правилами конкретного QG; отсутствие проверки ≠ `PASSED`; обязательный QG нельзя пропустить или объявить пройденным без доказательств; исключение — только явное решение человека, зафиксированное в артефакте | §5.4 ТЗ |
+| D11 | **Метрики и стоимость обязательны.** Платформенная реализация обязана предоставлять по каждому запуску агента: длительность, токены, стоимость в деньгах, число ходов, число вызовов инструментов, модель. Каждый workflow завершается отчётом со сводной таблицей «шаг → агент → модель → время → токены → стоимость → инструменты → ходы» и итогом. Ядро задаёт требование и формат отчёта; конкретные поля/API платформы — в `platforms/<name>/README.md` (у Pi — из результата запуска субагента) | требование пользователя: каждый прогон должен быть виден в деньгах и времени; без этого нельзя сравнивать модели/агентов и понимать цену сценария |
 
 ### Отложено (НЕ в этой итерации)
 
@@ -116,7 +117,9 @@ AgentCraft/
 ├── platforms/
 │   ├── README.md                  # контракт платформенной реализации (обязанности любой платформы)
 │   └── pi/
-│       ├── README.md              # установка/обновление, маппинг access → tools, сборка
+│       ├── README.md              # установка/обновление, маппинг access → tools, сборка,
+│       │                          # источник метрик (результат субагента: durationMs, totalTokens,
+│       │                          # totalCost, turnCount, toolCount, model) см. D11
 │       └── agents/<id>.md         # 7 файлов: ТОЛЬКО Pi-frontmatter
 ├── docs/                          # документация сопровождающего (в целевые репо не копируется)
 │   ├── architecture.md            # сущности, связи, границы, принципы
@@ -248,7 +251,11 @@ skills: software-design, domain-modeling, codebase-design
 
 Описать контракт сценария (файлов сценариев нет):
 `id`, `title`, `agents`, `gates`, `human-checkpoints`, `integrations`; body-секции: `Purpose`,
-`When to use / When not to use`, `Inputs`, `Steps` (таблица: # | Agent | Inputs | Outputs | Gate(s) | Handoff condition | On failure → куда), `Human decision points`, `Required artifacts`, `Completion criteria`, `Blockers and escalation`.
+`When to use / When not to use`, `Inputs`, `Steps` (таблица: # | Agent | Inputs | Outputs | Gate(s) | Handoff condition | On failure → куда), `Human decision points`, `Required artifacts`, `Completion criteria`, `Blockers and escalation`, `Completion report`.
+
+`Completion report` — обязательная секция: отчёт о выполнении со сводной таблицей метрик
+(`Step | Agent | Model | Duration | Tokens | Cost | Tool calls | Turns` + итоговая строка).
+Модель QG — в `quality-gates/README.md`; требование к метрикам — D11.
 Колонка `Gate(s)` шага — QG, прохождение которых означает завершение шага (обязательные —
 блокирующие). Явно: workflow — описание, не исполняемый процесс; в нём нет state-файлов,
 телеметрии, инструкций `subagent()`.
@@ -258,7 +265,9 @@ skills: software-design, domain-modeling, codebase-design
 Обязанности любой реализации: (1) агент получает полный текст контракта; (2) агент получает
 ровно назначенные skills; (3) полномочия соответствуют `access`; (4) QG и workflows доступны
 как файлы; (5) есть способ запустить сценарий; (6) установка/обновление не разрушает
-пользовательские файлы.
+пользовательские файлы; (7) по каждому запуску агента платформа предоставляет метрики
+выполнения (длительность, токены, стоимость в деньгах, ходы, вызовы инструментов, модель) —
+для отчёта `Completion report` (§5.5, D11).
 
 ---
 
@@ -371,6 +380,10 @@ curl -fsSL https://raw.githubusercontent.com/YuryKlimchuk/AgentCraft/master/inst
 - [ ] `install.sh` раскатывает репозиторий одной командой: скачивает (или берёт `AGENTCRAFT_SOURCE`),
       запускает `setup.sh`, удаляет временные файлы.
 - [ ] Модели QG и Workflow описывают привязку «QG → шаг workflow» и расширяемость библиотеки workflow.
+- [ ] `workflows/README.md` определяет `Completion report` с таблицей метрик
+      (шаг → агент → модель → время → токены → стоимость → инструменты → ходы + итог);
+      `platforms/README.md` требует метрики от платформы; `platforms/pi/README.md`
+      документирует источник метрик в Pi (поля результата субагента и/или аналогичные).
 - [ ] `tests/run.sh` зелёный: валидатор + setup-тесты (порт старых проверок + новые) + тест `install.sh`.
 - [ ] `README.md` и `AGENTS.md` описывают новую модель; устаревших терминов нет.
 - [ ] Документация сопровождающего: `architecture.md`, `maintainers-guide.md`, `tests.md`, ADR.
@@ -398,6 +411,7 @@ curl -fsSL https://raw.githubusercontent.com/YuryKlimchuk/AgentCraft/master/inst
 2. Сущности Quality Gates: идентификаторы, чек-листы, типы проверок, назначение агентам.
 3. Библиотека Workflows: сценарии по типам работ (новый проект с нуля, задача в существующем
    проекте, исправление бага, продуктовые/рыночные исследования, code review, ...),
-   prompt-templates для входа в сценарий.
+   prompt-templates для входа в сценарий; `Completion report` с метриками стоимости/времени
+   (требование D11 закладывается уже сейчас).
 4. Роль `market-analyst` — если продуктовая и маркетинговая работа реально разойдутся.
 5. `LICENSE`, CI, флаг `--stack` у `setup.sh`.
