@@ -1,0 +1,25 @@
+# ADR-0010: Quality Gate statuses and semantics
+
+- Status: Accepted
+- Date: 2026-12-27
+
+## Context
+
+Quality Gates need blocking semantics so a gate cannot be silently passed without
+evidence or skipped.
+
+## Decision
+
+Statuses are `PASSED`, `FAILED`, `BLOCKED`, and `NOT_APPLICABLE`:
+
+- `NOT_APPLICABLE` is allowed only when the specific QG rules permit it.
+- The absence of a check is not `PASSED`.
+- A mandatory QG cannot be skipped or declared passed without evidence.
+- The only exception is an explicit human decision recorded in the artifact as
+  `WAIVED-BY-HUMAN: <who/why>` (the gate itself stays `FAILED`).
+
+## Consequences
+
+- Gates are blocking and evidence-backed.
+- `NOT_APPLICABLE` is deliberately restricted.
+- Human overrides are explicit and recorded.

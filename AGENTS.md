@@ -1,0 +1,128 @@
+# Working on AgentCraft
+
+Instructions for people and agents who change **this repository**. They are not the
+instructions a target repository receives — that file is [`templates/AGENTS.md`](templates/AGENTS.md).
+
+## What this repository is
+
+AgentCraft is a set of **definitions** of an AI agent team: role contracts, a thin adapter
+per agent platform, the models for skills, quality gates and workflows, an optional OpenSpec
+integration, and the scripts that install all of it into a target repository.
+
+It is **not** a runtime and **not** an orchestrator. Nothing here runs agents, chains them,
+keeps state between runs, collects telemetry or manages tasks, issues or pull requests. Do
+not add code or text that does. If a change seems to need any of that, stop and raise it —
+see [`docs/architecture.md`](docs/architecture.md) for the boundaries and the reasons.
+
+## Directory map
+
+| Path | Owns | Rules |
+|---|---|---|
+| `agents/` | the platform-independent **core**: one contract per role (`<id>.md`) and the contract format (`README.md`) | no platform fields or identifiers; ten mandatory sections; see [`agents/README.md`](agents/README.md) |
+| `skills/` | the **model** for skills: layout, `SKILL.md` format, installation, assignment by name | contains only `README.md` in this release; do not add skills without a decision |
+| `quality-gates/` | the **model** for gates: fields, sections, statuses, system rules, findings format | contains only `README.md`; do not add gate entities without a decision |
+| `workflows/` | the **model** for scenarios: contract, step table, `Completion report` | contains only `README.md`; do not add scenario files without a decision |
+| `integrations/openspec/` | the optional OpenSpec integration: `README.md`, `config.yaml`, `schemas/agentcraft/` | uses OpenSpec's own mechanisms; the core never references it |
+| `platforms/README.md` | the contract every platform implementation must satisfy | — |
+| `platforms/pi/` | the Pi implementation: `README.md` (install, `access` mapping, assembly, metrics) and `agents/<id>.md` (frontmatter-only adapters) | one adapter per core agent; `description` equals the core `summary` verbatim |
+| `templates/AGENTS.md` | the neutral `AGENTS.md` installed into a target repository when it has none | must not prescribe a process |
+| `setup.sh` | assembles agents (Pi frontmatter + contract body) and installs assets into a target | offline; additive; manifest-driven `--update`; symlink-safe; never deletes |
+| `install.sh` | one-command bootstrap: download (or `AGENTCRAFT_SOURCE`), run `setup.sh`, clean up | the only script that touches the network |
+| `tests/` | `run.sh` (entry point), `validate.mjs` (asset validator), `setup/run.sh` (setup and install regression) | no external dependencies |
+| `docs/` | maintainer documentation; not installed into targets | [`architecture.md`](docs/architecture.md), [`maintainers-guide.md`](docs/maintainers-guide.md), [`tests.md`](docs/tests.md), [`decisions/`](docs/decisions/) |
+| `README.md` | positioning, quick start, components, team, status | every statement must be true for the current commit |
+
+`agents/`, `skills/`, `quality-gates/`, `workflows/` and `integrations/` together are the
+**core**; `platforms/` adapts the core; everything else serves them.
+
+## Language
+
+All documentation, contracts, scripts and comments are in **English**. The only exception is
+`PLAN.md`, the working plan of the v2 refactoring, which is removed or archived under
+`docs/decisions/` when the iteration closes.
+
+## Before every commit
+
+```bash
+bash tests/run.sh
+```
+
+The run must exit `0` with `failed: 0` in both suites. `N/A` lines are expected for entity
+types that do not exist yet (skills, gates, scenarios); `FAIL` lines are not. Do not commit
+with a failing run, and do not weaken a check to make it pass — fix the asset or raise the
+disagreement.
+
+The validator checks, among other things: frontmatter and required fields; the ten contract
+sections; `access` values; consistency of every Pi adapter with its core contract; relative
+Markdown links; platform tokens in the core; obsolete v1 identifiers anywhere; the OpenSpec
+schema. The setup suite installs into temporary directories and checks assembly,
+idempotency, non-destructiveness, symlink handling, `--update` and `install.sh`.
+
+## How to add or change an agent
+
+An agent is two files that must stay consistent. The full procedure, with templates, is in
+[`docs/maintainers-guide.md`](docs/maintainers-guide.md); the short version:
+
+1. **Core contract** `agents/<id>.md`: flat frontmatter `id`, `title`, `summary`, `access`;
+   the ten `##` sections in the fixed order, each non-empty; no platform-specific tokens;
+   escalation worded neutrally. `summary` is one sentence **without commas** — adapters and
+   the validator treat a comma-separated value as a list.
+2. **Pi adapter** `platforms/pi/agents/<id>.md`: frontmatter only. `name` = `id`;
+   `description` = `summary` character for character; `tools` and `acceptanceRole` from the
+   `access` mapping table in [`platforms/pi/README.md`](platforms/pi/README.md);
+   `thinking: high`, `systemPromptMode: replace`, `inheritProjectContext: true`,
+   `inheritSkills: false`; no `advertise`, no `skills` while no skills exist.
+3. Update the team tables: [`agents/README.md`](agents/README.md), the *Current assignment*
+   table in [`platforms/pi/README.md`](platforms/pi/README.md), and the *The agent team*
+   section of [`README.md`](README.md).
+4. If the role's outputs are inputs of other roles, update their `Inputs` sections.
+5. Run `bash tests/run.sh`.
+
+Changing an existing contract follows the same rules; if `summary` changes, the adapter's
+`description` changes with it.
+
+## Rules
+
+- **The core is platform-independent.** Nothing under `agents/`, `skills/`,
+  `quality-gates/`, `workflows/` or `integrations/` may name a platform's tools, fields,
+  escalation mechanism, package, install path or metric fields. The enforced token list is
+  `PLATFORM_TOKENS` in `tests/validate.mjs`. Platform specifics go into `platforms/<name>/`.
+- **No execution machinery anywhere.** No agent runtime, no orchestration, no workflow
+  engine, no state files, no telemetry collection, no task or pull-request management, no
+  own replacement for Pi or OpenSpec — not in scripts, not in prose that instructs agents.
+- **No external dependencies.** Scripts are bash; the validator is Node with built-in
+  modules only. No npm packages, no `yq`, no Python libraries.
+- **Storage format is Markdown plus flat YAML frontmatter** (scalars and simple lists).
+  No nested frontmatter, no DSLs, no JSON schemas, no generators; assembly is concatenation.
+- **No obsolete identifiers from v1** (its state file, process documents, stage-numbered gate
+  ids, old role names). The validator fails on them everywhere except the historical
+  documents it lists.
+- **Deferred stays deferred** until a recorded decision changes it: skills, gate entities,
+  scenario files, prompt templates, a `market-analyst` role, `LICENSE`, CI, a `--stack`
+  option, pruning on `--update`. Do not add empty directories or scaffolding "for later".
+- **Installers stay safe.** `setup.sh` must remain additive by default, update only
+  unchanged managed files via the manifest, refuse symlinks in the user's tree, refuse
+  self-install, and never delete. New install paths need setup regression tests.
+- **Every statement in documentation is true for the current commit.** Future work is
+  described only in status and roadmap sections.
+- **Links are relative** and must resolve; the validator checks them.
+
+Design reasoning lives in [`docs/architecture.md`](docs/architecture.md) and the decision
+records in [`docs/decisions/`](docs/decisions/). Procedures live in
+[`docs/maintainers-guide.md`](docs/maintainers-guide.md).
+
+## Commits
+
+One logical change per commit, message in the repository's style:
+
+```
+feat: add qa-planner contract and Pi adapter
+fix: treat commas as literal in scalar frontmatter fields
+docs: describe metrics source in platforms/pi/README.md
+test: cover install.sh with a local AGENTCRAFT_SOURCE
+refactor: split install_docs out of setup.sh main flow
+chore: untrack .idea files
+```
+
+Prefixes: `feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`; an optional scope in
+parentheses (`fix(test): …`) is fine. Run `bash tests/run.sh` before committing.
