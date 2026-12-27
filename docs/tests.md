@@ -27,7 +27,8 @@ The output ends with `passed: N, failed: N` (validator) and the setup suite's ow
 ## Validator: `tests/validate.mjs`
 
 The validator parses flat YAML frontmatter with a small in-house parser and runs
-seven groups of checks. Rules come from [PLAN.md §7](../PLAN.md).
+seven groups of checks. The rules are implemented in
+[`tests/validate.mjs`](../tests/validate.mjs) and described below.
 
 1. **Frontmatter & required fields.** Each entity type has required frontmatter
    fields; the id field must equal the file/directory name and be kebab-case.
@@ -49,12 +50,13 @@ seven groups of checks. Rules come from [PLAN.md §7](../PLAN.md).
 5. **Markdown links.** Every relative markdown link in the repository resolves to
    an existing file.
 6. **Forbidden terms, two scopes.** (a) A fixed list of platform-specific tokens
-   (the list in PLAN.md §5.1) is forbidden only inside the platform-independent
+   (the `PLATFORM_TOKENS` list in [`tests/validate.mjs`](../tests/validate.mjs)) is
+   forbidden only inside the platform-independent
    core directories: `agents/`, `skills/`, `quality-gates/`, `workflows/`,
    `integrations/`. (b) A fixed list of obsolete v1 terms — legacy
    state/telemetry/orchestrator filenames, legacy role names, and legacy numeric
-   gate identifiers — is forbidden everywhere except `PLAN.md`, `docs/decisions/`,
-   and `docs/architecture.md`. The exact lists are the `PLATFORM_TOKENS`,
+   gate identifiers — is forbidden everywhere except `docs/decisions/` and
+   `docs/architecture.md`. The exact lists are the `PLATFORM_TOKENS`,
    `V1_TERMS` and the gate-id pattern in [`tests/validate.mjs`](../tests/validate.mjs).
 7. **OpenSpec integration.** The custom schema at
    [`integrations/openspec/schemas/agentcraft/schema.yaml`](../integrations/openspec/schemas/agentcraft/schema.yaml)

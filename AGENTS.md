@@ -37,9 +37,8 @@ see [`docs/architecture.md`](docs/architecture.md) for the boundaries and the re
 
 ## Language
 
-All documentation, contracts, scripts and comments are in **English**. The only exception is
-`PLAN.md`, the working plan of the v2 refactoring, which is removed or archived under
-`docs/decisions/` when the iteration closes.
+All documentation, contracts, scripts and comments are in **English**. Architectural
+decisions are recorded as ADRs under [`docs/decisions/`](docs/decisions/).
 
 ## Before every commit
 
