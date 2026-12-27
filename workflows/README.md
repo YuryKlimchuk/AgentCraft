@@ -1,0 +1,156 @@
+# Workflows — model
+
+A **workflow** is a written scenario: which agents work on a type of task, in which order,
+what each hands to the next, which [quality gates](../quality-gates/README.md) close each
+step, and where a human must decide. A workflow is a **description, not an executable
+process**. AgentCraft does not run it; the person (or the platform session) driving the work
+reads the scenario and invokes agents accordingly.
+
+> **Status in iteration 1: model only.** No scenario files exist yet. This document defines
+> the scenario contract and the mandatory `Completion report` so that scenarios can be added
+> later without changing the core or the agent contracts.
+
+## An extensible library
+
+Different kinds of work need different scenarios. A single universal process either forces
+ceremony on small tasks or starves large ones. The library is therefore open-ended; the
+directions planned for the first scenarios are:
+
+| Direction | Typical shape |
+|---|---|
+| **New project from scratch** | product framing → requirements → architecture → test plan → implementation → review → testing |
+| **Task or change in an existing project** | requirements → design delta → test plan → implementation → review → testing |
+| **Bug fix** | reproduce & scope → root-cause analysis → test plan (regression first) → fix → review → verification |
+| **Work outside code** (product or market research, positioning, documentation) | product framing → analysis → review of the artifact against its goals; no developer, no code review |
+
+Any new scenario is added as a file under `workflows/` that follows the contract below. The
+agents it references already exist; the gates it references come from the gate library.
+Adding a scenario **never** requires modifying an agent contract, a gate, or the platform
+adapters.
+
+## Scenario contract (future `workflows/<id>.md`)
+
+### Frontmatter (flat YAML)
+
+| Field | Meaning |
+|---|---|
+| `id` | kebab-case identifier, equals the file name without `.md` |
+| `title` | human-readable name |
+| `agents` | list of agent ids used by the scenario, in order of first appearance |
+| `gates` | list of gate ids referenced by any step |
+| `human-checkpoints` | list of step numbers (or short labels) where a human decision is required before continuing |
+| `integrations` | list of optional methodology integrations the scenario assumes, or empty |
+
+### Body sections
+
+In this order, all required and non-empty:
+
+| Section | Content |
+|---|---|
+| `Purpose` | what kind of work this scenario is for and what it guarantees at the end |
+| `When to use / When not to use` | the inclusion and exclusion criteria, so a reader can pick the right scenario (or decide that no scenario is needed) |
+| `Inputs` | what must exist before step 1: task statement, repository, approved documents, access |
+| `Steps` | the step table (see below) |
+| `Human decision points` | each checkpoint: what is decided, what information the human receives, what the possible outcomes are |
+| `Required artifacts` | the files the scenario must leave behind (e.g. requirements, design, `test-plan.md`, review findings, test report), and where they live |
+| `Completion criteria` | the yes/no conditions under which the scenario is finished — at minimum: all mandatory gates `PASSED` (or waived by a human) and all required artifacts present |
+| `Blockers and escalation` | what stops the scenario, who is informed, and how a `BLOCKED` gate or an unresolved `userDecisionRequired` finding is surfaced to the owner |
+| `Completion report` | the report produced at the end — format below |
+
+### The `Steps` table
+
+| Column | Content |
+|---|---|
+| `#` | step number |
+| `Agent` | the agent id executing the step (exactly one) |
+| `Inputs` | artifacts the agent receives — outputs of earlier steps or scenario inputs |
+| `Outputs` | artifacts the agent must produce |
+| `Gate(s)` | the gate ids whose `PASSED` status **means the step is complete**; mandatory gates block progression, non-mandatory ones are recorded but do not block |
+| `Handoff condition` | the statement that must be true for the next step to start (typically "all gates in this row passed" plus any human approval) |
+| `On failure → ` | where the work goes when a gate fails: back to this step, back to an earlier step, or to a human decision point |
+
+Gates are evaluated per step; the semantics of statuses and the rules that cannot be
+overridden are defined in the [gate model](../quality-gates/README.md). A step with no gate
+is allowed only for steps that produce no verifiable artifact (for example a human decision
+point), and the scenario must say so.
+
+## `Completion report` — mandatory section
+
+Every scenario ends with a completion report. Its purpose is accountability: anyone reading
+it must see what was done, what it cost in time and money, and whether the result is
+acceptable. The scenario's `Completion report` section defines the report's exact layout;
+the following is the minimum every scenario must include.
+
+### 1. Outcome
+
+- Scenario id and title, task reference, start and end timestamps.
+- Final state: `COMPLETED` (all mandatory gates passed), `COMPLETED-WITH-WAIVER` (one or more
+  `WAIVED-BY-HUMAN` entries), or `STOPPED` (blocked or cancelled, with the reason).
+- Gate summary: each referenced gate with its final status and, for waivers, the recorded
+  `WAIVED-BY-HUMAN: <who> — <why>` line.
+- Required artifacts: path of each, present or missing.
+- Open findings with `userDecisionRequired: true`, if any.
+
+### 2. Metrics table
+
+One row per executed step (a step executed twice appears twice), plus a total row:
+
+| Step | Agent | Model | Duration | Tokens | Cost | Tool calls | Turns |
+|---|---|---|---|---|---|---|---|
+| 1 | analyst | *model id* | *mm:ss* | *input + output* | *amount, currency* | *count* | *count* |
+| 2 | architect | … | … | … | … | … | … |
+| … | … | … | … | … | … | … | … |
+| **Total** | — | — | *sum* | *sum* | *sum* | *sum* | *sum* |
+
+Column meaning:
+
+| Column | Meaning |
+|---|---|
+| `Step` | the row number from the `Steps` table (suffix `-r2`, `-r3` for re-runs) |
+| `Agent` | the agent id |
+| `Model` | the model the platform actually used for that run |
+| `Duration` | wall-clock time of the agent run |
+| `Tokens` | total tokens consumed by the run (input and output; cache reads shown separately if the platform reports them) |
+| `Cost` | monetary cost of the run in the platform's reporting currency |
+| `Tool calls` | number of tool invocations the agent made |
+| `Turns` | number of assistant turns in the run |
+
+The values come from the agent platform: every platform implementation is required to
+provide these six measurements for each agent run (see
+[`platforms/README.md`](../platforms/README.md), responsibility (7)). The core defines the
+requirement and this table; the field names and the way to read them are platform-specific
+and documented in the platform's README. If a platform cannot provide a value, the cell says
+`n/a` and the report explains why — an empty cell is not acceptable.
+
+### 3. Notes
+
+Free text: deviations from the scenario, re-runs and their reasons, human decisions taken,
+recommendations for the next run.
+
+## What a workflow is not
+
+To keep scenarios portable and honest about what AgentCraft does:
+
+- A workflow has **no state file** and no status banner. Progress is visible from the
+  artifacts and gate verdicts, not from a tracking file the scenario maintains.
+- A workflow contains **no telemetry instructions**. The metrics in the completion report
+  are read from the platform's run results after the fact, not collected by the agents.
+- A workflow contains **no platform call syntax** — no instructions on how to spawn or
+  address an agent on a particular platform. It names agent ids; how to invoke them is the
+  platform's documentation.
+- A workflow does not replace a methodology tool. If the project uses one (see
+  `integrations/`), the scenario names it in `integrations` and refers to its artifacts;
+  it does not duplicate its rules.
+
+## What the validator checks
+
+`tests/validate.mjs` reports workflow checks as **N/A** while `workflows/` contains only this
+file. When scenario files appear, it verifies the frontmatter fields listed above, `id` ==
+file name, kebab-case, and the absence of platform-specific tokens.
+
+## What is deferred
+
+- The scenario files for the four directions above.
+- Prompt templates for entering a scenario from a platform session.
+- Validator checks that every agent id in `agents` exists, every gate id in `gates` exists,
+  and the `Steps` table references only those.
