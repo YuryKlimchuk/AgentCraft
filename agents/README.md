@@ -1,0 +1,135 @@
+# Agents — the Agent Contract
+
+An **agent contract** is the platform-independent definition of one role in the team: what
+it is, what it is responsible for, what it may and may not do, what it receives and
+produces, how its result is checked, when it hands over, and what it does when it cannot
+proceed. One file per role, `agents/<id>.md`. The contract is the single source of truth for
+the role's behaviour; platform adapters (see [`platforms/`](../platforms/README.md)) add only
+the fields a specific platform needs and reuse the contract body verbatim.
+
+## The team (iteration 1)
+
+| id | Title | Access | One line |
+|---|---|---|---|
+| [`analyst`](analyst.md) | Analyst | `write-docs` | turns a task into verifiable requirements and Acceptance Criteria |
+| [`architect`](architect.md) | Architect | `write-docs` | designs the technical solution for approved requirements |
+| [`product-owner`](product-owner.md) | Product Owner | `write-docs` | owns the product and market framing: goals, value, scope, priorities, business acceptance |
+| [`qa-planner`](qa-planner.md) | QA Planner | `write-docs` | independently assesses the solution and writes `test-plan.md` before implementation |
+| [`developer`](developer.md) | Developer | `write-code` | the only role that writes production and test code |
+| [`code-reviewer`](code-reviewer.md) | Code Reviewer | `read-only` | independent review of the implementation |
+| [`qa-tester`](qa-tester.md) | QA Tester | `read-only` | executes `test-plan.md` against the implementation and reports |
+
+## File format
+
+### Frontmatter
+
+Flat YAML — scalars only in iteration 1:
+
+```yaml
+---
+id: architect                # must equal the file name without .md; kebab-case
+title: Architect             # human-readable role name
+summary: One sentence stating the role's purpose.
+access: write-docs           # read-only | write-docs | write-code
+---
+```
+
+| Field | Rule |
+|---|---|
+| `id` | equals the file name; `kebab-case`; the name platforms use to invoke the agent |
+| `title` | short display name |
+| `summary` | **exactly one sentence, without commas**; platform adapters copy it verbatim as the agent's description, so write it for a human choosing which agent to call. The flat frontmatter parsers (the validator's and Pi's) treat a comma-separated value as a list, so use dashes or semicolons instead |
+| `access` | the abstract permission level; platforms map it to their own tool sets (mapping lives in each platform's README, e.g. [`platforms/pi/README.md`](../platforms/pi/README.md)) |
+
+`access` levels:
+
+| Value | Meaning |
+|---|---|
+| `read-only` | reads the repository and runs non-mutating commands; produces its result as a report, never writes files |
+| `write-docs` | may create and edit **documents** (requirements, designs, plans, reports); must not modify code, configuration or build files |
+| `write-code` | may create and edit any file, including source code |
+
+Where a platform cannot enforce a level exactly (for example a shell that can technically
+write), the remainder of the restriction is a **contractual prohibition** stated in the
+role's `Forbidden Actions`, and the platform README documents the gap.
+
+Reserved, **not used in iteration 1**: a skill list and a gate list in the frontmatter. They
+stay absent until the skills catalogue and the gate library exist; the validator rejects
+non-empty values.
+
+### Body — ten mandatory sections
+
+Exactly these `##` headings, in this order, each non-empty:
+
+| # | Section | What belongs there |
+|---|---|---|
+| 1 | `Identity` | who the agent is, in the second person; its stance and the mindset it works with |
+| 2 | `Responsibility` | the outcomes the role is accountable for — not activities, results |
+| 3 | `Allowed Actions` | what the agent may do, consistent with `access` |
+| 4 | `Forbidden Actions` | hard boundaries, including the ones that other roles own and the ones the platform cannot enforce |
+| 5 | `Inputs` | what the agent needs before it starts, and what it discovers itself |
+| 6 | `Outputs` | the artifacts it produces, with their structure where the structure is part of the contract |
+| 7 | `Assigned Skills` | the skills attached to the role (see the iteration-1 rule below) |
+| 8 | `Quality Gates` | which checks apply to the role's result (see the iteration-1 rule below) |
+| 9 | `Handoff Conditions` | the yes/no conditions under which the agent's work is finished and may be passed on |
+| 10 | `Failure Handling` | what it does when blocked, when inputs are wrong, when it disagrees, when it must escalate |
+
+Sub-headings inside a section use `###`. No other `##` headings are allowed.
+
+### Iteration-1 rules for the "empty" sections
+
+- **`Assigned Skills`** states explicitly that no skills are assigned in iteration 1 and that
+  assignment is a separate task, with a link to [`skills/README.md`](../skills/README.md).
+  It may additionally name the kinds of skills the role is expected to receive, so the
+  intent is recorded.
+- **`Quality Gates`** states explicitly that the checks of the role's result will be
+  identified and specified by the gate library when gate entities exist, with a link to
+  [`quality-gates/README.md`](../quality-gates/README.md), **and** describes in prose which
+  checks apply to the role's result today. The prose is binding on the agent even before
+  gate ids exist.
+
+### Escalation wording
+
+`Failure Handling` describes escalation **neutrally**: "escalate to the owner through the
+platform's channel", "stop and report". The contract never names a platform's escalation
+tool, call syntax or configuration field; the platform adapter and the platform README
+explain how the channel is provided.
+
+### Forbidden content
+
+The core is platform-independent. A contract must not contain platform-specific fields or
+identifiers: tool lists, acceptance-role flags, reasoning-effort settings, prompt-mode and
+inheritance switches, the names of platform escalation tools or spawn calls, platform
+package names, platform install paths, or platform metric field names. The exact token list
+the validator enforces is `PLATFORM_TOKENS` in [`tests/validate.mjs`](../tests/validate.mjs);
+the validator fails on any occurrence anywhere under `agents/`, `skills/`, `quality-gates/`,
+`workflows/` and `integrations/` — including this README.
+
+Also forbidden: identifiers from AgentCraft v1 (its state file, its process documents, its
+stage-numbered gate ids, its old role names). The validator enforces this repository-wide.
+
+## Writing guidance
+
+- Write for the agent. Second person, imperative, concrete. Each rule should be checkable.
+- Boundaries are more valuable than encouragements. If two roles could plausibly both do
+  something, the contracts must say which one does.
+- `Outputs` that other roles depend on (e.g. the structure of `test-plan.md`) are defined in
+  the producing role's contract and referenced — not restated — elsewhere.
+- Do not describe the order of roles in a project; that is the workflow's job
+  ([`workflows/README.md`](../workflows/README.md)). A contract says what the role needs and
+  what it hands over, not who comes before or after.
+- Do not mention methodology tools by name; the role must work with or without them.
+
+## How to add an agent
+
+1. Pick a `kebab-case` id that does not collide with an existing role or with a built-in
+   agent of a supported platform.
+2. Create `agents/<id>.md` with the four frontmatter fields and the ten sections above.
+3. Choose `access` by the role's outputs: reports only → `read-only`; documents → `write-docs`;
+   code → `write-code`. Prefer the least permissive level that lets the role deliver its
+   outputs.
+4. Create the platform adapter for every supported platform (for Pi:
+   `platforms/pi/agents/<id>.md`, following the mapping in `platforms/pi/README.md`).
+5. Add the role to the table at the top of this file.
+6. Run `bash tests/run.sh`; all `agent` and `pi-agent` lines must be `ok`.
+7. If the role's outputs are inputs to existing roles, update those roles' `Inputs`.
