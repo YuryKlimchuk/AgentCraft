@@ -162,13 +162,19 @@ function listFiles(dir) {
 // { data, body } or null when there is no (well-formed) frontmatter.
 // ---------------------------------------------------------------------------
 
-function parseScalarValue(raw) {
+// Frontmatter keys whose values are lists (comma-separated or `- item`).
+// All other keys are plain scalars, so commas inside them are literal.
+const LIST_KEYS = new Set([
+  'tools', 'skills', 'gates', 'agents', 'human-checkpoints', 'integrations',
+]);
+
+function parseScalarValue(raw, key) {
   const v = raw.trim();
   if (v === '') return '';
   if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
     return v.slice(1, -1);
   }
-  if (v.includes(',')) {
+  if (LIST_KEYS.has(key) && v.includes(',')) {
     return v.split(',').map((s) => s.trim()).filter((s) => s !== '');
   }
   if (v === 'true') return true;
@@ -263,7 +269,7 @@ function parseFrontmatter(content) {
       continue;
     }
 
-    data[key] = parseScalarValue(rawValue);
+    data[key] = parseScalarValue(rawValue, key);
     i++;
   }
 
