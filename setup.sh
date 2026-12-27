@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# AgentCraft — lightweight setup/update script.
-# Distributes AgentCraft assets into a target repository.
+# AgentCraft — setup/update script.
+# Assembles Pi agents from the core contracts + Pi adapters and installs the
+# AgentCraft assets into a target repository.
 #
 # Usage:
 #   ./setup.sh [--update] [target-directory]   # default: current directory
 #
 #   --update  overwrite only files AgentCraft itself installed (tracked in
 #             .pi/agentcraft-manifest); locally modified or foreign files are
-#             skipped with a warning. AGENTS.md and openspec/config.yaml are
-#             never overwritten.
+#             skipped with a warning. AGENTS.md, openspec/config.yaml and the
+#             OpenSpec schema files are never overwritten.
 #   Default   additive: adds missing files, never overwrites.
 set -euo pipefail
 
@@ -84,7 +85,8 @@ ensure_real_dir "$TARGET/docs/agentcraft"
 # is never clobbered.
 MANIFEST="$TARGET_ABS/.pi/agentcraft-manifest"
 NEW_MANIFEST="$TARGET_ABS/.pi/agentcraft-manifest.tmp"
-trap 'rm -f "$NEW_MANIFEST"' EXIT
+STAGE="$(mktemp -d)"
+trap 'rm -rf "$STAGE"; rm -f "$NEW_MANIFEST"' EXIT
 : > "$NEW_MANIFEST"
 
 hash_file() {
@@ -163,41 +165,116 @@ install_tree() {
   done < <(find "$src_dir" -type f -print0)
 }
 
-# 1. Agents (.pi/agents)
-install_tree "$SRC/agents" "$TARGET_ABS/.pi/agents" ".pi/agents"
+# Print the body of a core contract: everything after its frontmatter block
+# (the second `---` line), with leading blank lines removed so the assembled
+# agent has exactly one frontmatter block and a single blank separator.
+core_body() {
+  awk '
+    /^---[[:space:]]*$/ { n++; if (n >= 2) rest = 1; next }
+    rest { print }
+  ' "$1" | sed '/./,$!d'
+}
 
-# 2. Skills (.pi/skills)
-install_tree "$SRC/skills" "$TARGET_ABS/.pi/skills" ".pi/skills"
+# Assemble every core contract + its Pi adapter into the staging directory.
+# The Pi adapter is frontmatter-only; the core body follows it, so the result
+# has a single frontmatter block. A missing adapter is an error.
+assemble_agents() {
+  local core id pi
+  mkdir -p "$STAGE/agents"
+  for core in "$SRC"/agents/*.md; do
+    [ -f "$core" ] || continue
+    [ "$(basename "$core")" = "README.md" ] && continue
+    id="$(basename "$core" .md)"
+    pi="$SRC/platforms/pi/agents/$id.md"
+    if [ ! -f "$pi" ]; then
+      echo "Error: no Pi adapter for agent '$id' (expected platforms/pi/agents/$id.md)" >&2
+      exit 1
+    fi
+    {
+      cat "$pi"
+      printf '\n'
+      core_body "$core"
+    } > "$STAGE/agents/$id.md"
+  done
+}
 
-# 3. Documentation (docs/agentcraft/)
-install_tree "$SRC/docs" "$TARGET_ABS/docs/agentcraft" "docs/agentcraft"
+# Copy skill directories (those that contain a SKILL.md) into .pi/skills,
+# preserving the relative path from skills/. Iteration 1 ships no skills, so
+# this normally installs nothing.
+install_skills() {
+  [ -d "$SRC/skills" ] || return 0
+  local skill_file rel
+  while IFS= read -r -d '' skill_file; do
+    rel="$(dirname "${skill_file#"$SRC/skills"/}")"
+    install_tree "$SRC/skills/$rel" "$TARGET_ABS/.pi/skills/$rel" ".pi/skills/$rel"
+  done < <(find "$SRC/skills" -name 'SKILL.md' -print0)
+}
 
-# 4. OpenSpec config (preserve existing)
+# Reference copies for humans, under docs/agentcraft/, preserving source paths.
+install_docs() {
+  local src_file rel
+  while IFS= read -r -d '' src_file; do
+    rel="${src_file#"$SRC"/}"
+    install_one "$src_file" "$TARGET_ABS/docs/agentcraft/$rel" "docs/agentcraft/$rel"
+  done < <(find "$SRC/agents" -maxdepth 1 -type f -name '*.md' -print0)
+
+  for rel in \
+    skills/README.md \
+    quality-gates/README.md \
+    workflows/README.md \
+    integrations/openspec/README.md; do
+    src_file="$SRC/$rel"
+    [ -f "$src_file" ] || continue
+    install_one "$src_file" "$TARGET_ABS/docs/agentcraft/$rel" "docs/agentcraft/$rel"
+  done
+}
+
+# 1. Agents (.pi/agents) — assembled from core + Pi adapter.
+assemble_agents
+install_tree "$STAGE/agents" "$TARGET_ABS/.pi/agents" ".pi/agents"
+
+# 2. Skills (.pi/skills) — skill directories containing SKILL.md.
+install_skills
+
+# 3. Documentation (docs/agentcraft/).
+install_docs
+
+# 4. OpenSpec config (only if absent; never overwritten).
 if [ -f "$TARGET/openspec/config.yaml" ]; then
   echo "  skip openspec/config.yaml (already exists)"
-else
+elif [ -f "$SRC/integrations/openspec/config.yaml" ]; then
   mkdir -p "$TARGET/openspec"
-  cp "$SRC/openspec/config.yaml" "$TARGET/openspec/config.yaml"
+  cp "$SRC/integrations/openspec/config.yaml" "$TARGET/openspec/config.yaml"
 fi
 
-# 5. AGENTS.md — copy the generic template only when the target has none.
-#    An existing AGENTS.md is left untouched (it may already define its own workflow).
-AGENTS_TEMPLATE="$SRC/templates/AGENTS.md"
+# 5. OpenSpec schema files (only if absent; never overwritten).
+install_openspec_schema() {
+  local src_dir="$SRC/integrations/openspec/schemas/agentcraft"
+  local dest_dir="$TARGET_ABS/openspec/schemas/agentcraft"
+  [ -d "$src_dir" ] || return 0
+  local f rel
+  while IFS= read -r -d '' f; do
+    rel="${f#"$src_dir"/}"
+    if [ -e "$dest_dir/$rel" ]; then
+      echo "  skip openspec/schemas/agentcraft/$rel (already exists)"
+    else
+      mkdir -p "$(dirname "$dest_dir/$rel")"
+      cp "$f" "$dest_dir/$rel"
+    fi
+  done < <(find "$src_dir" -type f -print0)
+}
+install_openspec_schema
 
+# 6. AGENTS.md — copy the neutral template only when the target has none.
+#    An existing AGENTS.md is left untouched (it may define its own instructions).
 if [ -f "$TARGET/AGENTS.md" ]; then
-  if cmp -s "$TARGET/AGENTS.md" "$SRC/AGENTS.md"; then
-    # Migration: an older setup.sh copied AgentCraft's own AGENTS.md by mistake.
-    cp "$AGENTS_TEMPLATE" "$TARGET/AGENTS.md"
-    echo "  replaced miscopied AgentCraft AGENTS.md with the target template"
-  else
-    echo "  skip AGENTS.md (already exists)"
-  fi
+  echo "  skip AGENTS.md (already exists)"
 else
-  cp "$AGENTS_TEMPLATE" "$TARGET/AGENTS.md"
+  cp "$SRC/templates/AGENTS.md" "$TARGET/AGENTS.md"
   echo "  copied AGENTS.md template"
 fi
 
-# 6. Version stamp and manifest — record what was installed.
+# 7. Version stamp and manifest — record what was installed.
 write_version_stamp() {
   local commit="unknown"
   if command -v git >/dev/null 2>&1 && git -C "$SRC" rev-parse --verify HEAD >/dev/null 2>&1; then
