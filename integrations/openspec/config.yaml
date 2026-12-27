@@ -1,0 +1,19 @@
+# AgentCraft OpenSpec configuration.
+# Selects the AgentCraft fork of the spec-driven schema, which adds a mandatory
+# `test-plan` artifact between design and implementation tasks.
+schema: agentcraft
+
+context: |
+  The AgentCraft team works from role contracts; keep change artifacts in the openspec/ directory.
+
+rules:
+  proposal:
+    - A proposal states why, what changes, and the non-goals before design starts.
+  specs:
+    - Every requirement uses SHALL or MUST and is verifiable as yes/no.
+  design:
+    - Every significant decision records alternatives and a reason.
+  test-plan:
+    - The test plan is written and approved before implementation tasks begin.
+  tasks:
+    - Every task is a checkable checklist item and traces to a requirement or decision.

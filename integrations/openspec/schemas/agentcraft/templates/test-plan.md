@@ -1,0 +1,37 @@
+# Test Plan
+
+## Scope & goals
+
+<What is verified and why; what is explicitly not verified in this change and why.>
+
+## Test levels
+
+<Which levels apply (unit, component/slice, integration, end-to-end, manual exploratory,
+non-functional) and what each level is responsible for in this change.>
+
+## Test scenarios
+
+<Numbered scenarios grouped as positive / negative / boundary. Each scenario: id,
+precondition, steps or stimulus, expected result, level, automated or manual.>
+
+## Acceptance mapping
+
+<Table: Acceptance Criterion -> scenario ids. Every criterion has at least one scenario;
+every scenario appears for at least one criterion or a named risk.>
+
+## Environment & data
+
+<Environments, external dependencies and how they are provided (real, stub, recorded); test
+data and how it is created and cleaned up; secrets handling.>
+
+## Risks & assumptions
+
+<What could invalidate the plan, what is assumed about the environment or the design, and
+the residual risk the owner is asked to accept.>
+
+## Entry / exit criteria
+
+<Entry: what must be true before test execution starts (build green, environment available,
+data loaded, scope frozen). Exit: what must be true for testing to be complete (all
+scenarios executed, no open blocking findings, coverage of all criteria, residual risk
+accepted by the owner).>

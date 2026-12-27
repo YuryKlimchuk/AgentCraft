@@ -1,0 +1,43 @@
+name: agentcraft
+version: 1
+description: "AgentCraft change workflow — a fork of the OpenSpec spec-driven schema that adds a mandatory test-plan artifact before implementation tasks."
+
+apply:
+  requires: [tasks]
+  tracks: tasks.md
+
+artifacts:
+  - id: proposal
+    generates: proposal.md
+    description: "Why the change is needed and what it changes at a high level."
+    template: proposal.md
+    instruction: "Draft a change proposal: why, what changes, capabilities, impact, and non-goals."
+    requires: []
+
+  - id: specs
+    generates: "specs/**/*.md"
+    description: "Requirements written as SHALL/MUST statements with WHEN/THEN scenarios."
+    template: spec.md
+    instruction: "Write requirements as SHALL/MUST statements, each verified by WHEN/THEN scenarios."
+    requires: [proposal]
+
+  - id: design
+    generates: design.md
+    description: "The technical design: context, goals and non-goals, decisions, risks, open questions."
+    template: design.md
+    instruction: "Write the technical design: context, goals/non-goals, decisions, risks, open questions."
+    requires: [proposal]
+
+  - id: test-plan
+    generates: test-plan.md
+    description: "The agreed definition of what will be verified, written before implementation."
+    template: test-plan.md
+    instruction: "Write test-plan.md: scope & goals, test levels, test scenarios, acceptance mapping, environment & data, risks & assumptions, entry/exit criteria."
+    requires: [specs, design]
+
+  - id: tasks
+    generates: tasks.md
+    description: "The ordered implementation checklist derived from the design and test plan."
+    template: tasks.md
+    instruction: "Write the implementation checklist as checkable - [ ] items."
+    requires: [specs, design, test-plan]
