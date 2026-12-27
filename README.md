@@ -59,6 +59,10 @@ curl -fsSL https://raw.githubusercontent.com/YuryKlimchuk/AgentCraft/master/inst
 Options: `--update` refreshes files AgentCraft installed earlier and you did not modify;
 `--ref <tag|branch|sha>` selects the AgentCraft revision (default `master`).
 
+> The default URL and `--ref master` install the **released `master`** branch. Until v2 is
+> merged into `master`, use `--ref refactor/v2` for this branch — or install from a local
+> clone of the `refactor/v2` branch.
+
 From a local clone (offline; `setup.sh` never touches the network):
 
 ```bash
@@ -73,7 +77,7 @@ What appears in the target repository:
 |---|---|---|
 | `.pi/agents/<id>.md` | the seven assembled Pi agents | managed: refreshed by `--update` if unchanged since install |
 | `.pi/skills/` | installed skills — **empty in this release** | managed |
-| `docs/agentcraft/**` | reference copies of the agent contracts and the model READMEs | managed |
+| `docs/agentcraft/**` | reference copies of the agent contracts, the model READMEs and the platform READMEs | managed |
 | `openspec/config.yaml`, `openspec/schemas/agentcraft/**` | OpenSpec integration (config + `agentcraft` schema) | only if absent |
 | `AGENTS.md` | a neutral template stating that AgentCraft is installed and how to invoke agents | only if absent |
 | `.pi/agentcraft-manifest`, `.pi/agentcraft-version` | sha256 manifest of managed files and the installed commit | rewritten on every run |
@@ -111,7 +115,7 @@ contract: id, title, summary, access     Pi frontmatter only: name, description,
 - **Skills are assigned by name**, only in the platform adapter, with inheritance disabled —
   an agent gets exactly the skills listed for it and nothing from the target repository.
   No skills ship in this release, so every agent currently receives none.
-- **Escalation is neutral in the core** ("escalate to the owner through the platform's
+- **Escalation is neutral in the core** ("escalate to the sponsor through the platform's
   channel"); the platform README says how the channel is provided.
 
 ## Components
@@ -134,14 +138,14 @@ and `Forbidden Actions` are in its file.
 |---|---|---|---|
 | [`analyst`](agents/analyst.md) | task summary, verifiable requirements, yes/no Acceptance Criteria, explicit assumptions and open questions | design the solution, touch code, write the test plan, invent requirements, resolve scope questions by assumption | `write-docs` |
 | [`architect`](agents/architect.md) | technical design traced to requirements, decisions with alternatives, implementation breakdown, technical risks | change approved requirements, touch code, write the test plan, approve its own design, leave architectural choices to the developer | `write-docs` |
-| [`product-owner`](agents/product-owner.md) | product framing, market view, MVP scope, prioritisation with reasoning, business acceptance | make technical decisions, touch code, write technical requirements, change agreed goals silently, accept on the owner's behalf | `write-docs` |
-| [`qa-planner`](agents/qa-planner.md) | independent assessment of requirements and design, `test-plan.md` with full traceability, stability of the approved plan | design the solution, write code or test code, approve on the owner's behalf, change an approved plan in place, weaken coverage | `write-docs` |
+| [`product-owner`](agents/product-owner.md) | product framing, market view, MVP scope, prioritisation with reasoning, business acceptance | make technical decisions, touch code, write technical requirements, change agreed goals silently, accept on the sponsor's behalf | `write-docs` |
+| [`qa-planner`](agents/qa-planner.md) | independent assessment of requirements and design, `test-plan.md` with full traceability, stability of the approved plan | design the solution, write code or test code, approve on the sponsor's behalf, change an approved plan in place, weaken coverage | `write-docs` |
 | [`developer`](agents/developer.md) | implementation per the approved design, automated tests from `test-plan.md`, green build, truthful implementation report | change requirements or design silently, modify `test-plan.md`, weaken or skip tests, declare ready while checks fail, expand scope | `write-code` |
 | [`code-reviewer`](agents/code-reviewer.md) | review verdict, located and classified findings, conformance to design and scope, truthfulness of the implementation report | create or modify any file, run mutating commands, execute the test plan, re-design, approve an unseen-green build | `read-only` |
 | [`qa-tester`](agents/qa-tester.md) | execution of every scenario in `test-plan.md`, per-scenario report with evidence, reproducible defects, verdict, traceability closure | modify production or test code, modify `test-plan.md`, skip scenarios, reinterpret expected results, decide a failure is acceptable | `read-only` |
 
 `test-plan.md` is a mandatory artifact: the QA planner writes it before implementation, the
-owner approves it, and after approval it changes only through a new approved version. Its
+sponsor approves it, and after approval it changes only through a new approved version. Its
 structure is defined in the [`qa-planner`](agents/qa-planner.md) contract.
 
 ## Quality gates and workflows

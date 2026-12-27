@@ -31,10 +31,10 @@ is acceptable* (gate), *in which order and under which human checkpoints it happ
 
 ## Categories
 
-| Category | Meaning | Typical owner |
+| `category` | Meaning | `owner` field |
 |---|---|---|
-| `agent-specific` | Verifies the result of **one role**; attached to the step executed by that role. Example: "requirements are atomic and every Acceptance Criterion is yes/no checkable" for `analyst`. | the producing role (`owner` field), verified by someone else |
-| `shared` | Applies to any step or to the change as a whole regardless of who produced it. Example: "no secrets committed", "every artifact referenced by the workflow exists". | none — the workflow step that references it |
+| `agent-specific` | Verifies the result of **one role**; attached to the step executed by that role. Example: "requirements are atomic and every Acceptance Criterion is yes/no checkable" for `analyst`. | the producing role (mandatory), verified by someone else |
+| `shared` | Applies to any step or to the change as a whole regardless of who produced it. Example: "no secrets committed", "every artifact referenced by the workflow exists". | absent — the workflow step that references it has no single producer |
 
 ## Fields of a gate entity (future `quality-gates/QG-<NAME>.md`)
 
@@ -44,13 +44,19 @@ Flat YAML frontmatter, scalars and lists only:
 |---|---|---|
 | `id` | `QG-<NAME>`, upper-case name, equals the file name without `.md` | stable identifier referenced by workflow steps and agent contracts |
 | `title` | text | human-readable name |
+| `category` | `agent-specific` \| `shared` | whether the gate checks one role's result (`agent-specific`) or the change as a whole (`shared`); drives whether `owner` is present |
 | `scope` | text | what object the gate inspects (requirements document, design, diff, test run, …) |
-| `owner` | agent id | **agent-specific only**: the role whose result is checked; absent for `shared` |
+| `owner` | agent id | the id of the **role whose result the gate checks**; mandatory for `category: agent-specific`, absent for `category: shared` |
 | `verification` | `descriptive` \| `checklist` \| `agent` \| `automated` \| `executable` | how the check is performed: a written judgement; a fixed checklist; another agent's review; a tool with a machine-readable result; a command with an exit code |
 | `verifier` | `executable-command` \| `tool:<name>` \| `agent:<id>` \| `human` | who or what produces the verdict |
 | `independent` | `true` \| `false` | whether the verifier must be different from the producer of the checked result; `true` is the default expectation for anything beyond self-checklists |
 | `not-applicable-allowed` | `true` \| `false` | whether `NOT_APPLICABLE` is a permitted status for this gate |
 | `mandatory` | `true` \| `false` | whether the step is blocked until the gate passes |
+
+> **Terminology.** `owner` is a frontmatter field naming the role whose result a gate checks;
+it is **not** a person. The human decision-maker who approves requirements and accepts results
+is **the sponsor** — see the role contracts and the system rules below. The two are unrelated:
+a gate's `owner` can be any agent role, and the sponsor is always a human outside the team.
 
 ## Body sections of a gate entity
 
@@ -136,8 +142,11 @@ Conventions:
 
 `tests/validate.mjs` reports the gate checks as **N/A** while `quality-gates/` contains only
 this file. When gate entities appear, it verifies frontmatter presence and the required
-fields listed above, `id` == file name, and the absence of platform-specific tokens (gates
-are part of the platform-independent core).
+fields listed above (`id`, `title`, `category`, `scope`, `verification`, `verifier`,
+`independent`, `not-applicable-allowed`, `mandatory`), `id` == file name, `category` is one
+of `agent-specific | shared`, `owner` is present for `agent-specific` and absent for
+`shared`, and the absence of platform-specific tokens (gates are part of the
+platform-independent core).
 
 ## What is deferred
 

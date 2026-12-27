@@ -79,6 +79,13 @@ ensure_real_dir "$TARGET/.pi/agents"
 ensure_real_dir "$TARGET/.pi/skills"
 ensure_real_dir "$TARGET/docs/agentcraft"
 
+# Intermediate directories and schema/template parents are checked after their
+# parents are ensured real: a symlink here would let a copy write outside the
+# target tree.
+refuse_symlink "$TARGET/docs/agentcraft/agents"
+refuse_symlink "$TARGET/openspec/schemas"
+refuse_symlink "$TARGET/openspec/schemas/agentcraft"
+
 # Manifest: records, for each managed file, the sha256 of the installed content.
 # --update overwrites a file only when its current hash matches what a previous
 # AgentCraft install recorded, so a locally modified or foreign same-named file
@@ -170,8 +177,8 @@ install_tree() {
 # agent has exactly one frontmatter block and a single blank separator.
 core_body() {
   awk '
-    /^---[[:space:]]*$/ { n++; if (n >= 2) rest = 1; next }
-    rest { print }
+    n >= 2 { print; next }
+    /^---[[:space:]]*$/ { n++; next }
   ' "$1" | sed '/./,$!d'
 }
 
@@ -199,15 +206,35 @@ assemble_agents() {
 }
 
 # Copy skill directories (those that contain a SKILL.md) into .pi/skills,
-# preserving the relative path from skills/. Iteration 1 ships no skills, so
-# this normally installs nothing.
+# preserving the relative path from skills/. Only the top-most unique parent
+# directories are installed: a nested SKILL.md is already covered by its
+# ancestor. Iteration 1 ships no skills, so this normally installs nothing.
 install_skills() {
   [ -d "$SRC/skills" ] || return 0
+
+  local skill_files
+  if ! skill_files="$(find "$SRC/skills" -name 'SKILL.md' -print)"; then
+    echo "Error: failed to enumerate skills under $SRC/skills" >&2
+    return 1
+  fi
+
+  local dirs=""
   local skill_file rel
-  while IFS= read -r -d '' skill_file; do
+  while IFS= read -r skill_file; do
+    [ -n "$skill_file" ] || continue
     rel="$(dirname "${skill_file#"$SRC/skills"/}")"
+    dirs="${dirs}${dirs:+$'\n'}${rel}"
+  done <<< "$skill_files"
+
+  local prev=""
+  while IFS= read -r rel; do
+    [ -n "$rel" ] || continue
+    if [ -n "$prev" ] && [[ "$rel" == "$prev"/* ]]; then
+      continue
+    fi
     install_tree "$SRC/skills/$rel" "$TARGET_ABS/.pi/skills/$rel" ".pi/skills/$rel"
-  done < <(find "$SRC/skills" -name 'SKILL.md' -print0)
+    prev="$rel"
+  done <<< "$(printf '%s\n' "$dirs" | sort -u)"
 }
 
 # Reference copies for humans, under docs/agentcraft/, preserving source paths.
@@ -222,7 +249,9 @@ install_docs() {
     skills/README.md \
     quality-gates/README.md \
     workflows/README.md \
-    integrations/openspec/README.md; do
+    integrations/openspec/README.md \
+    platforms/README.md \
+    platforms/pi/README.md; do
     src_file="$SRC/$rel"
     [ -f "$src_file" ] || continue
     install_one "$src_file" "$TARGET_ABS/docs/agentcraft/$rel" "docs/agentcraft/$rel"
@@ -255,7 +284,9 @@ install_openspec_schema() {
   local f rel
   while IFS= read -r -d '' f; do
     rel="${f#"$src_dir"/}"
-    if [ -e "$dest_dir/$rel" ]; then
+    if [ -L "$dest_dir/$rel" ]; then
+      echo "  skip (symlink): openspec/schemas/agentcraft/$rel" >&2
+    elif [ -e "$dest_dir/$rel" ]; then
       echo "  skip openspec/schemas/agentcraft/$rel (already exists)"
     else
       mkdir -p "$(dirname "$dest_dir/$rel")"

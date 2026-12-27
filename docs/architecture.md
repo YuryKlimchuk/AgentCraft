@@ -126,8 +126,9 @@ agents/<id>.md                              platforms/pi/agents/<id>.md
 2. The installed file is the adapter's frontmatter block, one newline, and the contract body
    with the core frontmatter removed. No templating; the body reaches the agent unchanged.
    `systemPromptMode: replace` in the adapter makes the body the agent's system prompt.
-3. Alongside the agents, `setup.sh` installs reference copies of the contracts and model
-   READMEs into `docs/agentcraft/`, the OpenSpec config and schema into `openspec/` (only
+3. Alongside the agents, `setup.sh` installs reference copies of the contracts, the model
+   READMEs and the platform READMEs into `docs/agentcraft/`, the OpenSpec config and schema
+   into `openspec/` (only
    if absent), a neutral `AGENTS.md` (only if absent), and — when skills exist — skill
    directories into `.pi/skills/`.
 4. A sha256 manifest (`.pi/agentcraft-manifest`) records every managed file, including

@@ -78,12 +78,57 @@ hash_file() {
   fi
 }
 
+# Every relative markdown link in the installed artifacts must resolve inside the
+# target repository. Uses Node (a stated dependency) with built-in modules only.
+check_installed_links() {
+  local root="$1"
+  node - "$root" <<'NODE'
+const fs = require('fs');
+const path = require('path');
+const root = process.argv[2];
+const LINK_RE = /!?\[[^\]]*\]\(([^)\s]+)\)/g;
+
+function* filesUnder(dir) {
+  const entries = fs.readdirSync(dir, { withFileTypes: true });
+  for (const e of entries) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) yield* filesUnder(p);
+    else if (e.isFile() && e.name.endsWith('.md')) yield p;
+  }
+}
+
+let broken = 0;
+for (const base of ['.pi/agents', 'docs/agentcraft']) {
+  const abs = path.join(root, base);
+  if (!fs.existsSync(abs)) continue;
+  for (const file of filesUnder(abs)) {
+    const content = fs.readFileSync(file, 'utf8');
+    LINK_RE.lastIndex = 0;
+    let m;
+    while ((m = LINK_RE.exec(content)) !== null) {
+      const target = m[1];
+      if (/^[a-z][a-z0-9+.-]*:/i.test(target)) continue;
+      if (target.startsWith('#') || target.startsWith('/') || target.startsWith('<')) continue;
+      const clean = target.split('#')[0];
+      if (!clean) continue;
+      const resolved = path.resolve(path.dirname(file), clean);
+      if (!fs.existsSync(resolved)) {
+        broken++;
+        process.stderr.write('  broken link: ' + path.relative(root, file) + ' -> ' + target + '\n');
+      }
+    }
+  }
+}
+process.exit(broken === 0 ? 0 : 1);
+NODE
+}
+
 # Identical to setup.sh's core_body: everything after the frontmatter block,
 # with leading blank lines removed.
 core_body() {
   awk '
-    /^---[[:space:]]*$/ { n++; if (n >= 2) rest = 1; next }
-    rest { print }
+    n >= 2 { print; next }
+    /^---[[:space:]]*$/ { n++; next }
   ' "$1" | sed '/./,$!d'
 }
 
@@ -121,6 +166,31 @@ else
   ok "  assembled agent has no 'advertise'"
 fi
 
+# --- core_body preserves `---` lines after the frontmatter block ------------
+core_fixture="$(mktemp)"
+cat > "$core_fixture" <<'EOF'
+---
+id: test
+---
+## Identity
+
+---
+A body line.
+EOF
+core_out="$(mktemp)"
+core_body "$core_fixture" > "$core_out"
+if grep -q '^---$' "$core_out"; then
+  ok "  core_body preserves '---' lines in the body"
+else
+  bad "  core_body dropped a '---' line from the body"
+fi
+if grep -q '^A body line\.$' "$core_out"; then
+  ok "  core_body keeps body content"
+else
+  bad "  core_body lost body content"
+fi
+rm -f "$core_fixture" "$core_out"
+
 # --- docs reference copies --------------------------------------------------
 for id in $AGENTS; do
   assert_exists "  docs/agentcraft/agents/$id.md present" "$t/docs/agentcraft/agents/$id.md"
@@ -130,6 +200,18 @@ assert_exists "  docs/agentcraft/skills/README.md present" "$t/docs/agentcraft/s
 assert_exists "  docs/agentcraft/quality-gates/README.md present" "$t/docs/agentcraft/quality-gates/README.md"
 assert_exists "  docs/agentcraft/workflows/README.md present" "$t/docs/agentcraft/workflows/README.md"
 assert_exists "  docs/agentcraft/integrations/openspec/README.md present" "$t/docs/agentcraft/integrations/openspec/README.md"
+assert_exists "  docs/agentcraft/platforms/README.md present" "$t/docs/agentcraft/platforms/README.md"
+assert_exists "  docs/agentcraft/platforms/pi/README.md present" "$t/docs/agentcraft/platforms/pi/README.md"
+
+if command -v node >/dev/null 2>&1; then
+  if check_installed_links "$t"; then
+    ok "  all relative markdown links resolve in installed artifacts"
+  else
+    bad "  broken relative markdown links in installed artifacts"
+  fi
+else
+  ok "  installed link check skipped (node unavailable)"
+fi
 
 # --- openspec ---------------------------------------------------------------
 assert_exists "  openspec config present" "$t/openspec/config.yaml"
@@ -212,6 +294,20 @@ if grep -q 'do not touch' "$outside_file" && [ -L "$t/AGENTS.md" ]; then
 else
   bad "  AGENTS.md symlink was modified or replaced"
 fi
+
+t="$(new_target docs-agents)"
+mkdir -p "$t/docs/agentcraft"
+outside="$(mktemp -d "$WORK/outside-docs-agents.XXXXXX")"
+ln -s "$outside" "$t/docs/agentcraft/agents"
+expect_failure "refuses symlinked docs/agentcraft/agents" "$t"
+if [ ! -e "$outside/analyst.md" ]; then ok "  no write through docs/agentcraft/agents symlink"; else bad "  wrote through docs/agentcraft/agents symlink"; fi
+
+t="$(new_target openspec-schemas)"
+mkdir -p "$t/openspec"
+outside="$(mktemp -d "$WORK/outside-schemas.XXXXXX")"
+ln -s "$outside" "$t/openspec/schemas"
+expect_failure "refuses symlinked openspec/schemas" "$t"
+if [ ! -e "$outside/agentcraft" ]; then ok "  no write through openspec/schemas symlink"; else bad "  wrote through openspec/schemas symlink"; fi
 
 # --- owned leaf dirs self-heal ----------------------------------------------
 t="$(new_target agents)"
@@ -324,6 +420,8 @@ printf '%s\n' \
   "docs/agentcraft/quality-gates/README.md" \
   "docs/agentcraft/workflows/README.md" \
   "docs/agentcraft/integrations/openspec/README.md" \
+  "docs/agentcraft/platforms/README.md" \
+  "docs/agentcraft/platforms/pi/README.md" \
   "openspec/config.yaml" \
   "openspec/schemas/agentcraft/schema.yaml" \
   "openspec/schemas/agentcraft/templates/design.md" \
@@ -349,6 +447,37 @@ else
 fi
 
 expect_install_success "install.sh --update re-runs cleanly" --update "$t"
+
+# --- install.sh resolves a SHA ref from a git URL ---------------------------
+if command -v git >/dev/null 2>&1; then
+  src_repo="$(mktemp -d "$WORK/git-src.XXXXXX")"
+  git -C "$src_repo" init -q
+  git -C "$src_repo" config user.email test@example.com
+  git -C "$src_repo" config user.name test
+  cat > "$src_repo/setup.sh" <<'EOF'
+#!/usr/bin/env bash
+touch "$1/marker"
+EOF
+  chmod +x "$src_repo/setup.sh"
+  git -C "$src_repo" add setup.sh
+  git -C "$src_repo" commit -qm init
+  sha="$(git -C "$src_repo" rev-parse HEAD)"
+  bare_repo="$(mktemp -d "$WORK/git-bare.XXXXXX")"
+  git clone -q --bare "$src_repo" "$bare_repo"
+  t="$(new_target sha)"
+  if AGENTCRAFT_SOURCE="file://$bare_repo" "$INSTALL" --ref "$sha" "$t" >"$WORK/log" 2>&1; then
+    if [ -e "$t/marker" ]; then
+      ok "  install.sh clones a git URL at a SHA ref"
+    else
+      bad "  install.sh SHA ref did not run setup.sh"
+    fi
+  else
+    bad "  install.sh SHA ref failed"
+    sed 's/^/       /' "$WORK/log" >&2
+  fi
+else
+  ok "  install.sh SHA ref test skipped (git unavailable)"
+fi
 
 # --- summary -----------------------------------------------------------------
 echo

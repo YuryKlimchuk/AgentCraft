@@ -64,8 +64,9 @@ An agent is two files that must stay consistent. The full procedure, with templa
 
 1. **Core contract** `agents/<id>.md`: flat frontmatter `id`, `title`, `summary`, `access`;
    the ten `##` sections in the fixed order, each non-empty; no platform-specific tokens;
-   escalation worded neutrally. `summary` is one sentence **without commas** — adapters and
-   the validator treat a comma-separated value as a list.
+   escalation worded neutrally. `summary` is one sentence; commas are literal in scalar
+   fields (only the list fields `tools`, `skills`, `gates`, `agents`,
+   `human-checkpoints`, `integrations` are split on commas).
 2. **Pi adapter** `platforms/pi/agents/<id>.md`: frontmatter only. `name` = `id`;
    `description` = `summary` character for character; `tools` and `acceptanceRole` from the
    `access` mapping table in [`platforms/pi/README.md`](platforms/pi/README.md);

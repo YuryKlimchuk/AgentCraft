@@ -27,26 +27,37 @@ The output ends with `passed: N, failed: N` (validator) and the setup suite's ow
 ## Validator: `tests/validate.mjs`
 
 The validator parses flat YAML frontmatter with a small in-house parser and runs
-seven groups of checks. The rules are implemented in
+seven groups of checks plus a quality-gate category/owner consistency check. The rules are
+implemented in
 [`tests/validate.mjs`](../tests/validate.mjs) and described below.
 
 1. **Frontmatter & required fields.** Each entity type has required frontmatter
    fields; the id field must equal the file/directory name and be kebab-case.
+   The mini-parser understands flat scalars, comma-separated lists, `- item`
+   lists, `[]` (an empty list) and quoted values. Two field-consistency rules
+   are checked beyond plain presence: a quality gate's `category` is
+   `agent-specific | shared`, with `owner` required for `agent-specific` and
+   absent for `shared`; and a workflow's `agents` must be a non-empty list while
+   `gates`, `human-checkpoints` and `integrations` may be present but empty.
 2. **Core agents** ([`agents/`](../agents/README.md)). All ten required `##`
    sections (`Identity`, `Responsibility`, `Allowed Actions`, `Forbidden Actions`,
    `Inputs`, `Outputs`, `Assigned Skills`, `Quality Gates`, `Handoff Conditions`,
-   `Failure Handling`) must be present and non-empty; `access` must be one of
-   `read-only | write-docs | write-code`; `skills:` and `gates:` must be absent or
-   empty in iteration 1; no platform-specific tokens are allowed in the core.
+   `Failure Handling`) must be present and non-empty **and** be the only `##`
+   headings, in this exact order (a `##` inside a fenced code block is ignored);
+   `access` must be one of `read-only | write-docs | write-code`; `skills:` and
+   `gates:` must be absent or empty in iteration 1; no platform-specific tokens
+   are allowed in the core.
 3. **Skills.** If any `skills/**/SKILL.md` exist: `name` must equal its directory,
    `description` non-empty, no duplicate names, and every referenced skill must
    resolve. In iteration 1 there are no skills, so this group reports N/A.
 4. **Pi layer** ([`platforms/pi/agents/`](../platforms/pi/README.md)). For every
-   core agent there must be a matching `platforms/pi/agents/<id>.md`; `name` must
-   equal the core `id`; `description` must equal the core `summary`; `tools` and
-   `acceptanceRole` must match the `access` mapping; `systemPromptMode: replace`,
-   `inheritProjectContext: true`, `inheritSkills: false` are required; `advertise`
-   must be absent; `skills:` absent/empty with no duplicates and all resolvable.
+   core agent there must be a matching `platforms/pi/agents/<id>.md`, and every
+   adapter must correspond to an existing core contract (an orphaned adapter is
+   rejected); `name` must equal the core `id`; `description` must equal the core
+   `summary`; `tools` and `acceptanceRole` must match the `access` mapping;
+   `systemPromptMode: replace`, `inheritProjectContext: true`,
+   `inheritSkills: false` are required; `advertise` must be absent; `skills:`
+   absent/empty with no duplicates and all resolvable.
 5. **Markdown links.** Every relative markdown link in the repository resolves to
    an existing file.
 6. **Forbidden terms, two scopes.** (a) A fixed list of platform-specific tokens
@@ -68,8 +79,7 @@ seven groups of checks. The rules are implemented in
 Missing entities are reported as **N/A**, never as a failure. This keeps the
 suite green while the repository is being built up: a directory or file that does
 not exist yet (e.g. skills in iteration 1) prints `N/A <check>` and is skipped.
-From step 7 of the plan onward, full consistency is mandatory for the entities
-that do exist.
+For the entities that do exist, full consistency is mandatory.
 
 ## Setup/install regression: `tests/setup/run.sh`
 
@@ -80,7 +90,8 @@ of [`setup.sh`](../setup.sh) and [`install.sh`](../install.sh):
   plus a newline plus the core body (without the core frontmatter), has exactly
   one frontmatter block, and contains no `advertise`. All seven agents are present.
 - **Reference copies.** The human-readable docs are copied to `docs/agentcraft/`
-  (agent contracts, and the skills / quality-gates / workflows / openspec READMEs).
+  (agent contracts, and the skills / quality-gates / workflows / openspec / platforms
+  READMEs).
 - **OpenSpec assets.** `openspec/config.yaml`, the `agentcraft` schema, and the
   five templates (`proposal`, `spec`, `design`, `tasks`, `test-plan`) are installed.
 - **`AGENTS.md`** is installed from the neutral [`templates/AGENTS.md`](../templates/AGENTS.md)
@@ -119,6 +130,9 @@ For the validator, follow the conventions in [`tests/validate.mjs`](../tests/val
 - If the new check reads list-valued frontmatter fields, add the key to
   `LIST_KEYS` so the mini-parser splits comma-separated values (it already covers
   `tools`, `skills`, `gates`, `agents`, `human-checkpoints`, `integrations`).
+  `[]` is parsed as an empty list, and a field that merely has to be present
+  (rather than non-empty) is marked `emptyOk` on the entity definition in
+  `checkFrontmatter`.
 - For forbidden terms, put platform tokens in `PLATFORM_TOKENS` (checked in the
   core directories) and obsolete terms in `V1_TERMS` / the gate-id pattern (checked
   everywhere except the allowed historical docs).

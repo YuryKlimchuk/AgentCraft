@@ -7,6 +7,13 @@ proceed. One file per role, `agents/<id>.md`. The contract is the single source 
 the role's behaviour; platform adapters (see [`platforms/`](../platforms/README.md)) add only
 the fields a specific platform needs and reuse the contract body verbatim.
 
+## Terminology
+
+- **sponsor** — the human decision-maker (the person who commissions the work, approves
+  requirements, and accepts the result). The sponsor is never an agent role.
+- **owner** — in a quality-gate frontmatter, the id of the **role whose output the gate
+  checks**. It is a field value, not a person, and is unrelated to the sponsor.
+
 ## The team (iteration 1)
 
 | id | Title | Access | One line |
@@ -38,7 +45,7 @@ access: write-docs           # read-only | write-docs | write-code
 |---|---|
 | `id` | equals the file name; `kebab-case`; the name platforms use to invoke the agent |
 | `title` | short display name |
-| `summary` | **exactly one sentence, without commas**; platform adapters copy it verbatim as the agent's description, so write it for a human choosing which agent to call. The flat frontmatter parsers (the validator's and Pi's) treat a comma-separated value as a list, so use dashes or semicolons instead |
+| `summary` | **exactly one sentence**; platform adapters copy it verbatim as the agent's description, so write it for a human choosing which agent to call. A comma is a literal character in a scalar field — only the list fields (`tools`, `skills`, `gates`, `agents`, `human-checkpoints`, `integrations`) are split on commas |
 | `access` | the abstract permission level; platforms map it to their own tool sets (mapping lives in each platform's README, e.g. [`platforms/pi/README.md`](../platforms/pi/README.md)) |
 
 `access` levels:
@@ -90,7 +97,7 @@ Sub-headings inside a section use `###`. No other `##` headings are allowed.
 
 ### Escalation wording
 
-`Failure Handling` describes escalation **neutrally**: "escalate to the owner through the
+`Failure Handling` describes escalation **neutrally**: "escalate to the sponsor through the
 platform's channel", "stop and report". The contract never names a platform's escalation
 tool, call syntax or configuration field; the platform adapter and the platform README
 explain how the channel is provided.
@@ -101,7 +108,7 @@ The core is platform-independent. A contract must not contain platform-specific 
 identifiers: tool lists, acceptance-role flags, reasoning-effort settings, prompt-mode and
 inheritance switches, the names of platform escalation tools or spawn calls, platform
 package names, platform install paths, or platform metric field names. The exact token list
-the validator enforces is `PLATFORM_TOKENS` in [`tests/validate.mjs`](../tests/validate.mjs);
+the validator enforces is `PLATFORM_TOKENS` in `tests/validate.mjs`;
 the validator fails on any occurrence anywhere under `agents/`, `skills/`, `quality-gates/`,
 `workflows/` and `integrations/` — including this README.
 

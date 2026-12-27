@@ -1,9 +1,10 @@
 // AgentCraft repository validator (dependency-free, Node ESM).
 //
-// Validates the repository's own assets against the rules in PLAN.md §7.
-// Missing entities (directories/files that do not exist yet) are reported as
-// N/A, never as a failure. This keeps `tests/run.sh` green from step 3 of the
-// plan onward while entities are added in later steps.
+// Validates the repository's own assets against the rules in docs/tests.md and
+// the model READMEs (agents/README.md, quality-gates/README.md,
+// workflows/README.md, platforms/pi/README.md). Missing entities
+// (directories/files that do not exist yet) are reported as N/A, never as a
+// failure, so the run stays green while entities are added in later steps.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,7 +15,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const KEBAB_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const ACCESS_VALUES = ['read-only', 'write-docs', 'write-code'];
 
-// Required `##` sections of a core agent contract, per PLAN.md §5.1.
+// Required `##` sections of a core agent contract, in this exact order, per
+// agents/README.md.
 const AGENT_SECTIONS = [
   'Identity',
   'Responsibility',
@@ -29,8 +31,8 @@ const AGENT_SECTIONS = [
 ];
 
 // Platform-specific fields that must never appear in the platform-independent
-// core (PLAN.md §5.1). `thinking:` keeps the token precise enough not to flag
-// the ordinary English word "thinking".
+// core (agents/README.md). `thinking:` keeps the token precise enough not to
+// flag the ordinary English word "thinking".
 const PLATFORM_TOKENS = [
   'tools:',
   'acceptanceRole',
@@ -46,11 +48,11 @@ const PLATFORM_TOKENS = [
   'totalTokens',
 ];
 
-// Directories that form the platform-independent core (PLAN.md §7 item 6).
+// Directories that form the platform-independent core (docs/architecture.md).
 const CORE_DIRS = ['agents', 'skills', 'quality-gates', 'workflows', 'integrations'];
 
 // Terms from AgentCraft v1 that must be gone everywhere except the allowed
-// historical docs (PLAN.md §7 item 6).
+// historical docs (docs/architecture.md).
 const V1_TERMS = [
   'agentcraft-state',
   'telemetry.md',
@@ -60,7 +62,7 @@ const V1_TERMS = [
 ];
 const GATE_ID_RE = /\bG[1-8]\b/;
 
-// access -> Pi adapter mapping (PLAN.md §5.2).
+// access -> Pi adapter mapping (platforms/pi/README.md).
 const ACCESS_TO_PI = {
   'read-only': { tools: ['read', 'grep', 'find', 'ls', 'bash'], acceptanceRole: 'read-only' },
   'write-docs': { tools: ['read', 'grep', 'find', 'ls', 'bash', 'write'], acceptanceRole: 'writer' },
@@ -155,11 +157,12 @@ function listFiles(dir) {
 }
 
 // ---------------------------------------------------------------------------
-// Flat YAML frontmatter mini-parser (PLAN.md §7 / D8).
+// Flat YAML frontmatter mini-parser (docs/tests.md / ADR-0008).
 //
-// Supports scalars, comma-separated lists, `- item` lists, and tolerates block
-// scalars (| / >). Nested structures are out of scope by design. Returns
-// { data, body } or null when there is no (well-formed) frontmatter.
+// Supports scalars, comma-separated lists, `- item` lists, `[]` (empty list),
+// quoted values, and tolerates block scalars (| / >). Nested structures are out
+// of scope by design. Returns { data, body } or null when there is no
+// (well-formed) frontmatter.
 // ---------------------------------------------------------------------------
 
 // Frontmatter keys whose values are lists (comma-separated or `- item`).
@@ -171,6 +174,7 @@ const LIST_KEYS = new Set([
 function parseScalarValue(raw, key) {
   const v = raw.trim();
   if (v === '') return '';
+  if (v === '[]') return [];
   if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
     return v.slice(1, -1);
   }
@@ -301,11 +305,18 @@ function expectedId(file, isSkill) {
 // 1. Frontmatter: parses, required fields, id == filename, kebab-case.
 // ---------------------------------------------------------------------------
 
+// Per-definition field rules:
+//   required  — every key must be present; by default a present value must be
+//               non-empty (isPresent).
+//   emptyOk    — keys that only need to be *present* (an empty list or empty
+//                string is allowed). Used for workflow `gates`/
+//                `human-checkpoints`/`integrations`.
+//   listFields — keys whose present value must be a non-empty array.
 function checkFrontmatter() {
   const defs = [
     { label: 'agents', files: coreAgents, idField: 'id', skill: false, required: ['id', 'title', 'summary', 'access'] },
-    { label: 'quality-gates', files: qgFiles, idField: 'id', skill: false, required: ['id', 'title', 'scope', 'owner', 'verification', 'verifier', 'independent', 'not-applicable-allowed', 'mandatory'] },
-    { label: 'workflows', files: workflowFiles, idField: 'id', skill: false, required: ['id', 'title', 'agents', 'gates', 'human-checkpoints', 'integrations'] },
+    { label: 'quality-gates', files: qgFiles, idField: 'id', skill: false, required: ['id', 'title', 'category', 'scope', 'verification', 'verifier', 'independent', 'not-applicable-allowed', 'mandatory'] },
+    { label: 'workflows', files: workflowFiles, idField: 'id', skill: false, required: ['id', 'title', 'agents', 'gates', 'human-checkpoints', 'integrations'], emptyOk: ['gates', 'human-checkpoints', 'integrations'], listFields: ['agents'] },
     { label: 'pi-agents', files: piAgents, idField: 'name', skill: false, required: ['name', 'description', 'tools', 'acceptanceRole', 'systemPromptMode', 'inheritProjectContext', 'inheritSkills'] },
     { label: 'skills', files: skillFiles, idField: 'name', skill: true, required: ['name', 'description'] },
   ];
@@ -315,6 +326,8 @@ function checkFrontmatter() {
       napp(`frontmatter: ${def.label} (no entity files)`);
       continue;
     }
+    const emptyOk = new Set(def.emptyOk || []);
+    const listFields = new Set(def.listFields || []);
     for (const file of def.files) {
       const errors = [];
       const parsed = parseFrontmatter(readFile(path.join(ROOT, file)));
@@ -324,7 +337,16 @@ function checkFrontmatter() {
       }
       const data = parsed.data;
       for (const k of def.required) {
-        if (!isPresent(data[k])) errors.push(`missing required field '${k}'`);
+        const v = data[k];
+        const present = emptyOk.has(k)
+          ? (v !== undefined && v !== null)
+          : isPresent(v);
+        if (!present) errors.push(`missing required field '${k}'`);
+      }
+      for (const k of listFields) {
+        if (!Array.isArray(data[k]) || data[k].length === 0) {
+          errors.push(`'${k}' must be a non-empty list (got ${fmt(data[k])})`);
+        }
       }
       const idVal = data[def.idField];
       const expected = expectedId(file, def.skill);
@@ -345,8 +367,40 @@ function checkFrontmatter() {
 }
 
 // ---------------------------------------------------------------------------
-// 2. Core agents (§5.1): 10 non-empty sections, access enum, empty
-//    skills/gates in iteration 1, no platform tokens.
+// 1b. Quality-gate category/owner consistency.
+// ---------------------------------------------------------------------------
+
+const GATE_CATEGORIES = ['agent-specific', 'shared'];
+
+function checkGateCategoryOwner() {
+  if (qgFiles.length === 0) {
+    napp('quality-gates category/owner: no gate entities');
+    return;
+  }
+  for (const file of qgFiles) {
+    const parsed = parseFrontmatter(readFile(path.join(ROOT, file)));
+    if (!parsed) continue; // reported by checkFrontmatter
+    const { category, owner } = parsed.data;
+    const errors = [];
+    if (!GATE_CATEGORIES.includes(category)) {
+      errors.push(`'category' must be one of ${GATE_CATEGORIES.join(' | ')} (got ${fmt(category)})`);
+    } else if (category === 'agent-specific') {
+      if (!isPresent(owner)) errors.push(`'owner' is required when category is 'agent-specific' (got ${fmt(owner)})`);
+    } else if (category === 'shared') {
+      if (!isEmptyValue(owner)) errors.push(`'owner' must be absent/empty when category is 'shared' (got ${fmt(owner)})`);
+    }
+    if (errors.length) {
+      for (const e of errors) fail(`quality-gate ${file}: ${e}`);
+    } else {
+      ok(`quality-gate ${file}: category/owner consistent`);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 2. Core agents: 10 non-empty sections in the exact order and no other `##`
+//    headings (fenced code blocks ignored), access enum, empty skills/gates in
+//    iteration 1, no platform tokens.
 // ---------------------------------------------------------------------------
 
 function sectionContent(body, name) {
@@ -357,6 +411,23 @@ function sectionContent(body, name) {
   const next = rest.search(/^#{1,2}\s+/m);
   const end = next === -1 ? rest.length : next;
   return rest.slice(0, end);
+}
+
+// All `##` headings in the body, in order, ignoring any `##` line inside a
+// fenced code block (``` or ~~~).
+function h2Headings(body) {
+  const out = [];
+  let inFence = false;
+  for (const line of body.split(/\r?\n/)) {
+    if (/^```/.test(line) || /^~~~/.test(line)) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+    const m = line.match(/^##\s+(.+?)\s*$/);
+    if (m) out.push(m[1]);
+  }
+  return out;
 }
 
 function checkAgents() {
@@ -385,6 +456,16 @@ function checkAgents() {
     if (missing.length) errors.push(`missing sections: ${missing.join(', ')}`);
     if (empty.length) errors.push(`empty sections: ${empty.join(', ')}`);
 
+    const headings = h2Headings(body);
+    const headingsOk = headings.length === AGENT_SECTIONS.length &&
+      headings.every((h, i) => h === AGENT_SECTIONS[i]);
+    if (!headingsOk) {
+      errors.push(
+        `## headings must be exactly ${AGENT_SECTIONS.join(', ')} in this order ` +
+        `(got: ${headings.length ? headings.join(', ') : 'none'})`
+      );
+    }
+
     if (!ACCESS_VALUES.includes(data.access)) {
       errors.push(`invalid access '${fmt(data.access)}'`);
     }
@@ -405,8 +486,8 @@ function checkAgents() {
 }
 
 // ---------------------------------------------------------------------------
-// 3. Skills (§5.3): name == directory, non-empty description, no duplicate
-//    names, every referenced skill exists. N/A while there are no SKILL.md.
+// 3. Skills: name == directory, non-empty description, no duplicate names,
+//    every referenced skill exists. N/A while there are no SKILL.md.
 // ---------------------------------------------------------------------------
 
 function collectReferencedSkills() {
@@ -462,8 +543,9 @@ function checkSkills() {
 }
 
 // ---------------------------------------------------------------------------
-// 4. Pi layer (§5.2): one adapter per core agent, matching name/description/
-//    tools/acceptanceRole and fixed fields. N/A while there are no core agents.
+// 4. Pi layer: one adapter per core agent, no orphaned adapters, matching
+//    name/description/tools/acceptanceRole and fixed fields. N/A while there
+//    are no core agents.
 // ---------------------------------------------------------------------------
 
 function checkPiLayer() {
@@ -530,6 +612,15 @@ function checkPiLayer() {
       ok(`pi-agent ${id}: consistent with core agent`);
     }
   }
+
+  // Every adapter must correspond to an existing core contract; an orphaned
+  // adapter would be installed as an agent with no contract behind it.
+  for (const file of piAgents) {
+    const pid = path.basename(file).replace(/\.md$/, '');
+    if (!coreById.has(pid)) {
+      fail(`pi-agent ${pid}: orphaned adapter (no core contract agents/${pid}.md)`);
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -574,7 +665,7 @@ function checkLinks() {
 }
 
 // ---------------------------------------------------------------------------
-// 6. Forbidden terms — two scopes (§7 item 6).
+// 6. Forbidden terms — two scopes (docs/architecture.md).
 // ---------------------------------------------------------------------------
 
 function isCoreDir(p) {
@@ -582,7 +673,7 @@ function isCoreDir(p) {
 }
 
 function isV1Allowed(p) {
-  return p === 'PLAN.md' || p === 'docs/architecture.md' || isPathUnder(p, 'docs/decisions');
+  return p === 'docs/architecture.md' || isPathUnder(p, 'docs/decisions');
 }
 
 function checkForbiddenTerms() {
@@ -624,7 +715,7 @@ function checkForbiddenTerms() {
 }
 
 // ---------------------------------------------------------------------------
-// 7. OpenSpec integration (§7 item 7).
+// 7. OpenSpec integration.
 // ---------------------------------------------------------------------------
 
 function schemaTasksRequireTestPlan(text) {
@@ -666,6 +757,8 @@ function checkOpenspec() {
 function main() {
   section('1. Frontmatter & required fields');
   checkFrontmatter();
+  section('1b. Quality-gate category/owner');
+  checkGateCategoryOwner();
   section('2. Core agents');
   checkAgents();
   section('3. Skills');

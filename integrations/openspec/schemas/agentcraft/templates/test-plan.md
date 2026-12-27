@@ -27,11 +27,11 @@ data and how it is created and cleaned up; secrets handling.>
 ## Risks & assumptions
 
 <What could invalidate the plan, what is assumed about the environment or the design, and
-the residual risk the owner is asked to accept.>
+the residual risk the sponsor is asked to accept.>
 
 ## Entry / exit criteria
 
 <Entry: what must be true before test execution starts (build green, environment available,
 data loaded, scope frozen). Exit: what must be true for testing to be complete (all
 scenarios executed, no open blocking findings, coverage of all criteria, residual risk
-accepted by the owner).>
+accepted by the sponsor).>

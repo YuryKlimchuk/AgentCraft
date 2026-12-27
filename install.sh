@@ -63,7 +63,18 @@ if [ -n "${AGENTCRAFT_SOURCE:-}" ]; then
     # Assume a git URL.
     TMP="$(mktemp -d)"
     echo "Cloning AgentCraft @ $REF from $AGENTCRAFT_SOURCE ..." >&2
-    git clone --depth 1 --branch "$REF" "$AGENTCRAFT_SOURCE" "$TMP" >&2
+    if ! git clone --depth 1 --branch "$REF" "$AGENTCRAFT_SOURCE" "$TMP" >&2; then
+      # A raw commit SHA cannot be used as --branch on a shallow clone. Fall
+      # back to a full clone + checkout for refs that look like a hex SHA.
+      if echo "$REF" | grep -Eq '^[0-9a-fA-F]{7,}$'; then
+        rm -rf "$TMP"
+        TMP="$(mktemp -d)"
+        git clone "$AGENTCRAFT_SOURCE" "$TMP" >&2
+        git -C "$TMP" checkout "$REF" >&2
+      else
+        exit 1
+      fi
+    fi
     SRC="$TMP"
   fi
 else

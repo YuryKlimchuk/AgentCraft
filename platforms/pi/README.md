@@ -28,13 +28,17 @@ curl -fsSL https://raw.githubusercontent.com/YuryKlimchuk/AgentCraft/master/inst
   | bash -s -- [--update] /path/to/target-repo
 ```
 
+> The one-command download runs a script fetched over HTTPS without verifying a signature;
+> treat it as a convenience, not a trust boundary. For a verifiable install, clone the
+> repository (or set `AGENTCRAFT_SOURCE` to a local checkout) and run `setup.sh` directly.
+
 What lands in the target repository:
 
 | Target path | Content | Overwrite policy |
 |---|---|---|
 | `.pi/agents/<id>.md` | assembled Pi agents (see *Assembly*) | managed: updated by `--update` if unchanged since install |
 | `.pi/skills/**` | skill directories from `skills/**` — **nothing in iteration 1** | managed |
-| `docs/agentcraft/**` | reference copies of the agent contracts and the model READMEs | managed |
+| `docs/agentcraft/**` | reference copies of the agent contracts, the model READMEs and the platform READMEs | managed |
 | `openspec/config.yaml`, `openspec/schemas/agentcraft/**` | OpenSpec integration files | only if absent; never overwritten |
 | `AGENTS.md` | neutral template | only if absent; never overwritten |
 | `.pi/agentcraft-manifest`, `.pi/agentcraft-version` | sha256 manifest of managed files and the installed version | rewritten on every run |
@@ -43,7 +47,9 @@ Mechanics preserved from v1: the manifest records a hash of every managed file; 
 replaces a file only if its current hash equals the hash recorded at install (i.e. you did
 not touch it) — modified or foreign files are skipped with a warning; `setup.sh` refuses to
 write through symlinks in the user's tree and refuses to install into its own source
-directory; it never deletes anything. Repeated runs are idempotent.
+directory; it never deletes anything. Repeated runs are idempotent **for managed assets**:
+`.pi/agentcraft-version` is an exception — it is rewritten on every run so its
+`installed-at` timestamp always reflects the most recent install.
 
 Pi picks up `.pi/agents/*.md` automatically; agents appear under their `name` and can be
 invoked directly (e.g. by asking the session to run the `architect` agent on a task).
@@ -139,7 +145,7 @@ and the escalation bridge described next).
 
 ## Escalation
 
-The contracts say, neutrally, "escalate to the owner through the platform's channel". On
+The contracts say, neutrally, "escalate to the sponsor through the platform's channel". On
 Pi this channel is the `contact_supervisor` tool. It is **not listed in `tools`** in the
 adapters: `pi-subagents` injects the escalation instructions into the agent's prompt and
 adds `contact_supervisor` to the agent's allowlist itself through its runtime bridge
@@ -192,7 +198,7 @@ why it matters.
 | `.pi/agents/dev-*.md` — the two v1 agent files whose names start with `dev-` (the v1 implementer and reviewer roles) | they are replaced by `developer` and `code-reviewer`; left in place they appear as extra agents with the v1 prompts and v1 process instructions |
 | any other `.pi/agents/*.md` installed by v1 that is **not** one of the seven current ids (`analyst`, `architect`, `product-owner`, `qa-planner`, `developer`, `code-reviewer`, `qa-tester`) | same reason; v2 agents with the same id (`analyst`, `architect`, `qa-planner`, `qa-tester`) are overwritten by `--update` only if you never modified them — check the warnings in the `setup.sh` output |
 | `.pi/skills/<name>/` for every one of the 16 v1 skills (`code-review`, `codebase-design`, `diagnosing-bugs`, `domain-driven-design`, `domain-modeling`, `grill-me`, `hexagonal-architecture`, `java-code-style`, `openspec`, `rest-api-conventions`, `spring-data-jpa`, `spring-explore`, `spring-modulith-module`, `tdd`, `testing-pyramid`, `transactional-patterns`) — unless your repository uses them independently of AgentCraft | v2 ships no skills; when the reviewed catalogue arrives it will reuse some of these **names** under new group directories, and Pi skill names must be unique across `.pi/skills/`. Leftover v1 copies would clash with the new ones |
-| `docs/agentcraft/*.md` files that v2 does not install — v2 installs only `README.md` and the seven `<id>.md` from `agents/`, plus `skills/README.md`, `quality-gates/README.md`, `workflows/README.md` and `integrations/openspec/README.md` (under their directory names). Everything else in `docs/agentcraft/` is v1 (the stage workflow, the findings protocol, the stage gates, the old OpenSpec note and the two v1 process notes) | they describe a fixed multi-stage process, a state file and stage-numbered gates that no longer exist; agents with `inheritProjectContext: true` may read them and follow obsolete rules |
+| `docs/agentcraft/*.md` files that v2 does not install — v2 installs only `README.md` and the seven `<id>.md` from `agents/`, plus `skills/README.md`, `quality-gates/README.md`, `workflows/README.md`, `integrations/openspec/README.md`, `platforms/README.md` and `platforms/pi/README.md` (under their directory names). Everything else in `docs/agentcraft/` is v1 (the stage workflow, the findings protocol, the stage gates, the old OpenSpec note and the two v1 process notes) | they describe a fixed multi-stage process, a state file and stage-numbered gates that no longer exist; agents with `inheritProjectContext: true` may read them and follow obsolete rules |
 | the v1 workflow state file in the repository root, if present | v2 has no state file; a stale one misleads anyone reading it |
 | your `AGENTS.md` **if** it is the unmodified v1 template | the v1 template prescribed the stage process and gate table; v2 ships a neutral template that `setup.sh` installs only when `AGENTS.md` is absent. If you customised `AGENTS.md`, keep it and delete the v1 process sections by hand |
 | `openspec/config.yaml` **if** it is the unmodified v1 file | the v1 config carried process rules; the v2 integration uses `schema: agentcraft`. `setup.sh` never overwrites this file, so replace it manually, then re-run `setup.sh` to install the schema |

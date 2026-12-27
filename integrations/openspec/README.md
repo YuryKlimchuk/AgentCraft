@@ -40,19 +40,20 @@ keep working.
 The schema in `schemas/agentcraft/schema.yaml` is a fork of OpenSpec's `spec-driven` schema
 with one addition: a `test-plan` artifact that sits between `design` and `tasks`.
 
-Artifacts, in order:
+Artifacts, in order of the dependency chain `proposal → {specs, design} → test-plan → tasks`:
 
 | Artifact | Generates | Requires |
 |---|---|---|
 | `proposal` | `proposal.md` | — |
 | `specs` | `specs/**/*.md` | `proposal` |
-| `design` | `design.md` | `specs` |
+| `design` | `design.md` | `proposal` |
 | `test-plan` | `test-plan.md` | `specs`, `design` |
 | `tasks` | `tasks.md` | `specs`, `design`, `test-plan` |
 
+Both `specs` and `design` require `proposal`; `test-plan` requires both `specs` and `design`.
 The `apply` block tracks `tasks.md` and requires `tasks`, so a change is complete when its
 tasks are done. Because `tasks` requires `test-plan`, OpenSpec enforces that the test plan is
-written — and therefore approved by the owner — before implementation tasks exist. This is
+written — and therefore approved by the sponsor — before implementation tasks exist. This is
 the same ordering the [`qa-planner`](../../agents/qa-planner.md) contract prescribes: plan
 verification before implementation.
 

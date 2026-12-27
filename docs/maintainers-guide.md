@@ -54,7 +54,7 @@ An agent is **two files** that the validator keeps consistent:
 ---
 id: <id>
 title: <Title>
-summary: <One sentence without commas — platforms show it as the agent's description.>
+summary: <One sentence — platforms show it as the agent's description.>
 access: <read-only | write-docs | write-code>
 ---
 
@@ -82,11 +82,13 @@ access: <read-only | write-docs | write-code>
    - `Quality Gates`: state that gate ids come from the gate library when entities exist,
      link to [`quality-gates/README.md`](../quality-gates/README.md), **and** list in prose the
      checks that apply to the role's result today.
-6. Word escalation neutrally in `Failure Handling` ("escalate to the owner through the
+6. Word escalation neutrally in `Failure Handling` ("escalate to the sponsor through the
    platform's channel"). Never name a platform tool, call syntax, package or path — the
    validator's `PLATFORM_TOKENS` list in `tests/validate.mjs` is enforced on the whole core.
-7. Keep `summary` **free of commas**: both the validator's and Pi's flat parsers treat a
-   comma-separated value as a list. Use dashes or semicolons.
+7. Keep `summary` to one sentence. Commas are literal in a scalar field: the validator's
+   and Pi's flat parsers split only the list fields (`tools`, `skills`, `gates`, `agents`,
+   `human-checkpoints`, `integrations`) on commas, so a comma inside `summary` is kept
+   verbatim.
 
 ### 2.2 Create the Pi adapter
 
@@ -298,8 +300,9 @@ implemented, **not verified against a running `openspec` CLI** in this environme
    it alone. To switch an existing repository to the AgentCraft schema, set
    `schema: agentcraft` in that file yourself, then re-run `setup.sh` to install the schema
    directory.
-4. From then on OpenSpec's artifact chain is `proposal → specs → design → test-plan → tasks`;
-   because `tasks` requires `test-plan`, the plan must exist before implementation tasks.
+4. From then on OpenSpec's artifact chain is `proposal → {specs, design} → test-plan → tasks`
+   (`specs` and `design` both require `proposal`); because `tasks` requires `test-plan`, the
+   plan must exist before implementation tasks.
 
 ### 6.2 Update the schema from upstream
 
@@ -328,6 +331,9 @@ curl -fsSL https://raw.githubusercontent.com/YuryKlimchuk/AgentCraft/master/inst
   | bash -s -- [--ref <tag|branch|sha>] /path/to/target-repo
 ```
 
+The one-command download runs a script fetched over HTTPS without verifying a signature;
+prefer a local clone or `AGENTCRAFT_SOURCE` when integrity matters.
+
 From a local clone (offline):
 
 ```bash
@@ -348,7 +354,8 @@ cat /path/to/target-repo/.pi/agentcraft-version
 head -12 /path/to/target-repo/.pi/agents/architect.md
 ```
 
-Also present: `docs/agentcraft/**` (reference copies), `openspec/config.yaml` and
+Also present: `docs/agentcraft/**` (reference copies of the contracts, the model READMEs and
+the platform READMEs), `openspec/config.yaml` and
 `openspec/schemas/agentcraft/**` (if they were absent), `AGENTS.md` (if it was absent),
 `.pi/agentcraft-manifest`. `.pi/skills/` exists and is empty in this release.
 

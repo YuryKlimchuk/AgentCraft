@@ -37,8 +37,8 @@ adapters.
 | `id` | kebab-case identifier, equals the file name without `.md` |
 | `title` | human-readable name |
 | `agents` | list of agent ids used by the scenario, in order of first appearance |
-| `gates` | list of gate ids referenced by any step |
-| `human-checkpoints` | list of step numbers (or short labels) where a human decision is required before continuing |
+| `gates` | list of gate ids referenced by any step; may be empty when no step has a gate |
+| `human-checkpoints` | list of step numbers (or short labels) where a human decision is required before continuing; may be empty when no checkpoint exists |
 | `integrations` | list of optional methodology integrations the scenario assumes, or empty |
 
 ### Body sections
@@ -52,9 +52,9 @@ In this order, all required and non-empty:
 | `Inputs` | what must exist before step 1: task statement, repository, approved documents, access |
 | `Steps` | the step table (see below) |
 | `Human decision points` | each checkpoint: what is decided, what information the human receives, what the possible outcomes are |
-| `Required artifacts` | the files the scenario must leave behind (e.g. requirements, design, `test-plan.md`, review findings, test report), and where they live |
+| `Required artifacts` | the files the scenario must leave behind (e.g. requirements, design, `test-plan.md`), and where they live; outputs of read-only roles (review findings, test report) are final messages, not files |
 | `Completion criteria` | the yes/no conditions under which the scenario is finished — at minimum: all mandatory gates `PASSED` (or waived by a human) and all required artifacts present |
-| `Blockers and escalation` | what stops the scenario, who is informed, and how a `BLOCKED` gate or an unresolved `userDecisionRequired` finding is surfaced to the owner |
+| `Blockers and escalation` | what stops the scenario, who is informed, and how a `BLOCKED` gate or an unresolved `userDecisionRequired` finding is surfaced to the sponsor |
 | `Completion report` | the report produced at the end — format below |
 
 ### The `Steps` table
@@ -73,6 +73,22 @@ Gates are evaluated per step; the semantics of statuses and the rules that canno
 overridden are defined in the [gate model](../quality-gates/README.md). A step with no gate
 is allowed only for steps that produce no verifiable artifact (for example a human decision
 point), and the scenario must say so.
+
+## Gate verdict and evidence record
+
+A gate verdict (`PASSED` / `FAILED` / `BLOCKED` / `NOT_APPLICABLE`) and the evidence that
+supports it are recorded in the **step result**, not in a separate tracking file. The session
+(or the human) driving the scenario records them; when a scenario assigns a role with
+`write-docs` access to maintain the record, that role may write them instead.
+
+Read-only roles (`code-reviewer`, `qa-tester`) do not create files: their report is their
+**final message**, and that message is both their verdict and their evidence. The `Required
+artifacts` section must not require a read-only agent to write a file; where the scenario
+needs their report kept, the session copies it into the step result or the `Completion
+report`.
+
+The `Completion report` summarises, per referenced gate, its final verdict and a pointer to
+the evidence (step result, report message, or artifact path), alongside the metrics table.
 
 ## `Completion report` — mandatory section
 

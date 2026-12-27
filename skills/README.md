@@ -58,7 +58,7 @@ Frontmatter fields:
 | `description` | yes | one or two sentences: **what the skill does** and **when to apply it**; this is the text the agent platform shows when deciding whether to load the skill, so it must be specific |
 
 No other fields are required. Keep the frontmatter flat (scalars and lists only — see the
-storage rule in [ADR-0008](../docs/decisions/ADR-0008-markdown-flat-yaml-frontmatter.md));
+storage rule in `ADR-0008`, `docs/decisions/ADR-0008-markdown-flat-yaml-frontmatter.md`);
 nested YAML is not supported by the validator or by the Pi frontmatter parser.
 
 The body is written for the agent, in English, and should be actionable: steps, rules,
