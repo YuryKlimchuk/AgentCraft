@@ -108,8 +108,8 @@ itself is not a block. Passing every gate does not imply review, QA, or sponsor 
 ## `Completion report` — mandatory section
 
 Every scenario ends with a completion report. Its purpose is accountability: anyone reading
-it must see what was done, what it cost in time and money, and whether the result is
-acceptable. The scenario's `Completion report` section defines the report's exact layout;
+it must see what was done, the measured time and reported LLM cost, and whether the result
+is acceptable. The scenario's `Completion report` section defines the report's exact layout;
 the following is the minimum every scenario must include.
 
 ### 1. Outcome
@@ -126,14 +126,16 @@ the following is the minimum every scenario must include.
 
 ### 2. Metrics table
 
-One row per executed step (a step executed twice appears twice), plus a total row:
+One row per agent run attempt, including failures and stopped attempts when the platform
+reports them. For a retry, keep both attempts, with distinct run references. Include a
+total row and subtotal the known cost by agent (and by resolved model when comparing models):
 
-| Step | Agent | Model | Duration | Tokens | Cost | Tool calls | Turns |
-|---|---|---|---|---|---|---|---|
-| 1 | analyst | *model id* | *mm:ss* | *input + output* | *amount, currency* | *count* | *count* |
-| 2 | architect | … | … | … | … | … | … |
-| … | … | … | … | … | … | … | … |
-| **Total** | — | — | *sum* | *sum* | *sum* | *sum* | *sum* |
+| Step | Agent | Run reference | Model | Duration | Tokens | LLM cost | Tool calls | Turns |
+|---|---|---|---|---|---|---|---|---|
+| 1 | analyst | *run id* | *model id* | *mm:ss* | *input + output* | *amount, currency* | *count* | *count* |
+| 1-r2 | analyst | *run id* | … | … | … | … | … | … |
+| … | … | … | … | … | … | … | … | … |
+| **Total** | — | — | — | *sum of run times* | *sum* | *sum by currency* | *sum* | *sum* |
 
 Column meaning:
 
@@ -141,10 +143,11 @@ Column meaning:
 |---|---|
 | `Step` | the row number from the `Steps` table (suffix `-r2`, `-r3` for re-runs) |
 | `Agent` | the agent id |
+| `Run reference` | platform run identity or another reference to the single-run record |
 | `Model` | the model the platform actually used for that run |
 | `Duration` | wall-clock time of the agent run |
 | `Tokens` | total tokens consumed by the run (input and output; cache reads shown separately if the platform reports them) |
-| `Cost` | monetary cost of the run in the platform's reporting currency |
+| `LLM cost` | platform-reported monetary estimate per run, with currency; do not present it as a billed charge |
 | `Tool calls` | number of tool invocations the agent made |
 | `Turns` | number of assistant turns in the run |
 
@@ -153,7 +156,11 @@ provide these six measurements for each agent run (see
 [`platforms/README.md`](../platforms/README.md), responsibility (7)). The core defines the
 requirement and this table; the field names and the way to read them are platform-specific
 and documented in the platform's README. If a platform cannot provide a value, the cell says
-`n/a` and the report explains why — an empty cell is not acceptable.
+`n/a` and the report explains why — an empty cell is not acceptable. Count each run once,
+exclude overlapping parent aggregates, and mark totals based on incomplete measurements as
+partial. Do not mix currencies or estimated and billed amounts. Summed run durations are
+not elapsed scenario time when runs overlap; elapsed time comes from the outcome timestamps.
+Actual billing, if available and attributable, belongs in Notes with its source and scope.
 
 ### 3. Notes
 

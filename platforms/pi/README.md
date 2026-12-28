@@ -151,20 +151,60 @@ adapters: `pi-subagents` injects the escalation instructions into the agent's pr
 adds `contact_supervisor` to the agent's allowlist when its runtime bridge is active
 (`intercomBridge`). If the bridge is unavailable, the agent should stop and report the
 blocker in its final response rather than guess or silently proceed.
+## Choosing an LLM per role
+
+AgentCraft role contracts do not select an LLM. The shipped Pi adapters omit `model`, so
+neither a provider account nor a particular model is an installation requirement. Choose a
+model per role in Pi's native settings. Put shared project policy in `.pi/settings.json` in
+the target repository, or use `~/.pi/agent/settings.json` for a personal setup. Merge the
+example into the existing settings; `setup.sh` neither creates nor edits either file.
+
+Example, not recommended defaults. Replace the model IDs with `provider/model` IDs
+available to your session. A deliberate shared default is fine for unlisted roles.
+
+```json
+{
+  "subagents": {
+    "defaultModel": "openai-codex/gpt-6.2-sol",
+    "agentOverrides": {
+      "product-owner": { "model": "openai-codex/gpt-6.2-sol" },
+      "analyst": { "model": "openai-codex/gpt-6.2-sol" },
+      "architect": { "model": "openai-codex/gpt-6.3-astra" },
+      "qa-planner": { "model": "openai-codex/gpt-6.3-astra" },
+      "developer": { "model": "openai-codex/gpt-6.2-sol" },
+      "code-reviewer": { "model": "openai-codex/gpt-6.2-sol" },
+      "qa-tester": { "model": "openai-codex/gpt-6.2-sol" }
+    }
+  }
+}
+```
+
+The keys under `agentOverrides` are the installed role IDs. To change one run without
+editing settings, use a per-run model override. For native Pi children, resolution from
+highest to lowest priority is: per-run override, provider-scoped role override for the
+parent provider, ordinary role override, agent frontmatter, subagent default, and parent
+session model. Trusted project settings take priority over user settings. See the
+[pi-subagents model documentation](https://github.com/nicobailon/pi-subagents/blob/main/docs/models.md)
+for the exact controls and provider scopes. Check the **resolved** model in the first
+run's record rather than assuming that a settings entry was applied.
+
 
 ## Metrics: where the `Completion report` numbers come from
 
 Responsibility (7) of the platform contract calls for per-agent-run measurements. In
 `pi-subagents` 0.91, for a single-agent asynchronous launch, read the finished run's
-`status.json` under `details.asyncDir` (see the extension's
+`status.json` in the run's async directory (see the extension's
 [observability documentation](https://github.com/nicobailon/pi-subagents/blob/main/docs/observability.md)).
-For a single-agent run, read `steps[0]`, not the top-level aggregate:
+Record the source `runId` and read the measured values from `steps[0]`, not the top-level
+aggregate. For a manually supervised pilot, one single-agent launch per attempt keeps
+this mapping unambiguous. For a native Pi workflow, use each child's own record; never
+add the parent aggregate on top of its children.
 
 | `Completion report` column | Field in `steps[0]` | Unit / note |
 |---|---|---|
 | Duration | `durationMs` | milliseconds; convert to `mm:ss` |
 | Tokens | `tokens.total` | input + output; `tokens.input` and `tokens.output` provide the split |
-| Cost | `totalCost.costUsd` | USD as reported by the extension, not a provider invoice |
+| Estimated LLM cost | `totalCost.costUsd` | USD reported by the extension; not an invoice amount |
 | Tool calls | `toolCount` | number of tool invocations |
 | Turns | `turnCount` | number of assistant turns |
 | Model | `model` | resolved model; do not substitute `requestedModel` |
@@ -172,9 +212,19 @@ For a single-agent run, read `steps[0]`, not the top-level aggregate:
 Foreground tool results use a different shape: each `details.results` entry has `model`
 and `usage` (`input`, `output`, `cacheRead`, `cacheWrite`, `cost`, `turns`). Do not treat
 foreground `details.totalCost` as a child-level figure. Use the async source when all six
-metrics are needed. For any field missing in the available per-agent record (for example,
-a run interrupted before metrics are available), record `n/a` and explain the gap in the
-report's *Notes*. The calling session records these values; agents do not collect metrics.
+metrics are needed. Record the reported model separately from the requested model when
+they differ. Keep failed, interrupted and repeated attempts that consumed usage; record
+`n/a` for unavailable measurements and explain if a subtotal is incomplete. Do not
+replace unknown with zero, round before summing, or infer actual provider charges from
+model usage. In particular, a subscription can show a non-zero USD estimate without a
+separate charge for that run. Use the provider's billing statement for actual spend
+and report it separately when it can be attributed. Scope these totals to child-agent
+runs; the parent session, CI and other external charges are excluded. Copy values from
+completed records while they are available; AgentCraft does not collect or persist them.
+
+Example: if two QA Planner attempts report USD 0.18 and USD 0.07, report USD 0.25 for
+that role. If a third attempt consumed tokens but has no cost record, keep its row as
+`n/a` and label USD 0.25 a partial estimate (two of three attempts measured).
 
 ## Machine gates
 

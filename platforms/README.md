@@ -33,7 +33,7 @@ met in iteration 1 because the corresponding core entities do not exist yet, it 
 | 4 | **Quality gates and workflows are available as files** in the target repository, so that a human or an agent can read them. | gate definitions are installed; scenario files are **N/A** until workflows ship |
 | 5 | **There is a way to start a scenario** — a documented entry point (prompt template, command, or equivalent) for running a workflow from the platform. | **N/A (iteration 1)** — workflows and prompt templates are deferred; running an agent is a direct call to the platform with the agent id |
 | 6 | **Installation and update do not destroy user files.** Installing into a repository with existing content adds or updates new files and updates only unchanged AgentCraft-managed assets; it never replaces user-owned assets or follows symlinks on install paths and is safe to run repeatedly. | required |
-| 7 | **Every agent run yields execution metrics**: duration, tokens, monetary cost, number of turns, number of tool calls, model used. These feed the `Completion report` table of a workflow (see [`workflows/README.md`](../workflows/README.md), section *Completion report*). The implementation's README names the exact fields or API of the platform that provide each value, and states what to do when the platform cannot provide one. | required |
+| 7 | **Every agent run yields execution metrics**: duration, tokens, estimated LLM cost, number of turns, number of tool calls, resolved model. These feed the `Completion report` table of a workflow (see [`workflows/README.md`](../workflows/README.md), section *Completion report*). The implementation's README names the exact fields or API of the platform that provide each value, and states what to do when the platform cannot provide one. | required |
 
 ## What an implementation must not do
 
@@ -42,6 +42,8 @@ met in iteration 1 because the corresponding core entities do not exist yet, it 
   `integrations/`.
 - It must not introduce behaviour the contracts do not describe (automatic chaining of
   agents, hidden state, background processes). The platform runs one agent when asked.
+- It must not require a fixed LLM for a role from the core. Document where operators
+  select models per role on the platform and how to identify the resolved model after launch.
 - It must not depend on a methodology integration; `integrations/` are optional for the
   target repository and must stay optional for the platform.
 

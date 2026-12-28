@@ -134,7 +134,7 @@ contract: id, title, summary, access     Pi frontmatter only: name, description,
 | **Quality Gates** | machine checks of an artifact or candidate revision | [`quality-gates/`](quality-gates/README.md) | **ready as definitions** — implementation checks and structure checks for the brief, requirements, design, test plan and QA report |
 | **Workflows** | written scenarios: which roles, in which order, with which gates and human checkpoints | [`workflows/`](workflows/README.md) | **model only** — scenario contract and `Completion report`; no scenario files |
 | **Integrations** | optional hooks into the tools that keep a project's change artifacts, using those tools' native mechanisms | [`integrations/openspec/`](integrations/openspec/README.md) | **OpenSpec ready** — config + custom `agentcraft` schema with `test-plan`; not verified against a running `openspec` CLI |
-| **Platforms** | the adapter and installer for a specific agent platform | [`platforms/`](platforms/README.md) · [`platforms/pi/`](platforms/pi/README.md) | **Pi ready** — 7 adapters, assembly, `access` mapping, metrics source |
+| **Platforms** | the adapter and installer for a specific agent platform | [`platforms/`](platforms/README.md) · [`platforms/pi/`](platforms/pi/README.md) | **Pi ready** — 7 adapters, per-role model settings, and per-run metrics source |
 
 ## The agent team
 
@@ -238,7 +238,10 @@ receives its full contract text; it receives exactly its assigned skills; permis
 `access` as closely as the platform allows, with the remainder a contractual prohibition;
 gates and workflows are available as files; there is a documented way to start a scenario;
 installation never destroys user files; and **every agent run yields metrics** — duration,
-tokens, monetary cost, turns, tool calls, model — for the workflow's `Completion report`.
+tokens, estimated LLM cost, turns, tool calls, model — for the workflow's `Completion report`.
+The role contracts do not pin a model. Choose one in the
+[platform's per-role settings](platforms/pi/README.md#choosing-an-llm-per-role) and record
+[the resolved model and reported cost per attempt](platforms/pi/README.md#metrics-where-the-completion-report-numbers-come-from).
 Responsibilities that depend on workflow scenarios are marked N/A in this release.
 
 To add a platform, create `platforms/<name>/` with a README covering the `access` mapping
