@@ -80,7 +80,7 @@ What appears in the target repository:
 | `docs/agentcraft/**` | reference copies of the agent contracts, the model READMEs and the platform READMEs | managed |
 | `openspec/config.yaml`, `openspec/schemas/agentcraft/**` | OpenSpec integration (config + `agentcraft` schema) | only if absent |
 | `AGENTS.md` | a neutral template stating that AgentCraft is installed and how to invoke agents | only if absent |
-| `.pi/agentcraft-manifest`, `.pi/agentcraft-version` | sha256 manifest of managed files and the installed commit | rewritten on every run |
+| `.pi/agentcraft-manifest`, `.pi/agentcraft-version` | SHA-256 manifest of managed files and a version stamp (commit or `unknown`, plus install timestamp) | installer metadata |
 
 `setup.sh` never deletes files, never writes through symlinks in your tree, refuses to
 install into its own source directory, and is safe to run repeatedly. Pi picks up

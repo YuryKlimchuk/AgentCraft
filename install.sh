@@ -31,7 +31,10 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --update|-u) UPDATE=1 ;;
     --ref)
-      [ $# -ge 2 ] || { echo "Error: --ref requires an argument" >&2; exit 1; }
+      if [ $# -lt 2 ] || [[ "$2" == -* ]]; then
+        echo "Error: --ref requires a revision" >&2
+        exit 1
+      fi
       REF="$2"
       shift
       ;;
@@ -42,6 +45,18 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+
+if [ -z "$REF" ]; then
+  echo "Error: --ref requires a revision" >&2
+  exit 1
+fi
+
+require_command() {
+  if ! command -v "$1" >/dev/null 2>&1; then
+    echo "Error: $1 is required to $2" >&2
+    exit 1
+  fi
+}
 
 TMP=""
 SRC=""
@@ -54,43 +69,58 @@ cleanup_tmp() {
   return 0
 }
 trap cleanup_tmp EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 if [ -n "${AGENTCRAFT_SOURCE:-}" ]; then
   if [ -d "$AGENTCRAFT_SOURCE" ]; then
     # Local source: use it in place, never modify it, nothing to clean up.
-    SRC="$(cd "$AGENTCRAFT_SOURCE" && pwd)"
+    SRC="$(CDPATH= cd -P -- "$AGENTCRAFT_SOURCE" && pwd -P)"
   else
-    # Assume a git URL.
+    require_command git "clone an AgentCraft Git source (or set AGENTCRAFT_SOURCE to a local directory)"
+    export GIT_TERMINAL_PROMPT=0
     TMP="$(mktemp -d)"
     echo "Cloning AgentCraft @ $REF from $AGENTCRAFT_SOURCE ..." >&2
-    if ! git clone --depth 1 --branch "$REF" "$AGENTCRAFT_SOURCE" "$TMP" >&2; then
+    if ! git clone --depth 1 --branch "$REF" -- "$AGENTCRAFT_SOURCE" "$TMP" >&2; then
       # A raw commit SHA cannot be used as --branch on a shallow clone. Fall
       # back to a full clone + checkout for refs that look like a hex SHA.
-      if echo "$REF" | grep -Eq '^[0-9a-fA-F]{7,}$'; then
+      if [[ "$REF" =~ ^[0-9a-fA-F]{7,}$ ]]; then
         rm -rf "$TMP"
         TMP="$(mktemp -d)"
-        git clone "$AGENTCRAFT_SOURCE" "$TMP" >&2
-        git -C "$TMP" checkout "$REF" >&2
+        if ! git clone -- "$AGENTCRAFT_SOURCE" "$TMP" >&2 ||
+           ! git -C "$TMP" checkout --detach "$REF" >&2; then
+          echo "Error: could not clone or check out AgentCraft @ $REF" >&2
+          exit 1
+        fi
       else
+        echo "Error: could not clone AgentCraft @ $REF" >&2
         exit 1
       fi
     fi
     SRC="$TMP"
   fi
 else
+  require_command curl "download the AgentCraft archive (or set AGENTCRAFT_SOURCE to a local directory)"
+  require_command tar "extract the AgentCraft archive (or set AGENTCRAFT_SOURCE to a local directory)"
   TMP="$(mktemp -d)"
   url="https://github.com/YuryKlimchuk/AgentCraft/archive/${REF}.tar.gz"
   archive="$TMP/agentcraft.tar.gz"
   echo "Downloading AgentCraft @ $REF ..." >&2
-  curl -fsSL "$url" -o "$archive"
-  tar -xzf "$archive" -C "$TMP" --strip-components=1
+  if ! curl -fsSL -o "$archive" -- "$url"; then
+    echo "Error: could not download AgentCraft @ $REF" >&2
+    exit 1
+  fi
+  if ! tar -xzf "$archive" -C "$TMP" --strip-components=1; then
+    echo "Error: could not extract the AgentCraft archive @ $REF" >&2
+    exit 1
+  fi
   rm -f "$archive"
   SRC="$TMP"
 fi
 
 SETUP="$SRC/setup.sh"
-if [ ! -f "$SETUP" ]; then
-  echo "Error: setup.sh not found in the AgentCraft source ($SRC)" >&2
+if [ ! -f "$SETUP" ] || [ ! -x "$SETUP" ]; then
+  echo "Error: no executable setup.sh in the AgentCraft source ($SRC)" >&2
   exit 1
 fi
 

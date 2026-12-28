@@ -96,12 +96,12 @@ of [`setup.sh`](../setup.sh) and [`install.sh`](../install.sh):
   five templates (`proposal`, `spec`, `design`, `tasks`, `test-plan`) are installed.
 - **`AGENTS.md`** is installed from the neutral [`templates/AGENTS.md`](../templates/AGENTS.md)
   template.
-- **Idempotency.** A second run is a no-op.
+- **Repeatability.** A second run preserves installed paths and file content apart from
+  the version stamp's timestamp.
 - **Non-destruction.** Existing `AGENTS.md`, `openspec/config.yaml`, the openspec
   schema, and user files under `.pi/agents/` are preserved; installation is additive.
-- **Symlinks.** Writing through symlinked `.pi`, `docs`, `openspec`, or `AGENTS.md`
-  is refused; owned leaf directories (`.pi/agents`, `.pi/skills`, `docs/agentcraft`)
-  self-heal a symlink.
+- **Symlinks.** The installer refuses symlinks on installation paths without removing
+  the link or changing its target.
 - **Self-install.** Installing AgentCraft into its own source directory is rejected.
 - **`--update`.** Only unchanged managed files are overwritten; locally modified or
   user-owned files are kept; a version stamp and a sha256 manifest are written.
@@ -115,7 +115,7 @@ The following are judged by a human, not by the test suite:
 
 - Quality of contract wording and the sufficiency of the role rules.
 - The network path of [`install.sh`](../install.sh) (curl of the raw URL / tarball);
-  only the local `AGENTCRAFT_SOURCE` path is covered by tests.
+  the local `AGENTCRAFT_SOURCE` directory and local `file://` Git URL paths are covered.
 - A real run of the `openspec` CLI (the schema is implemented against upstream
   documentation, not runtime-verified here).
 - A real Pi smoke test (installing into a temporary repo and launching an agent).

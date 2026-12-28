@@ -1,16 +1,5 @@
 #!/usr/bin/env bash
-# Regression tests for setup.sh and install.sh.
-#
-# Verifies:
-#   - fresh install assembles the 7 Pi agents, copies docs, openspec files, AGENTS.md
-#   - assembled agent == Pi frontmatter + core body, single frontmatter block, no `advertise`
-#   - idempotency (second run is a no-op)
-#   - non-destructive (existing AGENTS.md, openspec config/schema, user files are kept)
-#   - self-install is rejected
-#   - setup.sh never writes through symlinks (.pi, docs, openspec, AGENTS.md)
-#   - owned leaf dirs (.pi/agents, .pi/skills, docs/agentcraft) self-heal symlinks
-#   - --update overwrites only unchanged managed files; manifest + version stamp
-#   - install.sh bootstraps from a local AGENTCRAFT_SOURCE and leaves no extra files
+# Offline regressions for setup.sh and install.sh, using disposable fixtures.
 set -euo pipefail
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -24,462 +13,471 @@ FAIL=0
 
 ok()  { PASS=$((PASS+1)); echo "ok   - $1"; }
 bad() { FAIL=$((FAIL+1)); echo "FAIL - $1"; }
-
 new_target() { mktemp -d "$WORK/${1:-target}.XXXXXX"; }
+show_log() { sed 's/^/       /' "$WORK/log" >&2; }
 
 expect_success() {
   local desc="$1"; shift
-  if "$SETUP" "$@" >"$WORK/log" 2>&1; then
+  if "$@" > "$WORK/log" 2>&1; then
     ok "$desc"
   else
-    bad "$desc (setup.sh exited non-zero)"
-    sed 's/^/       /' "$WORK/log" >&2
+    bad "$desc (command exited nonzero)"
+    show_log
   fi
 }
 
 expect_failure() {
-  local desc="$1"; shift
-  if "$SETUP" "$@" >"$WORK/log" 2>&1; then
-    bad "$desc (setup.sh unexpectedly succeeded)"
+  local desc="$1" diagnostic="$2"; shift 2
+  if "$@" > "$WORK/log" 2>&1; then
+    bad "$desc (command unexpectedly succeeded)"
+    show_log
+  elif ! grep -Fq -- "$diagnostic" "$WORK/log" || grep -q '^Done\.' "$WORK/log"; then
+    bad "$desc (unexpected diagnostic)"
+    show_log
   else
     ok "$desc"
   fi
-}
-
-expect_install_success() {
-  local desc="$1"; shift
-  if AGENTCRAFT_SOURCE="$SRC" "$INSTALL" "$@" >"$WORK/log" 2>&1; then
-    ok "$desc"
-  else
-    bad "$desc (install.sh exited non-zero)"
-    sed 's/^/       /' "$WORK/log" >&2
-  fi
-}
-
-assert_exists() {
-  if [ -e "$2" ]; then ok "$1"; else bad "$1 ($2 missing)"; fi
 }
 
 assert_eq_file() {
   if cmp -s "$2" "$3"; then ok "$1"; else bad "$1 ($3 != $2)"; fi
 }
 
-assert_real_dir() {
-  if [ -d "$2" ] && [ ! -L "$2" ]; then ok "$1"; else bad "$1 ($2 is not a real directory)"; fi
-}
-
 hash_file() {
   if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum "$1" | cut -d' ' -f1
+    sha256sum < "$1" | cut -d' ' -f1
   elif command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 "$1" | cut -d' ' -f1
+    shasum -a 256 < "$1" | cut -d' ' -f1
   else
-    openssl dgst -sha256 "$1" | awk '{print $NF}'
+    openssl dgst -sha256 < "$1" | awk '{print $NF}'
   fi
 }
 
-# Every relative markdown link in the installed artifacts must resolve inside the
-# target repository. Uses Node (a stated dependency) with built-in modules only.
-check_installed_links() {
-  local root="$1"
-  node - "$root" <<'NODE'
-const fs = require('fs');
-const path = require('path');
-const root = process.argv[2];
-const LINK_RE = /!?\[[^\]]*\]\(([^)\s]+)\)/g;
-
-function* filesUnder(dir) {
-  const entries = fs.readdirSync(dir, { withFileTypes: true });
-  for (const e of entries) {
-    const p = path.join(dir, e.name);
-    if (e.isDirectory()) yield* filesUnder(p);
-    else if (e.isFile() && e.name.endsWith('.md')) yield p;
-  }
-}
-
-let broken = 0;
-for (const base of ['.pi/agents', 'docs/agentcraft']) {
-  const abs = path.join(root, base);
-  if (!fs.existsSync(abs)) continue;
-  for (const file of filesUnder(abs)) {
-    const content = fs.readFileSync(file, 'utf8');
-    LINK_RE.lastIndex = 0;
-    let m;
-    while ((m = LINK_RE.exec(content)) !== null) {
-      const target = m[1];
-      if (/^[a-z][a-z0-9+.-]*:/i.test(target)) continue;
-      if (target.startsWith('#') || target.startsWith('/') || target.startsWith('<')) continue;
-      const clean = target.split('#')[0];
-      if (!clean) continue;
-      const resolved = path.resolve(path.dirname(file), clean);
-      if (!fs.existsSync(resolved)) {
-        broken++;
-        process.stderr.write('  broken link: ' + path.relative(root, file) + ' -> ' + target + '\n');
-      }
-    }
-  }
-}
-process.exit(broken === 0 ? 0 : 1);
-NODE
-}
-
-# Identical to setup.sh's core_body: everything after the frontmatter block,
-# with leading blank lines removed.
-core_body() {
-  awk '
-    n >= 2 { print; next }
-    /^---[[:space:]]*$/ { n++; next }
-  ' "$1" | sed '/./,$!d'
-}
-
-# Build the expected assembled agent (Pi frontmatter + newline + core body).
-assembled() {
-  local id="$1" out="$2"
-  { cat "$SRC/platforms/pi/agents/$id.md"; printf '\n'; core_body "$SRC/agents/$id.md"; } > "$out"
-}
-
-AGENTS="analyst architect product-owner qa-planner developer code-reviewer qa-tester"
-
-# --- fresh install ---------------------------------------------------------
-t="$(new_target fresh)"
-expect_success "fresh install copies assets" "$t"
-for id in $AGENTS; do
-  assert_exists "  agent $id present" "$t/.pi/agents/$id.md"
-done
-
-# --- assembly of an agent --------------------------------------------------
-expected="$(mktemp)"
-assembled architect "$expected"
-assert_eq_file "  architect.md is the assembled Pi agent" "$expected" "$t/.pi/agents/architect.md"
-rm -f "$expected"
-
-fm="$(grep -c '^---[[:space:]]*$' "$t/.pi/agents/architect.md" || true)"
-if [ "$fm" = "2" ]; then
-  ok "  assembled agent has exactly one frontmatter block"
-else
-  bad "  assembled agent frontmatter block count != 2 (got $fm)"
-fi
-
-if grep -q 'advertise' "$t/.pi/agents/architect.md"; then
-  bad "  assembled agent contains 'advertise'"
-else
-  ok "  assembled agent has no 'advertise'"
-fi
-
-# --- core_body preserves `---` lines after the frontmatter block ------------
-core_fixture="$(mktemp)"
-cat > "$core_fixture" <<'EOF'
----
-id: test
----
-## Identity
-
----
-A body line.
-EOF
-core_out="$(mktemp)"
-core_body "$core_fixture" > "$core_out"
-if grep -q '^---$' "$core_out"; then
-  ok "  core_body preserves '---' lines in the body"
-else
-  bad "  core_body dropped a '---' line from the body"
-fi
-if grep -q '^A body line\.$' "$core_out"; then
-  ok "  core_body keeps body content"
-else
-  bad "  core_body lost body content"
-fi
-rm -f "$core_fixture" "$core_out"
-
-# --- docs reference copies --------------------------------------------------
-for id in $AGENTS; do
-  assert_exists "  docs/agentcraft/agents/$id.md present" "$t/docs/agentcraft/agents/$id.md"
-done
-assert_exists "  docs/agentcraft/agents/README.md present" "$t/docs/agentcraft/agents/README.md"
-assert_exists "  docs/agentcraft/skills/README.md present" "$t/docs/agentcraft/skills/README.md"
-assert_exists "  docs/agentcraft/quality-gates/README.md present" "$t/docs/agentcraft/quality-gates/README.md"
-assert_exists "  docs/agentcraft/workflows/README.md present" "$t/docs/agentcraft/workflows/README.md"
-assert_exists "  docs/agentcraft/integrations/openspec/README.md present" "$t/docs/agentcraft/integrations/openspec/README.md"
-assert_exists "  docs/agentcraft/platforms/README.md present" "$t/docs/agentcraft/platforms/README.md"
-assert_exists "  docs/agentcraft/platforms/pi/README.md present" "$t/docs/agentcraft/platforms/pi/README.md"
-
-if command -v node >/dev/null 2>&1; then
-  if check_installed_links "$t"; then
-    ok "  all relative markdown links resolve in installed artifacts"
+assert_no_stage() {
+  if [ -z "$(find "$1" -name '.agentcraft.*' -print)" ]; then
+    ok "  no staging paths remain"
   else
-    bad "  broken relative markdown links in installed artifacts"
+    bad "  staging paths remain under $1"
   fi
-else
-  ok "  installed link check skipped (node unavailable)"
-fi
+}
 
-# --- openspec ---------------------------------------------------------------
-assert_exists "  openspec config present" "$t/openspec/config.yaml"
-assert_exists "  openspec schema present" "$t/openspec/schemas/agentcraft/schema.yaml"
-for tmpl in proposal spec design tasks test-plan; do
-  assert_exists "  openspec template $tmpl present" "$t/openspec/schemas/agentcraft/templates/$tmpl.md"
+# --- Fresh installation: independent byte comparisons and inventory -------
+reference_docs() {
+  printf '%s\n' agents/*.md skills/README.md quality-gates/README.md workflows/README.md \
+    integrations/openspec/README.md platforms/README.md platforms/pi/README.md
+}
+
+fresh_inventory() (
+  cd "$SRC"
+  printf '%s\n' .pi/agentcraft-manifest .pi/agentcraft-version AGENTS.md openspec/config.yaml
+  printf '%s\n' platforms/pi/agents/*.md | sed 's|^platforms/pi/|.pi/|'
+  reference_docs | sed 's|^|docs/agentcraft/|'
+  find skills -type f -name SKILL.md | while IFS= read -r skill; do
+    find "${skill%/*}" -type f
+  done | LC_ALL=C sort -u | sed 's|^|.pi/|'
+  find integrations/openspec/schemas/agentcraft -type f | sed 's|^integrations/||'
+)
+
+assert_inventory() {
+  local desc="$1" target="$2"
+  (cd "$target" && find . ! -type d -print) | sed 's|^\./||' | LC_ALL=C sort > "$WORK/actual-list"
+  if diff -u "$WORK/expected-list" "$WORK/actual-list" > "$WORK/log"; then
+    ok "$desc"
+  else
+    bad "$desc"
+    show_log
+  fi
+}
+
+snapshot_target() (
+  cd "$1"
+  find . -print | LC_ALL=C sort | while IFS= read -r item; do
+    if [ "$item" = ./.pi/agentcraft-version ]; then
+      sed '/^installed-at: /d' "$item"
+    elif [ -f "$item" ]; then
+      printf '%s %s\n' "$(hash_file "$item")" "$item"
+    else
+      printf '%s\n' "$item"
+    fi
+  done
+)
+
+fresh_inventory | LC_ALL=C sort > "$WORK/expected-list"
+t="$(new_target 'fresh with spaces')"
+expect_success "fresh setup copies assets" "$SETUP" "$t"
+assert_inventory "  setup leaves exactly the expected files" "$t"
+for core in "$SRC"/agents/*.md; do
+  name="${core##*/}"
+  [ "$name" != README.md ] || continue
+  # The published contracts have an Identity section; the fixture below checks
+  # arbitrary bodies without using a test copy of setup's frontmatter parser.
+  {
+    cat "$SRC/platforms/pi/agents/$name"
+    printf '\n'
+    sed -n '/^## Identity[[:space:]]*$/,$p' "$core"
+  } > "$WORK/expected-agent"
+  assert_eq_file "  $name matches Pi frontmatter plus the full contract body" "$WORK/expected-agent" "$t/.pi/agents/$name"
 done
-
-# --- AGENTS.md --------------------------------------------------------------
+while IFS= read -r rel; do
+  assert_eq_file "  reference copy of $rel matches source" "$SRC/$rel" "$t/docs/agentcraft/$rel"
+done < <(cd "$SRC" && reference_docs)
+while IFS= read -r rel; do
+  assert_eq_file "  $rel matches source" "$SRC/integrations/$rel" "$t/$rel"
+done < <(grep '^openspec/' "$WORK/expected-list")
 assert_eq_file "  AGENTS.md is the neutral template" "$SRC/templates/AGENTS.md" "$t/AGENTS.md"
-
-# --- idempotency -----------------------------------------------------------
-expect_success "second run is a no-op" "$t"
-assert_eq_file "  AGENTS.md unchanged after second run" "$SRC/templates/AGENTS.md" "$t/AGENTS.md"
-
-# --- default install is additive (does not overwrite a modified agent) -----
-t="$(new_target additive)"
-expect_success "fresh install before additive check" "$t"
-printf '\n# user tweak\n' >> "$t/.pi/agents/architect.md"
-expect_success "second install does not overwrite modified file" "$t"
-if grep -q 'user tweak' "$t/.pi/agents/architect.md"; then
-  ok "  modified agent file preserved by additive install"
+if [ -d "$t/.pi/skills" ] && [ ! -L "$t/.pi/skills" ]; then
+  ok "  .pi/skills is a real directory"
 else
-  bad "  additive install overwrote a modified agent file"
+  bad "  expected a real .pi/skills directory"
 fi
-
-# --- non-destructive --------------------------------------------------------
-t="$(new_target keep)"
-mkdir -p "$t/.pi/agents" "$t/openspec"
-printf 'custom AGENTS\n' > "$t/AGENTS.md"
-printf 'custom config\n' > "$t/openspec/config.yaml"
-printf 'user agent\n'    > "$t/.pi/agents/custom.md"
-printf 'custom AGENTS\n' > "$WORK/custom-agents"
-printf 'custom config\n' > "$WORK/custom-config"
-printf 'user agent\n'    > "$WORK/custom-agent"
-
-expect_success "non-destructive install" "$t"
-assert_eq_file  "  existing AGENTS.md preserved" "$WORK/custom-agents" "$t/AGENTS.md"
-assert_eq_file  "  existing openspec/config.yaml preserved" "$WORK/custom-config" "$t/openspec/config.yaml"
-assert_eq_file  "  user file in .pi/agents preserved" "$WORK/custom-agent" "$t/.pi/agents/custom.md"
-assert_exists   "  AgentCraft assets still added" "$t/.pi/agents/architect.md"
-
-# --- existing openspec schema is not overwritten ----------------------------
-t="$(new_target schema-keep)"
-mkdir -p "$t/openspec/schemas/agentcraft/templates"
-printf 'custom schema\n' > "$t/openspec/schemas/agentcraft/schema.yaml"
-printf 'custom schema\n' > "$WORK/custom-schema"
-expect_success "non-destructive openspec schema install" "$t"
-assert_eq_file "  existing openspec schema preserved" "$WORK/custom-schema" "$t/openspec/schemas/agentcraft/schema.yaml"
-
-# --- self-install rejection --------------------------------------------------
-expect_failure "self-install rejected" "$SRC"
-
-# --- symlinked parents / ambiguous paths are refused ------------------------
-t="$(new_target pi)"
-outside="$(mktemp -d "$WORK/outside-pi.XXXXXX")"
-ln -s "$outside" "$t/.pi"
-expect_failure "refuses symlinked .pi" "$t"
-if [ ! -e "$outside/agents" ]; then ok "  no write through .pi symlink"; else bad "  wrote through .pi symlink"; fi
-
-t="$(new_target docs)"
-outside="$(mktemp -d "$WORK/outside-docs.XXXXXX")"
-ln -s "$outside" "$t/docs"
-expect_failure "refuses symlinked docs" "$t"
-if [ ! -e "$outside/agentcraft" ]; then ok "  no write through docs symlink"; else bad "  wrote through docs symlink"; fi
-
-t="$(new_target openspec)"
-outside="$(mktemp -d "$WORK/outside-openspec.XXXXXX")"
-ln -s "$outside" "$t/openspec"
-expect_failure "refuses symlinked openspec" "$t"
-if [ ! -e "$outside/config.yaml" ]; then ok "  no write through openspec symlink"; else bad "  wrote through openspec symlink"; fi
-
-t="$(new_target agentsmd)"
-outside_file="$(mktemp "$WORK/agents-md.XXXXXX")"
-printf 'do not touch\n' > "$outside_file"
-ln -s "$outside_file" "$t/AGENTS.md"
-expect_failure "refuses symlinked AGENTS.md" "$t"
-if grep -q 'do not touch' "$outside_file" && [ -L "$t/AGENTS.md" ]; then
-  ok "  AGENTS.md symlink and target left untouched"
+while IFS= read -r rel; do
+  assert_eq_file "  installed $rel matches source" "$SRC/${rel#.pi/}" "$t/$rel"
+done < <(grep '^\.pi/skills/' "$WORK/expected-list")
+awk '/^(\.pi\/(agents|skills)|docs\/agentcraft)\//' "$WORK/expected-list" > "$WORK/managed-list"
+cut -c 66- "$t/.pi/agentcraft-manifest" > "$WORK/manifest-list"
+assert_eq_file "  fresh manifest tracks exactly the managed assets" "$WORK/managed-list" "$WORK/manifest-list"
+if grep -q '^agentcraft-commit: ' "$t/.pi/agentcraft-version" &&
+   grep -q '^installed-at: ' "$t/.pi/agentcraft-version"; then
+  ok "  version stamp contains the revision and timestamp"
 else
-  bad "  AGENTS.md symlink was modified or replaced"
+  bad "  version stamp is missing required fields"
 fi
+expect_success "installed Markdown links resolve across the whole fresh target" node "$SRC/tests/check-links.mjs" "$t"
+snapshot_target "$t" > "$WORK/snapshot-before"
+expect_success "second setup run succeeds" "$SETUP" "$t"
+snapshot_target "$t" > "$WORK/snapshot-after"
+assert_eq_file "  all paths and contents unchanged except the version timestamp" "$WORK/snapshot-before" "$WORK/snapshot-after"
 
-t="$(new_target docs-agents)"
-mkdir -p "$t/docs/agentcraft"
-outside="$(mktemp -d "$WORK/outside-docs-agents.XXXXXX")"
-ln -s "$outside" "$t/docs/agentcraft/agents"
-expect_failure "refuses symlinked docs/agentcraft/agents" "$t"
-if [ ! -e "$outside/analyst.md" ]; then ok "  no write through docs/agentcraft/agents symlink"; else bad "  wrote through docs/agentcraft/agents symlink"; fi
+# --- Assembly and frontmatter edge cases exercise the actual installer ------
+fixture="$(new_target 'source with spaces')"
+cp -R "$SETUP" "$SRC/agents" "$SRC/platforms" "$SRC/skills" "$SRC/quality-gates" \
+  "$SRC/workflows" "$SRC/integrations" "$SRC/templates" "$fixture"
+fsetup="$fixture/setup.sh"
+core="$fixture/agents/architect.md"
+cp "$core" "$WORK/original-core"
+printf '## Fixture\r\n\r\n---\r\nLast body line without a newline.' > "$WORK/body"
+{
+  printf '%s\r\n' $'--- \t' 'id: architect' $'---\t ' '' $' \t'
+  cat "$WORK/body"
+} > "$core"
+{
+  cat "$fixture/platforms/pi/agents/architect.md"
+  printf '\n'
+  cat "$WORK/body"
+} > "$WORK/expected-agent"
+t="$(new_target assembly)"
+expect_success "setup accepts exact delimiters with trailing spaces/tabs and CRLF" "$fsetup" "$t"
+assert_eq_file "  install preserves a body delimiter, CRLF and missing final newline" "$WORK/expected-agent" "$t/.pi/agents/architect.md"
+for variant in preamble bom indented missing-close inexact-close blank-body; do
+  case "$variant" in
+    preamble) printf '\n---\nid: architect\n---\nBody\n' ;;
+    bom) printf '\357\273\277---\nid: architect\n---\nBody\n' ;;
+    indented) printf ' ---\nid: architect\n---\nBody\n' ;;
+    missing-close) printf '%s\n' '---' 'id: architect' 'Body' ;;
+    inexact-close) printf '%s\n' '---' 'id: architect' '---x' 'Body' ;;
+    blank-body) printf '%s\n' '---' 'id: architect' '---' $' \t\r' ;;
+  esac > "$core"
+  t="$(new_target "assembly-$variant")"
+  expect_failure "assembly refuses $variant" "nonempty contract body" "$fsetup" "$t"
+done
+cp "$WORK/original-core" "$core"
 
-t="$(new_target openspec-schemas)"
-mkdir -p "$t/openspec"
-outside="$(mktemp -d "$WORK/outside-schemas.XXXXXX")"
-ln -s "$outside" "$t/openspec/schemas"
-expect_failure "refuses symlinked openspec/schemas" "$t"
-if [ ! -e "$outside/agentcraft" ]; then ok "  no write through openspec/schemas symlink"; else bad "  wrote through openspec/schemas symlink"; fi
+# --- Refuse unsafe paths without changing links, referents or occupied files --
+expect_failure "self-install is rejected" "AgentCraft source itself" "$SETUP" "$SRC"
+ln -s "$fixture" "$WORK/source-alias"
+expect_failure "physical self-install through an alias is rejected" "AgentCraft source itself" "$fsetup" "$WORK/source-alias"
 
-# --- owned leaf dirs self-heal ----------------------------------------------
-t="$(new_target agents)"
-mkdir -p "$t/.pi"
-outside="$(mktemp -d "$WORK/outside-agents.XXXXXX")"
-ln -s "$outside" "$t/.pi/agents"
-expect_success "self-heals symlinked .pi/agents" "$t"
-assert_real_dir "  .pi/agents is a real directory" "$t/.pi/agents"
-assert_exists   "  architect.md copied into real dir" "$t/.pi/agents/architect.md"
+for key in .pi .pi/agents .pi/skills docs docs/agentcraft \
+  docs/agentcraft/agents docs/agentcraft/skills docs/agentcraft/quality-gates \
+  docs/agentcraft/workflows docs/agentcraft/integrations docs/agentcraft/integrations/openspec \
+  docs/agentcraft/platforms docs/agentcraft/platforms/pi \
+  openspec openspec/schemas openspec/schemas/agentcraft openspec/schemas/agentcraft/templates; do
+  t="$(new_target linked-dir)"
+  outside="$(new_target outside-dir)"
+  mkdir -p "$(dirname "$t/$key")"
+  ln -s "$outside" "$t/$key"
+  expect_failure "refuses symlinked $key" "refusing symlink" "$SETUP" "$t"
+  if [ "$(readlink "$t/$key" || true)" = "$outside" ] && [ -z "$(ls -A "$outside")" ]; then
+    ok "  $key link and referent preserved"
+  else
+    bad "  $key link or referent changed"
+  fi
+done
 
-t="$(new_target skills)"
-mkdir -p "$t/.pi"
-outside="$(mktemp -d "$WORK/outside-skills.XXXXXX")"
-ln -s "$outside" "$t/.pi/skills"
-expect_success "self-heals symlinked .pi/skills" "$t"
-assert_real_dir "  .pi/skills is a real directory" "$t/.pi/skills"
+printf 'untouched\n' > "$WORK/sentinel"
+for key in .pi/agentcraft-manifest .pi/agentcraft-version .pi/agents/architect.md \
+  AGENTS.md openspec/config.yaml openspec/schemas/agentcraft/schema.yaml; do
+  t="$(new_target linked-file)"
+  cp "$WORK/sentinel" "$WORK/outside-file"
+  mkdir -p "$(dirname "$t/$key")"
+  ln -s "$WORK/outside-file" "$t/$key"
+  expect_failure "refuses symlinked $key" "refusing symlink" "$SETUP" --update "$t"
+  if [ "$(readlink "$t/$key" || true)" = "$WORK/outside-file" ] && cmp -s "$WORK/sentinel" "$WORK/outside-file"; then
+    ok "  $key link and referent preserved"
+  else
+    bad "  $key link or referent changed"
+  fi
+done
 
-t="$(new_target agentcraft-docs)"
-mkdir -p "$t/docs"
-outside="$(mktemp -d "$WORK/outside-agentcraft-docs.XXXXXX")"
-ln -s "$outside" "$t/docs/agentcraft"
-expect_success "self-heals symlinked docs/agentcraft" "$t"
-assert_real_dir "  docs/agentcraft is a real directory" "$t/docs/agentcraft"
-assert_exists   "  analyst.md copied into real dir" "$t/docs/agentcraft/agents/analyst.md"
-
-# --- --update mode ----------------------------------------------------------
-t="$(new_target update-fresh)"
-expect_success "--update on a fresh target installs assets" --update "$t"
-assert_exists "  architect.md present after --update" "$t/.pi/agents/architect.md"
-assert_exists "  version stamp written" "$t/.pi/agentcraft-version"
-if grep -q '^agentcraft-commit:' "$t/.pi/agentcraft-version"; then
-  ok "  version stamp records a commit"
+t="$(new_target dangling-and-unused)"
+mkdir "$t/.pi"
+ln -s "$WORK/not-present" "$t/AGENTS.md"
+expect_failure "refuses a dangling AGENTS.md symlink" "refusing symlink" "$SETUP" "$t"
+if [ -L "$t/AGENTS.md" ] && [ ! -e "$WORK/not-present" ]; then
+  ok "  dangling link preserved without creating referent"
 else
-  bad "  version stamp missing commit line"
+  bad "  dangling link or referent changed"
 fi
+rm "$t/AGENTS.md"
+ln -s "$WORK/sentinel" "$t/.pi/agentcraft-manifest.tmp"
+printf 'untouched\n' > "$WORK/expected-sentinel"
+expect_success "legacy fixed .tmp path is not used" "$SETUP" "$t"
+if [ -L "$t/.pi/agentcraft-manifest.tmp" ]; then ok "  legacy .tmp link retained"; else bad "  legacy .tmp link lost"; fi
+assert_eq_file "  legacy .tmp referent unchanged" "$WORK/expected-sentinel" "$WORK/sentinel"
 
-printf '\n# user tweak\n' >> "$t/.pi/agents/architect.md"
-printf '\n# user tweak\n' >> "$t/docs/agentcraft/agents/analyst.md"
-printf 'custom AGENTS\n'  > "$t/AGENTS.md"
-printf 'custom config\n'  > "$t/openspec/config.yaml"
-printf 'custom AGENTS\n'  > "$WORK/custom-agents-upd"
-printf 'custom config\n'  > "$WORK/custom-config-upd"
+for key in AGENTS.md openspec/config.yaml .pi/agentcraft-manifest .pi/agentcraft-version; do
+  t="$(new_target occupied-file)"
+  mkdir -p "$t/$key"
+  cp "$WORK/sentinel" "$t/$key/${key##*/}"
+  expect_failure "refuses directory occupying $key" "expected a regular file" "$SETUP" "$t"
+  assert_eq_file "  existing file inside $key preserved" "$WORK/sentinel" "$t/$key/${key##*/}"
+done
 
-expect_success "--update preserves locally modified and user-owned files" --update "$t"
-if grep -q 'user tweak' "$t/.pi/agents/architect.md"; then
-  ok "  locally modified agent file preserved by --update"
+# --- Update ownership, no pruning, and only-if-absent files -----------------
+t="$(new_target ownership)"
+mkdir -p "$t/docs/agentcraft/agents" "$t/openspec/schemas/agentcraft" "$t/.pi/agents"
+cp "$fixture/agents/analyst.md" "$t/docs/agentcraft/agents/analyst.md"
+cp "$t/docs/agentcraft/agents/analyst.md" "$WORK/foreign"
+for key in AGENTS.md openspec/config.yaml openspec/schemas/agentcraft/schema.yaml .pi/agents/custom.md; do
+  cp "$WORK/sentinel" "$t/$key"
+done
+expect_success "--update on a fresh target adds assets but does not adopt identical foreign docs" "$fsetup" --update "$t"
+if grep -Fq ' docs/agentcraft/agents/analyst.md' "$t/.pi/agentcraft-manifest"; then
+  bad "  identical foreign doc was added to the manifest"
 else
-  bad "  --update clobbered a locally modified agent file"
+  ok "  identical foreign doc is not managed"
 fi
-if grep -q 'user tweak' "$t/docs/agentcraft/agents/analyst.md"; then
-  ok "  locally modified doc file preserved by --update"
+printf '\nForeign doc changed upstream.\n' >> "$fixture/agents/analyst.md"
+printf '\nUpdate the architect contract.\n' >> "$core"
+printf '\nLocally edited agent.\n' >> "$t/.pi/agents/analyst.md"
+cp "$t/.pi/agents/analyst.md" "$WORK/locally-edited"
+cp "$t/.pi/agents/architect.md" "$WORK/old-asset"
+cp "$t/.pi/agents/qa-tester.md" "$WORK/retired-asset"
+retired_entry="$(grep -F ' .pi/agents/qa-tester.md' "$t/.pi/agentcraft-manifest")"
+rm "$fixture/agents/qa-tester.md" "$fixture/platforms/pi/agents/qa-tester.md"
+expect_success "default setup never updates even an unchanged managed file" "$fsetup" "$t"
+assert_eq_file "  default run leaves the earlier architect content" "$WORK/old-asset" "$t/.pi/agents/architect.md"
+expect_success "--update replaces only unmodified, proven managed files" "$fsetup" --update "$t"
+assert_eq_file "  updated architect reference copy matches current source" "$core" "$t/docs/agentcraft/agents/architect.md"
+if grep -Fq 'Update the architect contract.' "$t/.pi/agents/architect.md"; then
+  ok "  unchanged managed agent updated"
 else
-  bad "  --update clobbered a locally modified doc file"
+  bad "  unchanged managed agent not updated"
 fi
-assert_eq_file "  AGENTS.md preserved by --update" "$WORK/custom-agents-upd" "$t/AGENTS.md"
-assert_eq_file "  openspec/config.yaml preserved by --update" "$WORK/custom-config-upd" "$t/openspec/config.yaml"
+assert_eq_file "  identical foreign doc still not overwritten after source changes" "$WORK/foreign" "$t/docs/agentcraft/agents/analyst.md"
+assert_eq_file "  local agent edits preserved" "$WORK/locally-edited" "$t/.pi/agents/analyst.md"
+assert_eq_file "  asset removed from source is not pruned" "$WORK/retired-asset" "$t/.pi/agents/qa-tester.md"
+if grep -Fxq "$retired_entry" "$t/.pi/agentcraft-manifest"; then ok "  unrelated manifest entry retained"; else bad "  unrelated manifest entry lost"; fi
+for key in AGENTS.md openspec/config.yaml openspec/schemas/agentcraft/schema.yaml .pi/agents/custom.md; do
+  assert_eq_file "  existing $key preserved" "$WORK/sentinel" "$t/$key"
+done
 
-# --- manifest protects locally modified / foreign files ---------------------
-t="$(new_target manifest)"
-expect_success "fresh install writes manifest" "$t"
-assert_exists "  manifest file present" "$t/.pi/agentcraft-manifest"
-if grep -q '^[0-9a-f]\{64\} .pi/agents/architect.md$' "$t/.pi/agentcraft-manifest"; then
-  ok "  manifest records an agent file"
+skill='example skill'
+mkdir -p "$fixture/skills/$skill/nested"
+printf 'inert skill fixture\n' > "$fixture/skills/$skill/SKILL.md"
+printf 'inert nested fixture\n' > "$fixture/skills/$skill/nested/SKILL.md"
+t="$(new_target skill)"
+expect_success "setup installs a skill directory with a space in its name" "$fsetup" "$t"
+printf 'updated inert nested fixture\n' > "$fixture/skills/$skill/nested/SKILL.md"
+expect_success "--update matches exact manifest paths containing spaces" "$fsetup" --update "$t"
+assert_eq_file "  nested skill content copied and updated" "$fixture/skills/$skill/nested/SKILL.md" "$t/.pi/skills/$skill/nested/SKILL.md"
+
+# --- Failures of ordinary utilities (inert fixtures, no network) ------------
+shims="$(new_target shims)"
+cat > "$shims/find" <<'SH'
+#!/usr/bin/env bash
+"$REAL_FIND" "$@" || exit
+if [[ "$1" == *"$FAIL_ENUM" && "$*" == *"$ENUM_ARGS"* ]]; then exit 1; fi
+SH
+cat > "$shims/cp" <<'SH'
+#!/usr/bin/env bash
+if [[ "$1" == */agents/architect.md && "$2" == */.pi/agents/.agentcraft.*/file ]]; then
+  printf 'partial asset\n' > "$2"
+  echo 'injected asset copy failure' >&2
+  exit 1
+fi
+exec "$REAL_CP" "$@"
+SH
+cat > "$shims/sort" <<'SH'
+#!/usr/bin/env bash
+printf 'partial manifest\n'
+echo 'injected manifest sort failure' >&2
+exit 1
+SH
+cat > "$shims/date" <<'SH'
+#!/usr/bin/env bash
+printf 'partial timestamp\n'
+echo 'injected date failure' >&2
+exit 1
+SH
+cat > "$shims/mv" <<'SH'
+#!/usr/bin/env bash
+if [[ "$3" == */.pi/agentcraft-manifest ]]; then
+  echo 'injected manifest publication failure' >&2
+  exit 1
+fi
+exec "$REAL_MV" "$@"
+SH
+chmod +x "$shims"/*
+# Enable only the shim each case needs.
+for shim in "$shims"/*; do mkdir "$shim.dir"; mv "$shim" "$shim.dir/"; done
+real_find="$(command -v find)"
+real_cp="$(command -v cp)"
+real_mv="$(command -v mv)"
+for spec in 'skills|-name SKILL.md' 'agents|-maxdepth' 'schemas/agentcraft|-print0'; do
+  t="$(new_target enumeration)"
+  expect_failure "failed enumeration of ${spec%|*} stops setup" "failed to enumerate files under" \
+    env PATH="$shims/find.dir:$PATH" REAL_FIND="$real_find" FAIL_ENUM="/${spec%|*}" ENUM_ARGS="${spec#*|}" "$fsetup" "$t"
+  assert_no_stage "$t"
+done
+
+t="$(new_target retry)"
+expect_success "install before fault fixtures" "$fsetup" "$t"
+cp "$t/.pi/agents/architect.md" "$WORK/old-asset"
+cp "$t/.pi/agentcraft-manifest" "$WORK/old-manifest"
+cp "$t/.pi/agentcraft-version" "$WORK/old-version"
+cp "$t/docs/agentcraft/agents/architect.md" "$WORK/old-doc"
+printf '\nAnother safe contract revision.\n' >> "$core"
+for shim in cp sort; do
+  expect_failure "failed $shim does not publish partially written content" "injected" \
+    env PATH="$shims/$shim.dir:$PATH" REAL_CP="$real_cp" "$fsetup" --update "$t"
+  assert_eq_file "  asset remains byte-for-byte unchanged after $shim failure" "$WORK/old-asset" "$t/.pi/agents/architect.md"
+  assert_eq_file "  manifest remains byte-for-byte unchanged after $shim failure" "$WORK/old-manifest" "$t/.pi/agentcraft-manifest"
+  assert_eq_file "  version stamp remains unchanged after $shim failure" "$WORK/old-version" "$t/.pi/agentcraft-version"
+  assert_no_stage "$t"
+done
+expect_failure "a later source enumeration fault stops setup after an earlier checkpoint" "failed to enumerate files under" \
+  env PATH="$shims/find.dir:$PATH" REAL_FIND="$real_find" FAIL_ENUM=/agents ENUM_ARGS=-maxdepth "$fsetup" --update "$t"
+if grep -Fxq "$(hash_file "$t/.pi/agents/architect.md") .pi/agents/architect.md" "$t/.pi/agentcraft-manifest" &&
+   grep -Fq 'Another safe contract revision.' "$t/.pi/agents/architect.md"; then
+  ok "  earlier successful update remains proven in the manifest"
 else
-  bad "  manifest missing architect.md entry"
+  bad "  earlier successful update lost its checkpoint"
 fi
+assert_eq_file "  incomplete enumeration did not update the doc" "$WORK/old-doc" "$t/docs/agentcraft/agents/architect.md"
+expect_success "retry completes the partial update" "$fsetup" --update "$t"
+assert_eq_file "  retry updates the remaining managed doc" "$core" "$t/docs/agentcraft/agents/architect.md"
+cp "$t/.pi/agentcraft-version" "$WORK/old-version"
+expect_failure "a timestamp failure does not publish a partial version stamp" "injected date failure" \
+  env PATH="$shims/date.dir:$PATH" "$fsetup" --update "$t"
+assert_eq_file "  old version stamp preserved on date failure" "$WORK/old-version" "$t/.pi/agentcraft-version"
+assert_no_stage "$t"
 
-# Locally modified managed file must survive --update.
-printf '\n# user tweak\n' >> "$t/.pi/agents/architect.md"
-expect_success "--update keeps a locally modified file" --update "$t"
-if grep -q 'user tweak' "$t/.pi/agents/architect.md"; then
-  ok "  locally modified file not clobbered by --update"
+cp "$t/.pi/agentcraft-manifest" "$WORK/old-manifest"
+printf '\nPublished before manifest failure.\n' >> "$core"
+expect_failure "a failed manifest rename preserves its old contents" "injected manifest publication failure" \
+  env PATH="$shims/mv.dir:$PATH" REAL_MV="$real_mv" "$fsetup" --update "$t"
+assert_eq_file "  manifest remains intact after failed rename" "$WORK/old-manifest" "$t/.pi/agentcraft-manifest"
+cp "$t/.pi/agents/architect.md" "$WORK/unproven-asset"
+if grep -Fq 'Published before manifest failure.' "$WORK/unproven-asset"; then
+  ok "  asset was published before its checkpoint failed"
 else
-  bad "  locally modified file was clobbered by --update"
+  bad "  fixture did not exercise the gap between the two renames"
 fi
+expect_success "retry after checkpoint failure completes without adopting the unproven asset" "$fsetup" --update "$t"
+printf '\nSubsequent source revision.\n' >> "$core"
+expect_success "a subsequent update skips the unproven asset" "$fsetup" --update "$t"
+assert_eq_file "  unproven asset survives a subsequent update" "$WORK/unproven-asset" "$t/.pi/agents/architect.md"
+assert_no_stage "$t"
 
-# Unmodified AgentCraft content (an old version) is overwritten on --update.
-printf 'OLD VERSION\n' > "$t/.pi/agents/analyst.md"
-old_hash="$(hash_file "$t/.pi/agents/analyst.md")"
-grep -v ' .pi/agents/analyst.md$' "$t/.pi/agentcraft-manifest" > "$WORK/m.tmp"
-printf '%s .pi/agents/analyst.md\n' "$old_hash" >> "$WORK/m.tmp"
-sort -k2 "$WORK/m.tmp" > "$t/.pi/agentcraft-manifest"
-expect_success "--update overwrites unmodified old content" --update "$t"
-expected_analyst="$(mktemp)"
-assembled analyst "$expected_analyst"
-assert_eq_file "  old content updated to current assembled source" "$expected_analyst" "$t/.pi/agents/analyst.md"
-rm -f "$expected_analyst"
-
-# --- install.sh (local AGENTCRAFT_SOURCE) ----------------------------------
+# --- Bootstrap local, missing dependencies and local Git URL ---------------
 t="$(new_target install)"
-expect_install_success "install.sh installs assets from a local source" "$t"
-for id in $AGENTS; do
-  assert_exists "  install.sh installed $id" "$t/.pi/agents/$id.md"
-done
-assert_exists "  install.sh installed openspec schema" "$t/openspec/schemas/agentcraft/schema.yaml"
+expect_success "install.sh installs assets from a local source" env AGENTCRAFT_SOURCE="$SRC" "$INSTALL" "$t"
+assert_inventory "  local bootstrap leaves exactly the expected files" "$t"
+expect_success "install.sh --update reruns cleanly" env AGENTCRAFT_SOURCE="$SRC" "$INSTALL" --update "$t"
+assert_inventory "  bootstrap update leaves no additional files" "$t"
 
-# No extra files: the target holds exactly the expected asset set.
-expected_list="$(mktemp)"
-actual_list="$(mktemp)"
-for id in $AGENTS; do
-  printf '.pi/agents/%s.md\n' "$id" >> "$expected_list"
-  printf 'docs/agentcraft/agents/%s.md\n' "$id" >> "$expected_list"
-done
-printf '%s\n' \
-  ".pi/agentcraft-manifest" \
-  ".pi/agentcraft-version" \
-  "AGENTS.md" \
-  "docs/agentcraft/agents/README.md" \
-  "docs/agentcraft/skills/README.md" \
-  "docs/agentcraft/quality-gates/README.md" \
-  "docs/agentcraft/workflows/README.md" \
-  "docs/agentcraft/integrations/openspec/README.md" \
-  "docs/agentcraft/platforms/README.md" \
-  "docs/agentcraft/platforms/pi/README.md" \
-  "openspec/config.yaml" \
-  "openspec/schemas/agentcraft/schema.yaml" \
-  "openspec/schemas/agentcraft/templates/design.md" \
-  "openspec/schemas/agentcraft/templates/proposal.md" \
-  "openspec/schemas/agentcraft/templates/spec.md" \
-  "openspec/schemas/agentcraft/templates/tasks.md" \
-  "openspec/schemas/agentcraft/templates/test-plan.md" \
-  >> "$expected_list"
-sort "$expected_list" -o "$expected_list"
-(cd "$t" && find . -type f | sed 's|^\./||' | sort) > "$actual_list"
-if diff -u "$expected_list" "$actual_list" >/dev/null 2>&1; then
-  ok "  install.sh leaves only the expected files in the target"
-else
-  bad "  install.sh left unexpected files in the target"
-  diff -u "$expected_list" "$actual_list" | sed 's/^/       /' >&2 || true
-fi
-rm -f "$expected_list" "$actual_list"
+empty_path="$(new_target empty-path)"
+expect_failure "Git URL bootstrap diagnoses unavailable Git" "git is required to clone" \
+  env PATH="$empty_path" AGENTCRAFT_SOURCE=file:///absent-agentcraft /bin/bash "$INSTALL" "$t"
+expect_failure "archive bootstrap diagnoses unavailable curl" "curl is required to download" \
+  env PATH="$empty_path" AGENTCRAFT_SOURCE= /bin/bash "$INSTALL" "$t"
+cat > "$empty_path/curl" <<'SH'
+#!/bin/bash
+exit 1
+SH
+chmod +x "$empty_path/curl"
+expect_failure "archive bootstrap diagnoses unavailable tar before downloading" "tar is required to extract" \
+  env PATH="$empty_path" AGENTCRAFT_SOURCE= /bin/bash "$INSTALL" "$t"
+ln -s "$(command -v mktemp)" "$empty_path/mktemp"
+ln -s "$(command -v rm)" "$empty_path/rm"
+cat > "$empty_path/tar" <<'SH'
+#!/bin/bash
+exit 1
+SH
+chmod +x "$empty_path/tar"
+bootstrap_tmp="$(new_target bootstrap-tmp)"
+expect_failure "archive download errors are reported without a network call" "could not download" \
+  env PATH="$empty_path" TMPDIR="$bootstrap_tmp" AGENTCRAFT_SOURCE= /bin/bash "$INSTALL" "$t"
+if [ -z "$(ls -A "$bootstrap_tmp")" ]; then ok "  failed download staging cleaned"; else bad "  download staging remains"; fi
+cat > "$empty_path/curl" <<'SH'
+#!/bin/bash
+printf 'inert archive fixture\n' > "$3"
+SH
+expect_failure "archive extraction errors are reported" "could not extract" \
+  env PATH="$empty_path" TMPDIR="$bootstrap_tmp" AGENTCRAFT_SOURCE= /bin/bash "$INSTALL" "$t"
+if [ -z "$(ls -A "$bootstrap_tmp")" ]; then ok "  failed extraction staging cleaned"; else bad "  extraction staging remains"; fi
+expect_failure "empty --ref is rejected before resolving the source" "--ref requires a revision" \
+  env AGENTCRAFT_SOURCE="$SRC" "$INSTALL" --ref= "$t"
 
-if find "$t" -maxdepth 1 -type d -name 'agentcraft-*' | grep -q .; then
-  bad "  install.sh left an agentcraft-* directory in the target"
-else
-  ok "  install.sh left no extraction directory in the target"
-fi
-
-expect_install_success "install.sh --update re-runs cleanly" --update "$t"
-
-# --- install.sh resolves a SHA ref from a git URL ---------------------------
 if command -v git >/dev/null 2>&1; then
-  src_repo="$(mktemp -d "$WORK/git-src.XXXXXX")"
+  src_repo="$(new_target git-src)"
   git -C "$src_repo" init -q
   git -C "$src_repo" config user.email test@example.com
   git -C "$src_repo" config user.name test
-  cat > "$src_repo/setup.sh" <<'EOF'
+  cat > "$src_repo/setup.sh" <<'SH'
 #!/usr/bin/env bash
-touch "$1/marker"
-EOF
+[ "$GIT_TERMINAL_PROMPT" = 0 ]
+printf 'fixture\n' > "$1/marker"
+SH
   chmod +x "$src_repo/setup.sh"
   git -C "$src_repo" add setup.sh
   git -C "$src_repo" commit -qm init
   sha="$(git -C "$src_repo" rev-parse HEAD)"
-  bare_repo="$(mktemp -d "$WORK/git-bare.XXXXXX")"
+  bare_repo="$(new_target git-bare)"
   git clone -q --bare "$src_repo" "$bare_repo"
   t="$(new_target sha)"
-  if AGENTCRAFT_SOURCE="file://$bare_repo" "$INSTALL" --ref "$sha" "$t" >"$WORK/log" 2>&1; then
-    if [ -e "$t/marker" ]; then
-      ok "  install.sh clones a git URL at a SHA ref"
-    else
-      bad "  install.sh SHA ref did not run setup.sh"
-    fi
+  expect_success "install.sh clones a Git URL at a SHA ref" \
+    env TMPDIR="$bootstrap_tmp" AGENTCRAFT_SOURCE="file://$bare_repo" "$INSTALL" --ref "$sha" "$t"
+  if [ -f "$t/marker" ] && [ -z "$(ls -A "$bootstrap_tmp")" ]; then
+    ok "  SHA bootstrap ran setup and cleaned its staging"
   else
-    bad "  install.sh SHA ref failed"
-    sed 's/^/       /' "$WORK/log" >&2
+    bad "  SHA bootstrap did not run setup or left staging behind"
+  fi
+
+  cp -R "$fixture" "$src_repo/nested-source"
+  t="$(new_target nested-git-source)"
+  expect_success "setup runs from a source directory inside an unrelated checkout" "$src_repo/nested-source/setup.sh" "$t"
+  if grep -Fxq 'agentcraft-commit: unknown' "$t/.pi/agentcraft-version"; then
+    ok "  nested source does not claim its parent's commit"
+  else
+    bad "  nested source used its parent's commit"
+  fi
+
+  worktree="$(new_target git-worktree)"
+  git -C "$src_repo" worktree add -q --detach "$worktree" "$sha"
+  cp -R "$fixture"/* "$worktree"
+  t="$(new_target worktree-source)"
+  expect_success "setup runs from a Git worktree" "$worktree/setup.sh" "$t"
+  if grep -Fxq "agentcraft-commit: $sha" "$t/.pi/agentcraft-version"; then
+    ok "  worktree source records its checkout's commit"
+  else
+    bad "  worktree source commit was not recorded"
   fi
 else
-  ok "  install.sh SHA ref test skipped (git unavailable)"
+  echo "N/A  - Git URL and version attribution fixtures require Git"
 fi
 
-# --- summary -----------------------------------------------------------------
 echo
 echo "passed: $PASS, failed: $FAIL"
 [ "$FAIL" -eq 0 ]

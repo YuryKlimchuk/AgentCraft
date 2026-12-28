@@ -41,7 +41,7 @@ What lands in the target repository:
 | `docs/agentcraft/**` | reference copies of the agent contracts, the model READMEs and the platform READMEs | managed |
 | `openspec/config.yaml`, `openspec/schemas/agentcraft/**` | OpenSpec integration files | only if absent; never overwritten |
 | `AGENTS.md` | neutral template | only if absent; never overwritten |
-| `.pi/agentcraft-manifest`, `.pi/agentcraft-version` | sha256 manifest of managed files and the installed version | rewritten on every run |
+| `.pi/agentcraft-manifest`, `.pi/agentcraft-version` | SHA-256 manifest of managed files and a version stamp | installer metadata |
 
 Mechanics preserved from v1: the manifest records a hash of every managed file; `--update`
 replaces a file only if its current hash equals the hash recorded at install (i.e. you did
