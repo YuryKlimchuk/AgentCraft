@@ -153,8 +153,9 @@ Developer profile ([ADR-0013](decisions/ADR-0013-developer-skills-pilot.md),
 [ADR-0014](decisions/ADR-0014-developer-java-spring-profile.md),
 [ADR-0015](decisions/ADR-0015-developer-ddd-practices.md)), the Product Owner profile
 ([ADR-0017](decisions/ADR-0017-product-owner-brief.md)), the Analyst profile
-([ADR-0018](decisions/ADR-0018-analyst-requirements.md)) and the Architect profile
-([ADR-0019](decisions/ADR-0019-architect-design-profile.md)). Record any further expansion.
+([ADR-0018](decisions/ADR-0018-analyst-requirements.md)), the Architect profile
+([ADR-0019](decisions/ADR-0019-architect-design-profile.md)) and the QA Planner profile
+([ADR-0020](decisions/ADR-0020-qa-planner-test-plan.md)). Record any further expansion.
 
 ### 3.1 Layout
 
@@ -209,8 +210,9 @@ skills: <skill-a>, <skill-b>
 Reference: [`quality-gates/README.md`](../quality-gates/README.md) and
 [ADR-0016](decisions/ADR-0016-machine-quality-gates.md). Five implementation gates and the
 structure gates for [product briefs](../quality-gates/QG-PRODUCT-BRIEF-STRUCTURE.md),
-[requirements](../quality-gates/QG-REQUIREMENTS-STRUCTURE.md) and
-[design](../quality-gates/QG-DESIGN-STRUCTURE.md) ship as managed documents. Do not add a runner or scenario to make a gate available.
+[requirements](../quality-gates/QG-REQUIREMENTS-STRUCTURE.md),
+[design](../quality-gates/QG-DESIGN-STRUCTURE.md) and
+[test plans](../quality-gates/QG-TEST-PLAN-STRUCTURE.md) ship as managed documents. Do not add a runner or scenario to make a gate available.
 
 ### 4.1 The model in brief
 
@@ -262,7 +264,10 @@ project checks, test paths and line budget before evaluating the change. For the
 brief and requirements checks, run the reference command on the respective candidate
 before sponsor agreement. The Analyst check also works on a bounded task without a
 product brief. To check a design, give the checker both the candidate design and the
-exact approved requirements it implements. None of these checks requires `test-plan.md`.
+exact approved requirements it implements. For a test plan, provide its candidate file,
+the approved requirements and, when applicable, the approved product brief. This checks
+scenario records and coverage links, not execution or whether the scenarios are adequate.
+Neither the test plan nor this check depends on the final implementation checklist.
 
 When scenarios are added, list each applicable gate id in the scenario frontmatter and its
 step table. Record machine evidence before substantive review and QA, without assigning an
@@ -387,8 +392,9 @@ Also present: `docs/agentcraft/**` (reference copies of the contracts, the model
 the platform READMEs), `openspec/config.yaml` and
 `openspec/schemas/agentcraft/**` (if they were absent), `AGENTS.md` (if it was absent),
 `.pi/agentcraft-manifest`. Developer skills are installed under `.pi/skills/core/`,
-`.pi/skills/java-spring/` and `.pi/skills/ddd/`. Product Owner, Analyst and Architect skills
-are under `.pi/skills/product/`, `.pi/skills/analysis/` and `.pi/skills/architecture/`.
+`.pi/skills/java-spring/` and `.pi/skills/ddd/`. Product Owner, Analyst, Architect,
+and QA Planner skills are under `.pi/skills/product/`, `.pi/skills/analysis/`,
+`.pi/skills/architecture/` and `.pi/skills/qa-planning/`.
 The version stamp can report `unknown` when the source has no Git checkout metadata.
 
 ### 7.3 Use an agent
@@ -396,7 +402,8 @@ The version stamp can report `unknown` when the source has no Git checkout metad
 With `pi-subagents` enabled, Pi discovers `.pi/agents/*.md`. In a Pi session in the target repository ask
 it to run a role by name on a task — `analyst`, `architect`, `product-owner`, `qa-planner`,
 `developer`, `code-reviewer`, `qa-tester`. The agent's system prompt is the contract body;
-its tools follow the `access` mapping; `developer`, `product-owner`, `analyst` and `architect` have assigned skills; escalation goes through
+its tools follow the `access` mapping; `developer`, `product-owner`, `analyst`, `architect` and `qa-planner` have assigned skills;
+escalation goes through
 the channel `pi-subagents` injects (`contact_supervisor`). Read-only roles have `bash` for
 inspection but must follow the contract's restrictions on writes. `acceptanceRole:
 read-only` informs automatic acceptance, not OS-level enforcement.
@@ -484,7 +491,7 @@ Not part of this release, by decision; each item is picked up as its own task:
 
 | Item | Where the model already is | What the task adds |
 |---|---|---|
-| **Skills expansion** | Developer, Product Owner, Analyst and Architect profiles and assignment validation | skills for other roles; review of the remaining prior catalogue |
+| **Skills expansion** | five profiles with assigned skills and assignment validation | QA Tester and Code Reviewer skills; review of the remaining prior catalogue |
 | **Workflow scenarios and prompt templates** | `workflows/README.md`, frontmatter check in the validator | scenario files for the four directions, entry prompt templates, cross-reference checks |
 | **`market-analyst` role** | — | only if product and market work diverge in practice |
 | **`LICENSE`, CI, `--stack` option for `setup.sh`, pruning of obsolete files on `--update`** | manual clean-up documented in `platforms/pi/README.md` *Upgrading from v1* | the files and code |

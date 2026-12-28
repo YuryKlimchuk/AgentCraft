@@ -2,40 +2,54 @@
 
 ## Scope & goals
 
-<What is verified against the approved requirements and design, and why. Identify what
-is outside scope. Use the design's breakdown and risks as inputs; the final implementation
-checklist does not need to exist yet.>
+<State what is verified against the approved requirements and design, why, and what is
+outside scope. The final implementation checklist need not exist yet. If applicable,
+exclude post-release business criteria explicitly; this plan does not verify them.>
 
 ## Test levels
 
-<Which levels apply (unit, component/slice, integration, end-to-end, manual exploratory,
-non-functional) and what each level is responsible for in this change.>
+<Explain what each chosen level proves and why it fits the risk. Select the execution
+mode separately and use the project's actual environment and testing capabilities.>
 
 ## Test scenarios
 
-<Numbered scenarios grouped as positive / negative / boundary. Each scenario: id,
-precondition, steps or stimulus, expected result, level, automated or manual.>
+### S-01: <scenario title>
+
+Kind: <positive, negative or boundary>
+Level: <unit, component, integration, end-to-end, exploratory or non-functional>
+Mode: <automated or manual>
+Precondition: <initial state and necessary data>
+Stimulus: <action or condition to exercise>
+Expected result: <observable response or state, including what stays unchanged if relevant>
 
 ## Acceptance mapping
 
-<Table: criterion -> scenario ids. Distinguish technical Acceptance Criteria from
-pre-release business acceptance criteria. Map each criterion to at least one scenario,
-and each scenario to a criterion or named risk. Mark post-release business criteria as
-outside this verification scope.>
+- AC-01 -> S-01
+
+<Replace the sample mapping. Map all approved technical acceptance criteria and applicable
+pre-release business criteria. Use `- B-01 -> S-02` for a pre-release business criterion
+from an approved brief, not for a post-release measurement. Use `- RISK-01 -> S-03` for
+an explicitly named risk. Every scenario must appear in this mapping.>
 
 ## Environment & data
 
-<Environments, external dependencies and how they are provided (real, stub, recorded); test
-data and how it is created and cleaned up; secrets handling.>
+<State the isolated environment, real or simulated dependencies, how test data is created
+and removed, and any fixed time or configuration required to reproduce the result.>
 
 ## Risks & assumptions
 
-<What could invalidate the plan, what is assumed about the environment or the design, and
-the residual risk the sponsor is asked to accept.>
+<Describe residual risks and assumptions. Use `- RISK-01: <risk>` for a risk that must
+be checked by a scenario even though no acceptance criterion covers it.>
 
 ## Entry / exit criteria
 
-<Entry: what must be true before test execution starts (build green, environment available,
-data loaded, scope frozen). Exit: what must be true for testing to be complete (all
-scenarios executed, no open blocking findings, coverage of all criteria, residual risk
-accepted by the sponsor).>
+### Entry
+
+<What must be true before execution, such as a verified candidate, approved plan and
+available environment.>
+
+### Exit
+
+<Require independent execution of every scenario with evidence, demonstrate that all
+mapped acceptance criteria are satisfied, resolve all blocking findings, and obtain
+sponsor acceptance of any residual risk.>

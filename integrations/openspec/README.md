@@ -8,11 +8,11 @@ schema. AgentCraft does **not** duplicate OpenSpec — it only ships a fork of O
 ## When to apply OpenSpec
 
 Use the OpenSpec integration in a repository that already uses (or wants to use) OpenSpec to
-keep its change artifacts — proposals, specs, design, tasks. The integration is **optional**:
+keep its change artifacts — proposals, specs, design, test plans and tasks. The integration is **optional**:
 AgentCraft's role contracts, skills, quality gates and workflows work with or without it.
 
 Even without OpenSpec, the `test-plan.md` format is still defined by the
-[`qa-planner`](../../agents/qa-planner.md) contract: scope & goals, test levels, scenarios,
+[`qa-planner`](../../agents/qa-planner.md) contract: scope & goals, test levels, test scenarios,
 acceptance mapping, environment & data, risks & assumptions, entry/exit criteria. The custom
 schema below simply makes that artifact a first-class OpenSpec artifact.
 
@@ -71,7 +71,7 @@ requirements, design and plan; the artifact graph above records file dependencie
 | `proposal.md` | Architect | The agreed problem, scope and impact of the change, without inventing goals. |
 | `specs/**/*.md` | Architect | A faithful representation of the approved Analyst requirements and observable acceptance cases. Preserve requirement and criterion IDs without inventing or changing behaviour. |
 | `design.md` | Architect | The selected design, concrete contracts, dependencies, failure handling and the draft implementation breakdown. Include the breakdown before QA plans tests. |
-| `test-plan.md` | QA Planner | How to verify the approved requirements and design. It does not depend on `tasks.md`. |
+| `test-plan.md` | QA Planner | Test scenarios, execution mode and coverage for the approved requirements and design. It does not depend on `tasks.md`. |
 | `tasks.md` | Architect | The final implementation checklist, derived from the agreed design breakdown and the scenarios marked automated in the approved test plan. |
 
 The Architect prepares `proposal`, `specs` and `design` before QA planning. After the
@@ -87,6 +87,13 @@ OpenSpec project, retain the approved requirements as the reference if the rende
 use a different layout. Use a project-native machine check in place of the reference command
 only if it proves the same sections and links; a generic artifact validation is not enough.
 
+The [test-plan gate](../../quality-gates/QG-TEST-PLAN-STRUCTURE.md) checks scenario records
+and their links to the approved Analyst criteria, declared risks and any applicable
+pre-release criteria from an approved product brief. The gate does not run tests, approve
+the plan, or require `tasks.md`. Supply the approved requirements and, when applicable,
+the approved product brief; native spec files can only substitute with equivalent machine
+evidence on the same agreed inputs. Product Owner does not author or consume the test plan.
+
 ## How to update
 
 This schema is a fork of OpenSpec's `spec-driven` schema. When OpenSpec releases a new
@@ -98,6 +105,6 @@ repositories.
 
 ## Status
 
-**Implemented, not runtime-verified.** The config format and schema were written against the
+**Implemented, not runtime-verified.** The config format, schema and templates were written against the
 upstream OpenSpec documentation, but the `openspec` CLI is not available in this environment,
 so the schema has not been run through `openspec` itself.

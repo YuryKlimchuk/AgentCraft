@@ -646,3 +646,225 @@ test('QG-DESIGN-STRUCTURE documented Bash command', async (t) => {
     verify(inputs, 2, /BLOCKED: unable to read or check requirements and design/, 'PATH=/nonexistent\n');
   });
 });
+
+test('QG-TEST-PLAN-STRUCTURE documented Bash command', async (t) => {
+  const dir = tempDir(t);
+  const gate = fs.readFileSync(path.join(ROOT, 'quality-gates/QG-TEST-PLAN-STRUCTURE.md'), 'utf8');
+  const fences = [...gate.matchAll(/^```bash[ \t]*\r?\n([\s\S]*?)^```[ \t]*\r?$/gm)];
+  assert.equal(fences.length, 1, 'expected exactly one Bash code fence');
+  const [[, bashExample]] = fences;
+  const [requirementsFile, planFile, briefFile] = ['task requirements.md', '-plan=snapshot.md', 'brief=approved.md'];
+  const inputs = [requirementsFile, planFile];
+  const requirements = `## Task summary
+Save a learner preference.
+## Scope
+### In scope
+Saving a preference.
+### Out of scope
+Syncing preferences between devices.
+## Requirements
+- R-01: The preference is saved.
+## Acceptance criteria
+- AC-01 [R-01]: The chosen preference remains selected on reload.
+- AC-02 [R-01]: An unsupported preference cannot be selected.
+## Corner cases
+A retired preference may already have been saved.
+## Assumptions
+The test uses a newly created account.
+## Open questions
+None for this example.
+`;
+  const plan = `# Preference verification
+## Scope & goals
+Verify preference persistence without checking device synchronisation.
+## Test levels
+Check persistence in integration and defaults in a component.
+## Test scenarios
+### S-01: Save a preference
+Kind: positive
+Level: integration
+Mode: automated
+Precondition: The learner account is new.
+Stimulus: Choose large text and reload the page.
+Expected result: Large text is still selected.
+
+### S-02: Reject a retired preference
+Kind: negative
+Level: component
+Mode: automated
+Precondition: The available preferences exclude small text.
+Stimulus: Open the preference picker.
+Expected result: Small text does not appear.
+
+### S-03: Recover from a stale preference
+Kind: boundary
+Level: exploratory
+Mode: manual
+Precondition: A retired preference is stored in the account.
+Stimulus: Open the preferences screen.
+Expected result: The default is selected.
+
+## Acceptance mapping
+- AC-01 -> S-01
+- AC-02 -> S-02
+- RISK-01 -> S-02, S-03
+## Environment & data
+Use a disposable local account for each scenario.
+## Risks & assumptions
+- RISK-01: A retired preference can outlive a deployment.
+- Local storage matches the supported schema.
+## Entry / exit criteria
+### Entry
+The candidate is available locally.
+### Exit
+All listed scenarios have been executed with results recorded.
+`;
+  const brief = `## Problem and goal
+Learners need text they can read comfortably.
+## Users and evidence
+Pilot participants requested larger text.
+## Alternatives
+Browser zoom could serve part of the need.
+## MVP scope
+### In scope
+Preference persistence in the learner view.
+### Out of scope
+Cross-device synchronisation.
+## Priorities
+Make the default readable before adding more sizes.
+## Success criteria
+| ID | Phase | Population | Measure | Baseline | Threshold | Window | Evidence source |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| B-01 | pre-release | Pilot learners | Find large text | First pilot | Four of five | One session | Session notes |
+| B-02 | post-release | All learners | Return visits | Prior month | No decrease | First month | Usage reports |
+| B-03 | pre-release | Pilot learners | Find the default | First pilot | Four of five | One session | Session notes |
+## Risks and assumptions
+Pilot learners represent this use case.
+## Decisions
+Use an in-person pilot before release.
+`;
+  const withBusiness = plan.replace('## Environment & data', '- B-01 -> S-01\n- B-03 -> S-03\n## Environment & data');
+  const passed = /^PASSED: sections=7 criteria=2 pre-release=0 post-release=0 scenarios=3 risks=1 mappings=3$/m;
+  const passedWithBusiness = /^PASSED: sections=7 criteria=2 pre-release=2 post-release=1 scenarios=3 risks=1 mappings=5$/m;
+
+  function verify(args, status, verdict, prelude = '') {
+    const result = spawnSync('bash', ['--noprofile', '--norc', '-c', prelude + bashExample, '--', ...args], {
+      cwd: dir,
+      env: { PATH: process.env.PATH, LC_ALL: 'C' },
+      encoding: 'utf8',
+      timeout: 5000,
+    });
+    assert.ifError(result.error);
+    const output = result.stdout + result.stderr;
+    assert.equal(result.status, status, output);
+    assert.match(output, verdict);
+  }
+
+  function verifyFiles(status, verdict, planText = plan, requirementsText = requirements, briefText) {
+    write(dir, requirementsFile, requirementsText);
+    write(dir, planFile, planText);
+    if (briefText !== undefined) write(dir, briefFile, briefText);
+    verify(briefText === undefined ? inputs : [...inputs, briefFile], status, verdict);
+  }
+
+  await t.test('passes the shipped plan against the shipped requirements without design or business inputs', () => {
+    const shippedRequirements = 'skills/analysis/observable-requirements/examples/requirements.md';
+    const shippedPlan = 'skills/qa-planning/test-plan-traceability/examples/test-plan.md';
+    verify([shippedRequirements, shippedPlan].map((file) => path.join(ROOT, file)), 0,
+      /^PASSED: sections=7 criteria=3 pre-release=0 post-release=0 scenarios=4 risks=1 mappings=4$/m);
+  });
+
+  await t.test('passes without a product brief and allows a scenario mapped only to a risk', () => {
+    verifyFiles(0, passed);
+  });
+
+  await t.test('accepts UTF-8 prose, CRLF and omission of the H1', () => {
+    const crlf = (text) => text.replaceAll('\n', '\r\n');
+    const translated = plan.replace(/^# .*\n/, '')
+      .replace('Save a preference', 'Préférence enregistrée')
+      .replace(/^Expected result: .*$/m, 'Expected result: 選択した文字サイズが保持される。');
+    verifyFiles(0, passed, crlf(translated), crlf(requirements));
+    const translatedBrief = brief.replace('Find large text', 'Найти крупный текст');
+    verifyFiles(0, passedWithBusiness, crlf(withBusiness), crlf(requirements), crlf(translatedBrief));
+  });
+
+  await t.test('requires only the pre-release business criteria when a brief is supplied', () => {
+    verifyFiles(0, passedWithBusiness, withBusiness, requirements, brief);
+    verifyFiles(0, /^PASSED: sections=7 criteria=2 pre-release=0 post-release=3 scenarios=3 risks=1 mappings=3$/m,
+      plan, requirements, brief.replaceAll('pre-release', 'post-release'));
+    verifyFiles(1, /unmapped pre-release business criterion B-03/,
+      withBusiness.replace('- B-03 -> S-03\n', ''), requirements, brief);
+    const outOfTable = brief.replace('## Decisions', '## Decisions\n\n- B-99: An illustrative criterion.');
+    for (const id of ['B-02', 'B-99']) {
+      verifyFiles(1, new RegExp(`business criterion is not approved pre-release: ${id}`),
+        withBusiness.replace('## Environment & data', `- ${id} -> S-01\n## Environment & data`), requirements, outOfTable);
+    }
+    verifyFiles(1, /business criterion is not approved pre-release: B-01/, withBusiness);
+  });
+
+  const firstScenario = /^### S-01:[\s\S]*?(?=^### S-02:)/m;
+  const firstMapping = '- AC-01 -> S-01';
+  for (const [label, before, replacement, diagnostic] of [
+    ['a missing technical mapping', `${firstMapping}\n`, '', /unmapped acceptance criterion AC-01/],
+    ['an orphan scenario', 'S-02, S-03', 'S-02', /unmapped scenario S-03/],
+    ['a dangling scenario reference', 'S-02, S-03', 'S-02, S-99', /unknown scenario S-99/],
+    ['a dangling risk reference', '- RISK-01 ->', '- RISK-99 ->', /unknown risk RISK-99/],
+    ['a duplicate scenario ID', '### S-02:', '### S-01:', /duplicate scenario ID S-01/],
+    ['a duplicate risk ID', '- Local storage', '- RISK-01: Local storage', /duplicate risk ID RISK-01/],
+    ['a duplicate mapping key', firstMapping, '$&\n$&', /duplicate mapping key AC-01/],
+    ['a repeated scenario in one mapping', firstMapping, '$&, S-01', /duplicate scenario S-01/],
+    ['an unsupported test kind', 'Kind: positive', 'Kind: exploratory', /invalid or missing Kind/],
+    ['a missing level', 'Level: integration\n', '', /invalid or missing Level/],
+    ['an unsupported execution mode', 'Mode: automated', 'Mode: optional', /invalid or missing Mode/],
+    ['a missing precondition', /^Precondition: .*\n/m, '', /invalid or missing Precondition/],
+    ['a stimulus with only a list marker', /^Stimulus: .*$/m, 'Stimulus: - [ ]', /invalid or missing Stimulus/],
+    ['an absent expected result', /^Expected result: .*\n/m, '', /missing Expected result/],
+    ['an extra scenario field', /^Expected result: .*$/m, '$&\nOwner: QA', /unexpected text after Expected result/],
+    ['a missing section', '## Environment & data\nUse a disposable local account for each scenario.\n', '', /unexpected heading/],
+    ['a section with only decorative content', 'Use a disposable local account for each scenario.', '— …', /empty text/],
+    ['an absent Entry heading', '### Entry\n', '', /expected a heading/],
+    ['an empty Exit subsection', 'All listed scenarios have been executed with results recorded.', '', /empty ### Exit/],
+    ['a link definition under a list marker', 'All listed scenarios have been executed with results recorded.', '- [ref]: https://example.org', /unsupported Markdown after a list marker/],
+    ['a link definition with an escaped bracket under a list marker', 'All listed scenarios have been executed with results recorded.', '- [a\\]b]: https://example.org', /unsupported Markdown after a list marker/],
+    ['indented code under a list marker', 'All listed scenarios have been executed with results recorded.', '-     Looks like exit criteria.', /unsupported Markdown after a list marker/],
+    ['an unexpected heading under nested list markers', 'All listed scenarios have been executed with results recorded.', '1. - ### Unexpected', /unsupported Markdown after a list marker/],
+    ['an expected result with only a link definition', /^Expected result: .*$/m, 'Expected result: - [ref]: https://example.org', /invalid or missing Expected result/],
+    ['a scenario only in a fenced example', firstScenario, '~~~markdown\n$&~~~\n', /unsupported Markdown/],
+    ['a mapping only in a comment', firstMapping, '<!--\n$&\n-->', /unsupported Markdown/],
+  ]) {
+    await t.test(`fails on ${label}`, () => {
+      const invalid = plan.replace(before, replacement);
+      assert.notEqual(invalid, plan, `mutation did not match: ${before}`);
+      verifyFiles(1, diagnostic, invalid);
+    });
+  }
+
+  await t.test('does not recognise criteria or risk declarations outside their authoritative sections', () => {
+    verifyFiles(1, /unknown acceptance criterion AC-99/, plan.replace('AC-01 ->', 'AC-99 ->'),
+      requirements.replace('## Corner cases', '## Corner cases\n- AC-99 [R-01]: An illustrative criterion.'));
+    verifyFiles(1, /unknown risk RISK-01/, plan.replace(/^- RISK-01: .*\n/m, '')
+      .replace('## Environment & data', '## Environment & data\n- RISK-01: An illustrative risk.'));
+  });
+
+  await t.test('blocks invalid sources and the unavailable verifier rather than failing the plan', () => {
+    verifyFiles(2, /invalid acceptance criterion record/, plan, requirements.replace('[R-01]:', ':'));
+    verifyFiles(2, /unsupported Markdown/, plan, requirements.replace(/^(- AC-01 .*\n)/m, '<!--\n$1-->\n'));
+    verifyFiles(2, /duplicate acceptance criterion AC-01/, plan, requirements.replace('AC-02 [', 'AC-01 ['));
+    verifyFiles(2, /invalid or duplicate business ID/, withBusiness, requirements, brief.replace('| B-02 |', '| B-01 |'));
+    verifyFiles(2, /missing Success criteria table/, withBusiness, requirements, '');
+    verifyFiles(2, /plan line 1: invalid UTF-8/, Buffer.from([0xff]));
+    verifyFiles(2, /binary input/, plan, Buffer.from([0]));
+    verifyFiles(1, /incomplete plan sections/, '');
+    verifyFiles(0, passed);
+    verify(inputs, 2, /BLOCKED: unable to read or check inputs/, 'PATH=/nonexistent\n');
+  });
+
+  await t.test('blocks missing arguments and missing, non-regular or symlinked paths', () => {
+    verifyFiles(0, passed);
+    fs.symlinkSync(planFile, path.join(dir, 'linked-plan.md'));
+    for (const args of [[], [requirementsFile], ['missing.md', planFile], [requirementsFile, 'missing.md'],
+      [requirementsFile, '.'], [requirementsFile, 'linked-plan.md'], [...inputs, 'missing.md'], [...inputs, '']]) {
+      verify(args, 2, /^BLOCKED:/m);
+    }
+  });
+});

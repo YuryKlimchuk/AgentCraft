@@ -73,6 +73,21 @@ The `design-to-implementation` skill includes a design for the same hypothetical
 Analyst example. See `docs/decisions/ADR-0019-architect-design-profile.md` in the source
 repository.
 
+## QA Planner profile
+
+These skills are assigned to [`qa-planner`](../agents/qa-planner.md):
+
+| Skill | Technique |
+|---|---|
+| `risk-based-test-planning` | Choose verification depth by the impact and likelihood of failure. |
+| `observable-test-scenarios` | Turn approved behaviour and boundary cases into scenarios with observable results. |
+| `spring-test-level-selection` | Plan focused Java/Spring checks at the level needed to prove the behaviour. |
+| `test-plan-traceability` | Map technical and pre-release criteria to scenarios and protect the approved baseline. |
+
+The `test-plan-traceability` skill includes the hypothetical English Tutor test plan for
+the Analyst and Architect examples. See `docs/decisions/ADR-0020-qa-planner-test-plan.md`
+in the source repository.
+
 ## Layout
 
 ```
@@ -188,5 +203,5 @@ Run the checks with `bash tests/run.sh`.
 
 ## What is deferred
 
-- Skills for the other three roles.
+- Skills for QA Tester and Code Reviewer.
 - Review of remaining prior skills before deciding whether to migrate them.

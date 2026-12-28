@@ -79,7 +79,9 @@ waive a failure; the gate remains `FAILED`. A step may have no machine gate, inc
 analysis, design, or independent review that produces an artifact judged on its merits.
 For an implementation step, check its candidate with project tools before independent
 review and QA. Re-run affected checks after the candidate changes. Use the existing tool
-or CI; do not schedule an agent to produce the gate verdict.
+or CI; do not schedule an agent to produce the gate verdict. A scenario that requires
+an approved test plan checks its structure against the approved criteria, then obtains
+sponsor approval separately; a structural pass says nothing about test execution.
 
 ## Gate verdict and evidence record
 

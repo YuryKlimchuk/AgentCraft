@@ -29,6 +29,16 @@ This mandatory check uses only the approved requirements and the candidate desig
 sections and references through coverage and breakdown, not whether the design is sound or
 ready for approval. It requires no product brief or test plan.
 
+## Test plan
+
+The [QA Planner](../agents/qa-planner.md) reports
+[QG-TEST-PLAN-STRUCTURE](QG-TEST-PLAN-STRUCTURE.md) before sponsor approval of a required
+plan. This mandatory check uses the approved requirements, the candidate plan and, when
+applicable, the approved product brief. It checks plan structure and traceability to
+technical criteria, pre-release business criteria and named risks. Approved design is a
+planning prerequisite, not a checker input. Passing the gate does not establish testability
+or sufficient coverage, and does not approve the plan.
+
 ## Implementation handoff
 
 Use these shared checks on the same complete candidate **before independent code review

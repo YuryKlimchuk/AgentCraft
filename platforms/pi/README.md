@@ -37,7 +37,7 @@ What lands in the target repository:
 | Target path | Content | Overwrite policy |
 |---|---|---|
 | `.pi/agents/<id>.md` | assembled Pi agents (see *Assembly*) | managed: updated by `--update` if unchanged since install |
-| `.pi/skills/**` | skill directories from `skills/**` — Developer, Product Owner, Analyst and Architect skills | managed |
+| `.pi/skills/**` | skill directories from `skills/**` — Developer, Product Owner, Analyst, Architect and QA Planner skills | managed |
 | `docs/agentcraft/**` | agent contracts, machine gate definitions, model and platform READMEs | managed |
 | `openspec/config.yaml`, `openspec/schemas/agentcraft/**` | OpenSpec integration files | only if absent; never overwritten |
 | `AGENTS.md` | neutral template | only if absent; never overwritten |
@@ -180,9 +180,9 @@ report's *Notes*. The calling session records these values; agents do not collec
 
 `setup.sh` installs the gate definitions under `docs/agentcraft/quality-gates/` as
 managed reference documents. Pi does not execute them. Apply the project's regular tools
-or existing CI to the candidate. Validate the product brief, requirements and design
-before each is submitted to the sponsor, and implementation before independent review and QA. Workflow
-scenario files are not shipped.
+or existing CI to the candidate. Validate the product brief, requirements, design and test
+plan before sponsor review, and implementation before independent review and QA.
+Workflow scenario files are not shipped.
 
 ## Skills on Pi
 
@@ -194,8 +194,8 @@ scenario files are not shipped.
 - Skill names must be unique across **all** of `.pi/skills/` — including skills the target
   repository already had. A name clash resolves unpredictably; this is why the v1 clean-up
   below matters.
-- The Developer, Product Owner, Analyst and Architect adapters list skills; the other
-  adapters omit them. See the [skill catalogue](../../skills/README.md) for the profiles.
+- The Developer, Product Owner, Analyst, Architect and QA Planner adapters list skills;
+  the other adapters omit them. See the [skill catalogue](../../skills/README.md) for the profiles.
 
 ## Upgrading from v1
 

@@ -32,7 +32,7 @@ artifacts:
     generates: test-plan.md
     description: "The agreed definition of what will be verified, written before implementation."
     template: test-plan.md
-    instruction: "QA Planner: write the test plan from approved requirements and design. Include levels, scenarios, acceptance mapping, environment, risks and entry/exit criteria."
+    instruction: "QA Planner: write the test plan from approved requirements and design. Give each scenario a stable ID, kind, level, mode, precondition, stimulus and observable result. Map approved technical and applicable pre-release business criteria to scenarios."
     requires: [specs, design]
 
   - id: tasks

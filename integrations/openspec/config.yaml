@@ -14,6 +14,7 @@ rules:
   design:
     - The Architect records the selected solution, rationale, traceability and implementation breakdown before test planning.
   test-plan:
-    - The QA Planner writes the plan against approved requirements and design. Obtain explicit sponsor approval; artifact presence does not establish approval.
+    - The QA Planner writes the plan against approved requirements and design. Map technical criteria and any pre-release business criteria to numbered scenarios and record their test levels and modes. The final implementation checklist is not an input.
+    - Check the plan structure separately from scenario quality. Obtain explicit sponsor approval; artifact presence does not establish approval.
   tasks:
     - After plan approval, the Architect converts the design breakdown into checkable tasks and references approved automated scenarios without editing the test plan.

@@ -14,7 +14,8 @@ approach has to be fixed up front rather than discovered afterwards.
 
 - Created by `qa-planner` before implementation and approved by the sponsor.
 - Immutable after approval; any change requires re-approval.
-- Its structure is defined in the `qa-planner` contract (`Outputs` section).
+- Its structure and traceability rules are defined in the `qa-planner` contract and
+  [ADR-0020](ADR-0020-qa-planner-test-plan.md). A structural pass is not approval.
 - In OpenSpec projects it is an artifact of the custom `agentcraft` schema, using
   the standard OpenSpec mechanism: `openspec schema fork` plus a `test-plan`
   artifact, where `tasks` requires `test-plan`. This dependency checks for the artifact,

@@ -80,7 +80,8 @@ Provided to you:
 - the approved requirements document (from the analyst);
 - the approved design with its implementation breakdown and the final checklist, if the
   project keeps one separately (from the architect);
-- the approved `test-plan.md` (from the QA planner);
+- the approved `test-plan.md` (from the QA planner), with scenario IDs, execution modes
+  and expected outcomes; implement the scenarios marked automated at their stated levels;
 - the project's build, test and style conventions.
 
 Discovered by you: the actual state of the codebase at the time of implementation,

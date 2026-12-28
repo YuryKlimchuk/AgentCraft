@@ -7,4 +7,5 @@ thinking: high
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
+skills: risk-based-test-planning, observable-test-scenarios, spring-test-level-selection, test-plan-traceability
 ---
