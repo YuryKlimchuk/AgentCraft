@@ -8,12 +8,12 @@ context: |
 
 rules:
   proposal:
-    - A proposal states why, what changes, and the non-goals before design starts.
+    - The Architect frames the change from the already agreed task, scope and requirements.
   specs:
-    - Every requirement uses SHALL or MUST and is verifiable as yes/no.
+    - The Architect represents the approved Analyst requirements and their acceptance criteria without changing behaviour. Preserve their identifiers.
   design:
-    - Every significant decision records alternatives and a reason.
+    - The Architect records the selected solution, rationale, traceability and implementation breakdown before test planning.
   test-plan:
-    - Obtain explicit sponsor approval of the test plan before implementation; artifact presence does not establish approval.
+    - The QA Planner writes the plan against approved requirements and design. Obtain explicit sponsor approval; artifact presence does not establish approval.
   tasks:
-    - Every task is a checkable checklist item and traces to a requirement or decision.
+    - After plan approval, the Architect converts the design breakdown into checkable tasks and references approved automated scenarios without editing the test plan.

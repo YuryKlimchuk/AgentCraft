@@ -37,7 +37,7 @@ Without these prerequisites, the integration is unused; the role contracts still
 ## The custom `agentcraft` schema
 
 The schema in `schemas/agentcraft/schema.yaml` is a fork of OpenSpec's `spec-driven` schema
-with one addition: a `test-plan` artifact that sits between `design` and `tasks`.
+with one added artifact, `test-plan`, and templates that describe the team handoffs.
 
 Artifacts, in order of the dependency chain `proposal → {specs, design} → test-plan → tasks`:
 
@@ -57,15 +57,42 @@ Before implementation, obtain explicit sponsor approval of the plan under the
 [`qa-planner`](../../agents/qa-planner.md) contract. The config rule reminds participants
 of that requirement; OpenSpec does not verify the decision.
 
-Templates follow the upstream `spec-driven` structure (`proposal`, `spec`, `design`, `tasks`)
-plus the `test-plan` template matching the `qa-planner` contract.
+Templates adapt the upstream `spec-driven` artifacts to the team contracts, including
+an explicit design breakdown and a separate `test-plan` template.
+
+## Artifact ownership and handoff
+
+The Analyst defines the expected behaviour. The Architect turns the approved inputs into
+an OpenSpec change package, but does not own its test plan. The sponsor approves the
+requirements, design and plan; the artifact graph above records file dependencies only.
+
+| OpenSpec artifact | Author | What it contains |
+|---|---|---|
+| `proposal.md` | Architect | The agreed problem, scope and impact of the change, without inventing goals. |
+| `specs/**/*.md` | Architect | A faithful representation of the approved Analyst requirements and observable acceptance cases. Preserve requirement and criterion IDs without inventing or changing behaviour. |
+| `design.md` | Architect | The selected design, concrete contracts, dependencies, failure handling and the draft implementation breakdown. Include the breakdown before QA plans tests. |
+| `test-plan.md` | QA Planner | How to verify the approved requirements and design. It does not depend on `tasks.md`. |
+| `tasks.md` | Architect | The final implementation checklist, derived from the agreed design breakdown and the scenarios marked automated in the approved test plan. |
+
+The Architect prepares `proposal`, `specs` and `design` before QA planning. After the
+sponsor approves the plan, the Architect may **read it** to reference the agreed automated
+scenarios in `tasks.md`. Do not edit the plan or use the checklist to introduce new design
+choices. If QA finds a design gap, the Architect proposes a new design version and the
+sponsor approves it; the QA Planner updates the affected plan for approval. Developer starts
+from the approved design and test plan and the final checklist.
+
+The structural [design gate](../../quality-gates/QG-DESIGN-STRUCTURE.md) checks the design
+against the exact approved requirements, not against `test-plan.md` or `tasks.md`. In an
+OpenSpec project, retain the approved requirements as the reference if the rendered specs
+use a different layout. Use a project-native machine check in place of the reference command
+only if it proves the same sections and links; a generic artifact validation is not enough.
 
 ## How to update
 
 This schema is a fork of OpenSpec's `spec-driven` schema. When OpenSpec releases a new
 version, reconcile `schemas/agentcraft/schema.yaml` and its templates with the upstream
-`spec-driven` files, and keep the `test-plan` artifact in place (it is the only AgentCraft
-addition). Re-run `setup.sh` in a fresh target and check the result; existing target files
+`spec-driven` files, preserve the role handoff guidance, and keep `test-plan` as the
+additional artifact. Re-run `setup.sh` in a fresh target and check the result; existing target files
 are never overwritten, so a changed schema must be applied manually to already-installed
 repositories.
 

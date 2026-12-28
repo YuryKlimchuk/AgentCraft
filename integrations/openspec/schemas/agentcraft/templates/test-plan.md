@@ -2,7 +2,9 @@
 
 ## Scope & goals
 
-<What is verified and why; what is explicitly not verified in this change and why.>
+<What is verified against the approved requirements and design, and why. Identify what
+is outside scope. Use the design's breakdown and risks as inputs; the final implementation
+checklist does not need to exist yet.>
 
 ## Test levels
 

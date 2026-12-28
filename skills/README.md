@@ -57,6 +57,22 @@ detailed analysis of agreed product briefs:
 The `observable-requirements` skill includes a hypothetical English Tutor bug example. See
 `docs/decisions/ADR-0018-analyst-requirements.md` in the source repository.
 
+## Architect profile
+
+These skills are assigned to [`architect`](../agents/architect.md):
+
+| Skill | Technique |
+|---|---|
+| `architecture-baseline` | Trace the current structure, execution path, dependencies and applicable constraints. |
+| `domain-boundary-design` | Decide module ownership, public contracts and where invariants are enforced. |
+| `architecture-decisions` | Select a concrete pattern or simpler mechanism and document alternatives and trade-offs. |
+| `spring-runtime-design` | Specify Spring dependencies, interaction, validation, failure and transaction behaviour. |
+| `design-to-implementation` | Trace requirements to named design elements and ordered steps without writing the QA plan. |
+
+The `design-to-implementation` skill includes a design for the same hypothetical bug as the
+Analyst example. See `docs/decisions/ADR-0019-architect-design-profile.md` in the source
+repository.
+
 ## Layout
 
 ```
@@ -172,5 +188,5 @@ Run the checks with `bash tests/run.sh`.
 
 ## What is deferred
 
-- Skills for the other four roles.
+- Skills for the other three roles.
 - Review of remaining prior skills before deciding whether to migrate them.

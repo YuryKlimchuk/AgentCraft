@@ -2,7 +2,8 @@
 
 ## Why
 
-<One or two sentences on the problem this change solves and why it is worth doing now.>
+<State the agreed problem and why the change is needed. Use the approved input rather
+than inventing a new product goal.>
 
 ## What Changes
 

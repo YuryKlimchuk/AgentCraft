@@ -19,7 +19,7 @@ the fields a specific platform needs and reuse the contract body verbatim.
 | id | Title | Access | One line |
 |---|---|---|---|
 | [`analyst`](analyst.md) | Analyst | `write-docs` | starts bounded tasks directly or details an agreed brief, including corner cases and acceptance criteria |
-| [`architect`](architect.md) | Architect | `write-docs` | designs the technical solution for approved requirements |
+| [`architect`](architect.md) | Architect | `write-docs` | defines implementable architecture, concrete decisions and an ordered breakdown |
 | [`product-owner`](product-owner.md) | Product Owner | `write-docs` | writes the product brief and recommends business acceptance to the sponsor |
 | [`qa-planner`](qa-planner.md) | QA Planner | `write-docs` | independently assesses the solution and writes `test-plan.md` before implementation |
 | [`developer`](developer.md) | Developer | `write-code` | the only role that writes production and test code |

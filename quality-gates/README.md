@@ -21,6 +21,14 @@ This mandatory check covers the sections, scope boundaries and links from accept
 criteria to requirements. It needs no product brief, design or test plan. It cannot
 establish that the requirements are correct or that all corner cases are covered.
 
+## Design
+
+When a design is required, the [Architect](../agents/architect.md) reports
+[QG-DESIGN-STRUCTURE](QG-DESIGN-STRUCTURE.md) before sponsor approval of the design.
+This mandatory check uses only the approved requirements and the candidate design. It checks
+sections and references through coverage and breakdown, not whether the design is sound or
+ready for approval. It requires no product brief or test plan.
+
 ## Implementation handoff
 
 Use these shared checks on the same complete candidate **before independent code review

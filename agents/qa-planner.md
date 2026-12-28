@@ -67,8 +67,8 @@ developer can read it and know exactly what "done" will be measured by.
 Provided to you:
 
 - the approved requirements with Acceptance Criteria and corner cases (from the analyst);
-- the approved design including its "Risks and constraints for testing" (from the
-  architect);
+- the approved design including its implementation breakdown and "Risks and constraints
+  for testing" (from the architect); the final implementation checklist need not exist yet;
 - the business criteria in the sponsor-agreed product brief, when they exist, with pre-release
   criteria identified for coverage; post-release criteria inform risk prioritisation;
 - the project's conventions for test levels, environments and data.

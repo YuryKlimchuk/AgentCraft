@@ -2,25 +2,39 @@
 
 ## Context
 
-<What exists today in the affected area and the constraints the design works under.>
+<Describe the affected modules, existing behaviour, applicable platform versions and
+constraints. Reference the exact approved requirements and what remains out of scope.>
 
-## Goals
+## Design
 
-<The objectives the design must satisfy, each tied to a requirement.>
+### D-01: <one concrete design element>
 
-## Non-Goals
+<Name the owning module, components and interfaces. Specify relevant control flow,
+validation, errors, persistence, transaction and failure behaviour. Identify reused or
+proposed dependencies and how compatibility was verified. Add more D IDs as needed.>
 
-<What the design deliberately does not address.>
+## Requirement coverage
+
+- R-01 [AC-01] -> D-01: <how this element satisfies the approved case>
 
 ## Decisions
 
-<One entry per significant decision: the decision, the alternatives considered, the reason,
-the consequences.>
+<Record the selected pattern or existing mechanism, realistic alternatives, reasoning
+and consequences. Identify any technology approval still required.>
 
-## Risks
+## Implementation breakdown
 
-<Technical risks and what mitigates them; what is hard to test.>
+### T-01 [D-01]: <one small implementation step>
 
-## Open Questions
+Target: <module, package, component or path to change>
+Depends on: none
+Done: <observable condition that closes the step>
 
-<Anything that needs a decision before implementation can start.>
+## Risks and constraints for testing
+
+<Give QA the relevant risks, testability seams and constraints without writing scenarios
+or a test plan.>
+
+## Open points
+
+<State any pending decisions and their impact, or explicitly state that none remain.>

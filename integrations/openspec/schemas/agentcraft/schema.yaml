@@ -11,33 +11,33 @@ artifacts:
     generates: proposal.md
     description: "Why the change is needed and what it changes at a high level."
     template: proposal.md
-    instruction: "Draft a change proposal: why, what changes, capabilities, impact, and non-goals."
+    instruction: "Architect: frame the approved task, scope, capabilities, impact and non-goals without changing the product decision."
     requires: []
 
   - id: specs
     generates: "specs/**/*.md"
     description: "Requirements written as SHALL/MUST statements with WHEN/THEN scenarios."
     template: spec.md
-    instruction: "Write requirements as SHALL/MUST statements, each verified by WHEN/THEN scenarios."
+    instruction: "Architect: represent approved Analyst requirements as SHALL/MUST statements with observable WHEN/THEN cases. Retain the approved requirement and criterion IDs."
     requires: [proposal]
 
   - id: design
     generates: design.md
-    description: "The technical design: context, goals and non-goals, decisions, risks, open questions."
+    description: "The technical design, requirement coverage, decisions and implementation breakdown."
     template: design.md
-    instruction: "Write the technical design: context, goals/non-goals, decisions, risks, open questions."
+    instruction: "Architect: document the chosen implementation, trace it to requirements, and include the proposed breakdown before test planning."
     requires: [proposal]
 
   - id: test-plan
     generates: test-plan.md
     description: "The agreed definition of what will be verified, written before implementation."
     template: test-plan.md
-    instruction: "Write test-plan.md: scope & goals, test levels, test scenarios, acceptance mapping, environment & data, risks & assumptions, entry/exit criteria."
+    instruction: "QA Planner: write the test plan from approved requirements and design. Include levels, scenarios, acceptance mapping, environment, risks and entry/exit criteria."
     requires: [specs, design]
 
   - id: tasks
     generates: tasks.md
     description: "The ordered implementation checklist derived from the design and test plan."
     template: tasks.md
-    instruction: "Write the implementation checklist as checkable - [ ] items."
+    instruction: "Architect: after sponsor approval of the test plan, convert the design breakdown into checkable items and reference approved automated scenarios. Do not edit the plan."
     requires: [specs, design, test-plan]

@@ -78,7 +78,8 @@ tester can execute the plan without the implementation getting in the way.
 Provided to you:
 
 - the approved requirements document (from the analyst);
-- the approved design with its implementation breakdown (from the architect);
+- the approved design with its implementation breakdown and the final checklist, if the
+  project keeps one separately (from the architect);
 - the approved `test-plan.md` (from the QA planner);
 - the project's build, test and style conventions.
 

@@ -152,8 +152,9 @@ Reference: [`skills/README.md`](../skills/README.md). The current catalogue cove
 Developer profile ([ADR-0013](decisions/ADR-0013-developer-skills-pilot.md),
 [ADR-0014](decisions/ADR-0014-developer-java-spring-profile.md),
 [ADR-0015](decisions/ADR-0015-developer-ddd-practices.md)), the Product Owner profile
-([ADR-0017](decisions/ADR-0017-product-owner-brief.md)) and the Analyst profile
-([ADR-0018](decisions/ADR-0018-analyst-requirements.md)). Record any further expansion.
+([ADR-0017](decisions/ADR-0017-product-owner-brief.md)), the Analyst profile
+([ADR-0018](decisions/ADR-0018-analyst-requirements.md)) and the Architect profile
+([ADR-0019](decisions/ADR-0019-architect-design-profile.md)). Record any further expansion.
 
 ### 3.1 Layout
 
@@ -207,9 +208,9 @@ skills: <skill-a>, <skill-b>
 
 Reference: [`quality-gates/README.md`](../quality-gates/README.md) and
 [ADR-0016](decisions/ADR-0016-machine-quality-gates.md). Five implementation gates and the
-[product brief structure gate](../quality-gates/QG-PRODUCT-BRIEF-STRUCTURE.md) plus the
-[requirements structure gate](../quality-gates/QG-REQUIREMENTS-STRUCTURE.md) ship as
-managed documents. Do not add a runner or scenario to make a gate available.
+structure gates for [product briefs](../quality-gates/QG-PRODUCT-BRIEF-STRUCTURE.md),
+[requirements](../quality-gates/QG-REQUIREMENTS-STRUCTURE.md) and
+[design](../quality-gates/QG-DESIGN-STRUCTURE.md) ship as managed documents. Do not add a runner or scenario to make a gate available.
 
 ### 4.1 The model in brief
 
@@ -258,9 +259,10 @@ mandatory: <true | false>
 With no shipped scenarios, use the definitions as a reference when applying a target
 repository's tools. For implementation checks, agree on the base, candidate, required
 project checks, test paths and line budget before evaluating the change. For the
-Product Owner and Analyst checks, run the relevant reference command on the candidate
-brief or requirements before sponsor agreement. Neither requires `test-plan.md`. The
-Analyst check also works on a bounded task without a product brief.
+brief and requirements checks, run the reference command on the respective candidate
+before sponsor agreement. The Analyst check also works on a bounded task without a
+product brief. To check a design, give the checker both the candidate design and the
+exact approved requirements it implements. None of these checks requires `test-plan.md`.
 
 When scenarios are added, list each applicable gate id in the scenario frontmatter and its
 step table. Record machine evidence before substantive review and QA, without assigning an
@@ -325,7 +327,9 @@ implemented, **not verified against a running `openspec` CLI** in this environme
 4. From then on OpenSpec's artifact chain is `proposal → {specs, design} → test-plan → tasks`
    (`specs` and `design` both require `proposal`); because `tasks` requires `test-plan`, the
    plan artifact is a prerequisite for `tasks`. This dependency does not check sponsor
-   approval. Obtain approval separately under the role contracts before implementation.
+   approval. Follow the [artifact ownership and handoff](../integrations/openspec/README.md#artifact-ownership-and-handoff):
+   the Architect prepares the change package and final checklist, and the QA Planner authors
+   the plan. Obtain sponsor approval separately before finalising the checklist and implementing.
 
 ### 6.2 Update the schema from upstream
 
@@ -333,7 +337,8 @@ implemented, **not verified against a running `openspec` CLI** in this environme
    current upstream `spec-driven` schema of OpenSpec.
 2. Apply upstream changes to `proposal`, `specs`, `design` and `tasks`; keep the `test-plan`
    artifact (`id: test-plan`, `generates: test-plan.md`, required by `tasks`) — it is the only
-   AgentCraft addition. Keep `templates/test-plan.md` aligned with the seven sections defined
+   added artifact. Retain the artifact authorship and handoff guidance in the templates.
+   Keep `templates/test-plan.md` aligned with the seven sections defined
    in the `qa-planner` contract.
 3. Run `bash tests/run.sh` to verify schema selection, the artifact graph, generated paths,
    template references and `apply` settings in the checked-in OpenSpec assets.
@@ -382,8 +387,8 @@ Also present: `docs/agentcraft/**` (reference copies of the contracts, the model
 the platform READMEs), `openspec/config.yaml` and
 `openspec/schemas/agentcraft/**` (if they were absent), `AGENTS.md` (if it was absent),
 `.pi/agentcraft-manifest`. Developer skills are installed under `.pi/skills/core/`,
-`.pi/skills/java-spring/` and `.pi/skills/ddd/`; Product Owner and Analyst skills are under
-`.pi/skills/product/` and `.pi/skills/analysis/`, respectively.
+`.pi/skills/java-spring/` and `.pi/skills/ddd/`. Product Owner, Analyst and Architect skills
+are under `.pi/skills/product/`, `.pi/skills/analysis/` and `.pi/skills/architecture/`.
 The version stamp can report `unknown` when the source has no Git checkout metadata.
 
 ### 7.3 Use an agent
@@ -391,7 +396,7 @@ The version stamp can report `unknown` when the source has no Git checkout metad
 With `pi-subagents` enabled, Pi discovers `.pi/agents/*.md`. In a Pi session in the target repository ask
 it to run a role by name on a task — `analyst`, `architect`, `product-owner`, `qa-planner`,
 `developer`, `code-reviewer`, `qa-tester`. The agent's system prompt is the contract body;
-its tools follow the `access` mapping; `developer`, `product-owner` and `analyst` have assigned skills; escalation goes through
+its tools follow the `access` mapping; `developer`, `product-owner`, `analyst` and `architect` have assigned skills; escalation goes through
 the channel `pi-subagents` injects (`contact_supervisor`). Read-only roles have `bash` for
 inspection but must follow the contract's restrictions on writes. `acceptanceRole:
 read-only` informs automatic acceptance, not OS-level enforcement.
@@ -479,7 +484,7 @@ Not part of this release, by decision; each item is picked up as its own task:
 
 | Item | Where the model already is | What the task adds |
 |---|---|---|
-| **Skills expansion** | Developer, Product Owner and Analyst profiles and assignment validation | skills for other roles; review of the remaining prior catalogue |
+| **Skills expansion** | Developer, Product Owner, Analyst and Architect profiles and assignment validation | skills for other roles; review of the remaining prior catalogue |
 | **Workflow scenarios and prompt templates** | `workflows/README.md`, frontmatter check in the validator | scenario files for the four directions, entry prompt templates, cross-reference checks |
 | **`market-analyst` role** | — | only if product and market work diverge in practice |
 | **`LICENSE`, CI, `--stack` option for `setup.sh`, pruning of obsolete files on `--update`** | manual clean-up documented in `platforms/pi/README.md` *Upgrading from v1* | the files and code |

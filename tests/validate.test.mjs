@@ -506,3 +506,143 @@ test('QG-REQUIREMENTS-STRUCTURE documented Bash command', async (t) => {
     verify('missing.md', 2, /^BLOCKED\b/m);
   });
 });
+
+test('QG-DESIGN-STRUCTURE documented Bash command', async (t) => {
+  const dir = tempDir(t);
+  const gate = fs.readFileSync(path.join(ROOT, 'quality-gates/QG-DESIGN-STRUCTURE.md'), 'utf8');
+  const fences = [...gate.matchAll(/^```bash[ \t]*\r?\n([\s\S]*?)^```[ \t]*\r?$/gm)];
+  assert.equal(fences.length, 1, 'expected exactly one Bash code fence');
+  const [[, bashExample]] = fences;
+  const requirements = fs.readFileSync(path.join(ROOT, 'skills/analysis/observable-requirements/examples/requirements.md'), 'utf8');
+  const design = fs.readFileSync(path.join(ROOT, 'skills/architecture/design-to-implementation/examples/design.md'), 'utf8');
+  const requirementsFile = 'task requirements.md';
+  const designFile = '-design=snapshot.md';
+  const inputs = [requirementsFile, designFile];
+  const passed = /^PASSED: sections=7 requirements=2 criteria=3 design-elements=1 coverage-records=3 breakdown-items=1$/m;
+
+  function verify(args, status, verdict, prelude = '') {
+    const result = spawnSync('bash', ['--noprofile', '--norc', '-c', prelude + bashExample, '--', ...args], {
+      cwd: dir,
+      env: { PATH: process.env.PATH, LC_ALL: 'C' },
+      encoding: 'utf8',
+      timeout: 5000,
+    });
+    assert.ifError(result.error);
+    const output = result.stdout + result.stderr;
+    assert.equal(result.status, status, output);
+    assert.match(output, verdict);
+  }
+
+  function verifyFiles(status, verdict, designText = design, requirementsText = requirements) {
+    write(dir, requirementsFile, requirementsText);
+    write(dir, designFile, designText);
+    verify(inputs, status, verdict);
+  }
+
+  function mutate(text, before, after) {
+    const next = text.replace(before, after);
+    assert.notEqual(next, text, `mutation did not match: ${before}`);
+    return next;
+  }
+
+  await t.test('passes the shipped examples without a product brief or test plan', () => {
+    verifyFiles(0, passed);
+  });
+
+  await t.test('accepts UTF-8 titles and record bodies with CRLF line endings', () => {
+    const translatedRequirements = mutate(requirements, /^(- AC-01 \[R-01\]: ).+$/m, '$1Открывается первое упражнение.');
+    const translatedTitle = mutate(design, /^### D-01: .+$/m, '### D-01: 初回の開始と再開');
+    const translatedDesign = mutate(translatedTitle, /^(Done: ).+$/m, '$1Урок открывается или продолжается.');
+    const crlf = (text) => text.replace(/\r?\n/g, '\r\n');
+    verifyFiles(0, passed, crlf(translatedDesign), crlf(translatedRequirements));
+  });
+
+  const firstCoverage = /^- R-01 \[AC-01\] -> D-01: .+$/m;
+  const withSecondElement = mutate(design, '## Requirement coverage',
+    '### D-02: Retain the lesson view\n\nReuse the current view type.\n\n## Requirement coverage');
+  const withSecondCoverage = mutate(withSecondElement, firstCoverage, '$&\n- R-01 [AC-01] -> D-02: Use the existing view.');
+  const extraTasks = [
+    '### T-02 [D-02]: Check the consumer', '', 'Target: Lesson screen.', 'Depends on: T-01', 'Done: The current view is shown.', '',
+    '### T-03 [D-01, D-02]: Check integration', '', 'Target: Lesson entry point.', 'Depends on: T-01, T-02', 'Done: The view matches saved progress.', '',
+  ].join('\n');
+  await t.test('allows a pair to link to multiple elements and tasks to link to multiple earlier items', () => {
+    const expanded = mutate(withSecondCoverage, '## Risks and constraints for testing', `${extraTasks}\n## Risks and constraints for testing`);
+    verifyFiles(0, /^PASSED: sections=7 requirements=2 criteria=3 design-elements=2 coverage-records=4 breakdown-items=3$/m, expanded);
+  });
+
+  for (const [label, invalid, diagnostic] of [
+    ['a missing approved pair', mutate(design, firstCoverage, ''), /uncovered approved pair R-01 \[AC-01\]/],
+    ['a known criterion paired with the wrong known requirement', mutate(design, 'R-02 [AC-02]', 'R-01 [AC-02]'), /mismatched approved pair R-01 \[AC-02\]/],
+    ['an unknown coverage element', mutate(design, '-> D-01:', '-> D-99:'), /unknown design element D-99/],
+    ['a duplicate coverage tuple', mutate(design, firstCoverage, '$&\n$&'), /duplicate coverage tuple/],
+    ['an uncovered design element', withSecondElement, /uncovered design element D-02/],
+    ['a covered design element missing from breakdown', withSecondCoverage, /design element missing from breakdown: D-02/],
+    ['an empty design element body', mutate(design, /^(### D-01: .+\n)[\s\S]+?(?=^## Requirement coverage)/m, '$1\n'), /empty body for D-01/],
+    ['an unknown breakdown design reference', mutate(design, 'T-01 [D-01]', 'T-01 [D-99]'), /unknown design reference D-99/],
+    ['a malformed breakdown design list', mutate(design, 'T-01 [D-01]', 'T-01 [D-01,D-02]'), /unexpected or malformed heading/],
+    ['a task depending on itself', mutate(design, 'Depends on: none', 'Depends on: T-01'), /dependency must name an earlier task: T-01/],
+    ['a task depending on a later task', mutate(design, '## Risks and constraints for testing', `${extraTasks}\n## Risks and constraints for testing`)
+      .replace('Depends on: none', 'Depends on: T-02'), /dependency must name an earlier task: T-02/],
+    ['an empty Done field', mutate(design, /^Done: .+$/m, 'Done: '), /expected non-empty Done: for T-01/],
+    ['a required heading only in a fenced example', mutate(design, /^## Open points[\s\S]*$/m, '~~~markdown\n$&\n~~~\n'), /unsupported Markdown/],
+    ['a coverage record only in a comment', mutate(design, firstCoverage, '<!--\n$&\n-->'), /unsupported Markdown/],
+  ]) {
+    await t.test(`fails on ${label}`, () => {
+      verifyFiles(1, diagnostic, invalid);
+    });
+  }
+
+  await t.test('does not take requirements or criteria from prose outside their authoritative sections', () => {
+    const prose = mutate(requirements, '## Corner cases',
+      '## Corner cases\n\n- R-99: An illustrative requirement only.\n- AC-99 [R-99]: An illustrative criterion only.');
+    verifyFiles(1, /unknown or mismatched approved pair R-99 \[AC-99\]/,
+      mutate(design, 'R-01 [AC-01]', 'R-99 [AC-99]'), prose);
+  });
+
+  await t.test('fails on malformed or fenced authoritative acceptance records', () => {
+    const firstCriterion = /^- AC-01 \[R-01\]: .+$/m;
+    verifyFiles(1, /requirements line \d+: invalid acceptance criterion record/,
+      design, mutate(requirements, firstCriterion, '- AC-01: No requirement reference.'));
+    verifyFiles(1, /requirements line \d+: unsupported Markdown/,
+      design, mutate(requirements, firstCriterion, '~~~markdown\n$&\n~~~'));
+  });
+
+  await t.test('blocks when arguments are missing or an input is missing, a directory or a symlink', () => {
+    verifyFiles(0, passed);
+    fs.symlinkSync(designFile, path.join(dir, 'linked-design.md'));
+    fs.mkdirSync(path.join(dir, 'real'));
+    write(dir, 'real/design.md', design);
+    fs.symlinkSync('real', path.join(dir, 'linked-directory'), 'dir');
+    for (const args of [[], [requirementsFile], [...inputs, 'test-plan.md'], ['missing.md', designFile],
+      [requirementsFile, 'missing.md'], [requirementsFile, '.'], [requirementsFile, 'linked-design.md'],
+      [requirementsFile, 'linked-directory/design.md']]) {
+      verify(args, 2, /^BLOCKED:/m);
+    }
+  });
+
+  await t.test('blocks when permissions make an input unreadable', (subtest) => {
+    write(dir, requirementsFile, requirements);
+    write(dir, designFile, design);
+    const absolute = path.join(dir, designFile);
+    fs.chmodSync(absolute, 0o000);
+    try {
+      try {
+        fs.accessSync(absolute, fs.constants.R_OK);
+        subtest.skip('effective user can read a mode-000 file');
+        return;
+      } catch (error) {
+        assert.equal(error.code, 'EACCES');
+      }
+      verify(inputs, 2, /^BLOCKED:/m);
+    } finally {
+      fs.chmodSync(absolute, 0o600);
+    }
+  });
+
+  await t.test('blocks on non-UTF-8 or binary inputs and when AWK is unavailable', () => {
+    verifyFiles(2, /BLOCKED: design line \d+: invalid UTF-8/, Buffer.from([0xff]));
+    verifyFiles(2, /BLOCKED: binary input/, design, Buffer.from([0]));
+    verifyFiles(0, passed);
+    verify(inputs, 2, /BLOCKED: unable to read or check requirements and design/, 'PATH=/nonexistent\n');
+  });
+});
