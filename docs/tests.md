@@ -24,8 +24,7 @@ if a required suite is missing or any check fails:
 
 A green run exits 0: look for `failed: 0` in the validator and setup summaries and no
 failures in the validator fixture results. `N/A` is for optional assets or entity types
-with no files (currently workflow scenarios), not for
-missing test suites or malformed existing files.
+with no files, not for missing test suites or malformed existing files.
 
 ## Asset validator
 
@@ -36,8 +35,7 @@ missing test suites or malformed existing files.
    and must be absent or empty for the latter. A gate requires a machine verifier,
    boolean flags and ordered non-empty body sections. The section describing allowed
    `NOT_APPLICABLE` cases is required only when that status is allowed. A workflow needs a non-empty `agents`
-   list; `gates`, `human-checkpoints` and `integrations` must be present but can be
-   empty. Both core contracts and Pi adapters must be direct children of their
+   list; `gates`, `human-checkpoints` and `integrations` must be lists but can be empty. Both core contracts and Pi adapters must be direct children of their
    respective agent directories.
 2. **Core contracts.** The non-empty body must have exactly the ten required `##`
    sections, in order, each non-empty. Fenced-code examples do not count as headings.
@@ -68,6 +66,9 @@ missing test suites or malformed existing files.
    and dependency fields. It distinguishes declarations from descriptions and
    comments. This is not a full YAML or OpenSpec CLI validation and does not check
    human approval.
+8. **Workflows.** Checks the nine ordered sections, a single simple Steps table,
+   references to existing agents and gates, matching frontmatter inventories and
+   agent-specific gate ownership. It checks definitions, not execution or outcomes.
 
 ### Frontmatter subset
 
@@ -78,7 +79,7 @@ The parser supports unindented keys, plain or single-/double-quoted single-line 
 comments, and flat string lists. Only `tools`, `skills`, `gates`, `agents`,
 `human-checkpoints` and `integrations` are list-valued: use `[]` for an empty list,
 a comma-separated value for multiple items, or one `- item` line per item. Use a
-`- item` list for a singleton workflow `agents` field, as in the [workflow example](maintainers-guide.md#51-create-a-scenario-when-scenarios-open).
+`- item` list for singleton workflow list fields, as in the [workflow example](maintainers-guide.md#51-create-a-scenario).
 An adapter's `skills` may also use a single bare name. Commas in scalar fields are literal. Duplicate keys, unrecognised lines, nested
 structures and unsupported YAML forms (such as flow maps and multiline scalars) fail.
 

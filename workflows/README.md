@@ -1,4 +1,4 @@
-# Workflows — model
+# Workflows — scenario library and model
 
 A **workflow** is a written scenario: which agents work on a type of task, in which order,
 what each hands to the next, which machine [quality gates](../quality-gates/README.md)
@@ -6,32 +6,29 @@ apply, and where a human must decide. A workflow is a **description, not an exec
 process**. AgentCraft does not run it; the person (or the platform session) driving the work
 reads the scenario and invokes agents accordingly.
 
-> **Status in iteration 1: model only.** No scenario files exist yet. This document defines
-> the scenario contract and the mandatory `Completion report` so that scenarios can be added
-> later without changing the model or the agent contracts.
+Choose a scenario below and read its inputs and stop conditions before launching an agent.
+The scenario file is also available beside this model in an installed reference copy.
 
 ## An extensible library
 
 Different kinds of work need different scenarios. A single universal process either forces
-ceremony on small tasks or starves large ones. The library is therefore open-ended; the
-directions planned for the first scenarios are:
+ceremony on small tasks or starves large ones. The first four scenarios are:
 
-| Direction | Typical shape |
-|---|---|
-| **New project from scratch** | product framing → requirements → architecture → test plan → implementation → review → testing |
-| **Task or change in an existing project** | requirements → design delta → test plan → implementation → review → testing |
-| **Bug fix** | reproduce & scope → root-cause analysis → test plan (regression first) → fix → review → verification |
-| **Work outside code** (product or market research, positioning, documentation) | product framing → analysis → review of the artifact against its goals; no developer, no code review |
+| Scenario | Use it for | Result |
+|---|---|---|
+| [Feature](feature.md) | New or intentionally changed capability | Approved scope, reviewed code and independent verification |
+| [Bug fix](bug-fix.md) | Behaviour that violates an existing expectation | Focused correction and regression evidence |
+| [Documentation only](documentation-only.md) | Explain behaviour already available | An independently checked document, without code changes |
+| [Market research](market-research.md) | Understand alternatives before making a product decision | Source-backed comparison or a product recommendation, without code changes |
 
 A bounded bug or small feature can begin with the Analyst and the sponsor's task; a
 Product Owner brief is needed only if product framing is part of the work.
 
 Any new scenario is added as a file under `workflows/` that follows the contract below. The
 agents it references already exist; the gates it references come from the gate library.
-Adding a scenario **never** requires modifying an agent contract, a gate, or the platform
-adapters.
+A scenario does not extend an agent's authority or change a gate's meaning.
 
-## Scenario contract (future `workflows/<id>.md`)
+## Scenario contract (`workflows/<id>.md`)
 
 ### Frontmatter (flat YAML)
 
@@ -62,6 +59,14 @@ In this order, all required and non-empty:
 
 ### The `Steps` table
 
+Use one contiguous Markdown table with outer pipes and the exact headers and order below.
+Separate surrounding prose from the table with blank lines. Number rows from `1` without gaps. Use plain agent IDs and plain comma-separated gate
+IDs (or an empty gate cell), with no literal pipes inside cells. List agents in
+first-appearance order and exactly the gates used in the table in frontmatter. An
+agent-specific gate belongs on its artifact producer's row; the verifier can be the
+caller or another source of independent evidence. Human work and decisions are explicit
+handoffs outside the agent rows, not invented agent IDs.
+
 | Column | Content |
 |---|---|
 | `#` | step number |
@@ -70,7 +75,7 @@ In this order, all required and non-empty:
 | `Outputs` | artifacts the agent must produce |
 | `Gate(s)` | machine gate ids evaluated for this step, or empty when none apply; mandatory gates block progression unless satisfied or explicitly waived, non-mandatory verdicts are recorded but do not block |
 | `Handoff condition` | the statement that must be true for the next step to start (including the condition on mandatory gates and any separate human approval) |
-| `On failure → ` | where the work goes when a gate fails: back to this step, back to an earlier step, or to a human decision point |
+| `On failure →` | the responsible owner or prerequisite decision point, not automatically the preceding row |
 
 Gates are evaluated per step; the semantics of statuses and the rules that cannot be
 overridden are defined in the [gate model](../quality-gates/README.md). `PASSED` and a
@@ -82,6 +87,13 @@ review and QA. Re-run affected checks after the candidate changes. Use the exist
 or CI; do not schedule an agent to produce the gate verdict. A scenario that requires
 an approved test plan checks its structure against the approved criteria, then obtains
 sponsor approval separately; a structural pass says nothing about test execution.
+
+For a mandatory `FAILED`, stop progression and return the issue to the owner who can
+fix it. If the cause is an approved upstream input, return to its owner for a revised
+approval. Recheck affected gates after the correction. A mandatory `BLOCKED` stops and
+goes to the missing prerequisite's owner or the sponsor; it does not mean the checked
+artifact is wrong. Advisory failures do not block unless a separate handoff criterion
+is unmet. A structurally valid but failing QA report remains a failed QA outcome.
 
 ## Gate verdict and evidence record
 
@@ -184,13 +196,12 @@ To keep scenarios portable and honest about what AgentCraft does:
 
 ## What the validator checks
 
-`tests/validate.mjs` reports workflow checks as **N/A** while `workflows/` contains only this
-file. When scenario files appear, it verifies the frontmatter fields listed above, `id` ==
-file name, kebab-case, and the absence of platform-specific tokens.
+The validator checks frontmatter, scenario IDs, the required sections, the format of
+the Steps table and its references to existing agents and gates. It does not evaluate
+handoff decisions or run the scenarios.
 
 ## What is deferred
 
-- The scenario files for the four directions above.
+- Additional scenarios, such as time-boxed investigation or verification of an already
+  delivered candidate, until there is a separate decision.
 - Prompt templates for entering a scenario from a platform session.
-- Validator checks that every agent id in `agents` exists, every gate id in `gates` exists,
-  and the `Steps` table references only those.

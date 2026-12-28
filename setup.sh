@@ -282,10 +282,12 @@ install_docs() {
   if [ -d "$SRC/quality-gates" ]; then
     install_root_markdown_docs quality-gates
   fi
+  if [ -d "$SRC/workflows" ]; then
+    install_root_markdown_docs workflows
+  fi
 
   for rel in \
     skills/README.md \
-    workflows/README.md \
     integrations/openspec/README.md \
     platforms/README.md \
     platforms/pi/README.md; do

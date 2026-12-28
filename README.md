@@ -6,7 +6,7 @@
 
 **Status: v2, seven role profiles.** Installable assets include all seven contracts and
 their assigned skills, the Pi implementation and ten machine check definitions.
-Workflow scenarios remain model-only — see [Status and roadmap](#status-and-roadmap).
+Four [workflow scenarios](workflows/README.md) ship as manually followed reference documents.
 
 ## What AgentCraft is
 
@@ -76,7 +76,7 @@ What appears in the target repository:
 |---|---|---|
 | `.pi/agents/<id>.md` | the seven assembled Pi agents | managed: refreshed by `--update` if unchanged since install |
 | `.pi/skills/` | installed skills for all seven roles | managed |
-| `docs/agentcraft/**` | agent contracts, machine gate definitions, model and platform READMEs | managed |
+| `docs/agentcraft/**` | agent contracts, machine gate definitions, workflow definitions and reference READMEs | managed |
 | `openspec/config.yaml`, `openspec/schemas/agentcraft/**` | OpenSpec integration (config + `agentcraft` schema) | only if absent |
 | `AGENTS.md` | a neutral template stating that AgentCraft is installed and how to invoke agents | only if absent |
 | `.pi/agentcraft-manifest`, `.pi/agentcraft-version` | SHA-256 manifest of managed files and a version stamp (commit or `unknown`, plus install timestamp) | installer metadata |
@@ -133,7 +133,7 @@ contract: id, title, summary, access     Pi frontmatter only: name, description,
 | **Agents** | the platform-independent contract of each role | [`agents/`](agents/README.md) | **ready** — 7 contracts |
 | **Skills** | reusable instruction packages attached to roles by name | [`skills/`](skills/README.md) | **seven profiles** — all roles have assigned skills |
 | **Quality Gates** | machine checks of an artifact or candidate revision | [`quality-gates/`](quality-gates/README.md) | **ready as definitions** — implementation checks and structure checks for the brief, requirements, design, test plan and QA report |
-| **Workflows** | written scenarios: which roles, in which order, with which gates and human checkpoints | [`workflows/`](workflows/README.md) | **model only** — scenario contract and `Completion report`; no scenario files |
+| **Workflows** | written scenarios: which roles, in which order, with which gates and human checkpoints | [`workflows/`](workflows/README.md) | **four manual scenarios** — feature, bug fix, documentation only and market research |
 | **Integrations** | optional hooks into the tools that keep a project's change artifacts, using those tools' native mechanisms | [`integrations/openspec/`](integrations/openspec/README.md) | **OpenSpec ready** — config + custom `agentcraft` schema with `test-plan`; not verified against a running `openspec` CLI |
 | **Platforms** | the adapter and installer for a specific agent platform | [`platforms/`](platforms/README.md) · [`platforms/pi/`](platforms/pi/README.md) | **Pi ready** — 7 adapters, per-role model settings, and per-run metrics source |
 
@@ -212,8 +212,9 @@ Principles:
   everything. Every scenario ends with a `Completion report` whose metrics table shows, per
   step, the agent, model, duration, tokens, cost, tool calls and turns.
 
-The gate definitions are available now. [`workflows/README.md`](workflows/README.md) remains
-a model; this release does not install scenario files.
+Choose a scenario from [`workflows/README.md`](workflows/README.md). The installer copies
+its Markdown under `docs/agentcraft/workflows/`; the caller reads it, invokes each required
+role, evaluates project checks and obtains human decisions. Nothing runs automatically.
 
 ## Integrations
 
@@ -245,7 +246,7 @@ tokens, estimated LLM cost, turns, tool calls, model — for the workflow's `Com
 The role contracts do not pin a model. Choose one in the
 [platform's per-role settings](platforms/pi/README.md#choosing-an-llm-per-role) and record
 [the resolved model and reported cost per attempt](platforms/pi/README.md#metrics-where-the-completion-report-numbers-come-from).
-Responsibilities that depend on workflow scenarios are marked N/A in this release.
+The documented Pi entry point is [manual](platforms/pi/README.md#starting-a-workflow).
 
 To add a platform, create `platforms/<name>/` with a README covering the `access` mapping
 and the metrics source, add one adapter per agent, extend `setup.sh` and the validator — the
@@ -257,7 +258,7 @@ core is never touched. Steps: [`platforms/README.md`](platforms/README.md#how-to
 agents/                  core: 7 role contracts + contract format (README)
 skills/                  skill format, assignment model and role profiles
 quality-gates/           implementation and document checks, including independent QA report structure
-workflows/               model: scenario contract, Completion report with metrics
+workflows/               scenario model, four manual scenarios and Completion report with metrics
 integrations/openspec/   README, config.yaml, schemas/agentcraft/ (schema + 5 templates)
 platforms/
   README.md              platform implementation contract (7 responsibilities)
@@ -276,8 +277,8 @@ AGENTS.md                instructions for working on this repository
 bash tests/run.sh      # validator + setup.sh/install.sh regression; exit 0 and "failed: 0" required
 ```
 
-No external dependencies: Node.js (built-in modules only) and bash. Missing entity types
-(currently workflow scenarios) are reported as `N/A`, never as failures.
+No external dependencies: Node.js (built-in modules only) and bash. Missing optional
+entity types in isolated fixtures may be reported as `N/A`, never as failures.
 
 - [`docs/tests.md`](docs/tests.md) — what the tests check and how they are organised.
 - [`docs/maintainers-guide.md`](docs/maintainers-guide.md) — how to add an agent, a
@@ -299,7 +300,7 @@ No external dependencies: Node.js (built-in modules only) and bash. Missing enti
 - QA Planner skills and the [test-plan profile](docs/decisions/ADR-0020-qa-planner-test-plan.md);
 - QA Tester skills and the [QA evidence profile](docs/decisions/ADR-0021-qa-tester-evidence.md);
 - Code Reviewer skills and the [maintainability profile](docs/decisions/ADR-0022-code-reviewer-maintainability.md);
-- ten machine gate definitions and the workflow model;
+- ten machine gate definitions and [four manual scenarios](docs/decisions/ADR-0023-manual-workflow-library.md);
 - OpenSpec integration with the `agentcraft` schema;
 - `setup.sh`, `install.sh`, validator and regression tests.
 
@@ -307,8 +308,8 @@ No external dependencies: Node.js (built-in modules only) and bash. Missing enti
 
 1. **Review the skills catalogue** — assess the seven profiles and remaining prior skills
    before migrating any others.
-2. **Workflow scenarios** — the first scenario files (new project, change in an existing
-   project, bug fix, work outside code) and prompt templates for entering a scenario.
+2. **Pilot the manual scenarios** — evaluate the existing workflows in a target project
+   before deciding on additional scenarios or prompt templates.
 3. Possibly a `market-analyst` role, a `LICENSE`, CI, a `--stack` option for `setup.sh`
    and clean-up of obsolete files on `--update`.
 

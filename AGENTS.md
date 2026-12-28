@@ -21,7 +21,7 @@ see [`docs/architecture.md`](docs/architecture.md) for the boundaries and the re
 | `agents/` | the platform-independent **core**: one contract per role (`<id>.md`) and the contract format (`README.md`) | no platform fields or identifiers; ten mandatory sections; see [`agents/README.md`](agents/README.md) |
 | `skills/` | the catalogue and its model: layout, `SKILL.md` format, installation, assignment by name | assigned to [Developer](docs/decisions/ADR-0014-developer-java-spring-profile.md), [Product Owner](docs/decisions/ADR-0017-product-owner-brief.md), [Analyst](docs/decisions/ADR-0018-analyst-requirements.md), [Architect](docs/decisions/ADR-0019-architect-design-profile.md), [QA Planner](docs/decisions/ADR-0020-qa-planner-test-plan.md), [QA Tester](docs/decisions/ADR-0021-qa-tester-evidence.md) and [Code Reviewer](docs/decisions/ADR-0022-code-reviewer-maintainability.md) |
 | `quality-gates/` | machine definitions for implementation, product brief, requirements, design, test-plan and QA report checks | no runner; see [`quality-gates/README.md`](quality-gates/README.md) |
-| `workflows/` | the **model** for scenarios: contract, step table, `Completion report` | contains only `README.md`; do not add scenario files without a decision |
+| `workflows/` | the scenario model, `Completion report` and the four scenarios approved in [ADR-0023](docs/decisions/ADR-0023-manual-workflow-library.md) | Markdown definitions only; add scenarios only after a recorded decision |
 | `integrations/openspec/` | the optional OpenSpec integration: `README.md`, `config.yaml`, `schemas/agentcraft/` | uses OpenSpec's own mechanisms; the core never references it |
 | `platforms/README.md` | the contract every platform implementation must satisfy | — |
 | `platforms/pi/` | the Pi implementation: `README.md` (install, `access` mapping, assembly, metrics) and `agents/<id>.md` (frontmatter-only adapters) | one adapter per core agent; `description` equals the core `summary` verbatim |
@@ -48,7 +48,7 @@ bash tests/run.sh
 ```
 
 The run must exit `0` with `failed: 0` in both suites. `N/A` lines are expected for entity
-types that do not exist yet (scenarios); `FAIL` lines are not. Do not commit
+types that do not exist in a fixture; `FAIL` lines are not. Do not commit
 with a failing run, and do not weaken a check to make it pass — fix the asset or raise the
 disagreement.
 
@@ -101,7 +101,7 @@ Changing an existing contract follows the same rules; if `summary` changes, the 
   documents it lists.
 - **Deferred stays deferred** until a recorded decision changes it: skills beyond the
   seven current profiles, gates beyond the existing checks,
-  scenario files, prompt templates, a `market-analyst` role, `LICENSE`, CI, a `--stack`
+  additional scenarios, prompt templates, a `market-analyst` role, `LICENSE`, CI, a `--stack`
   option, pruning on `--update`. Do not add empty directories or scaffolding "for later".
 - **Installers stay safe.** `setup.sh` must remain additive by default, update only
   unchanged managed files via the manifest, refuse symlinks in the user's tree, refuse

@@ -10,7 +10,7 @@ Contents:
 2. [Agent contract: format and how to create an agent](#2-agent-contract-format-and-how-to-create-an-agent)
 3. [Skills: how to add and assign them](#3-skills-how-to-add-and-assign-them)
 4. [Machine quality gates: how to define and apply them](#4-machine-quality-gates-how-to-define-and-apply-them)
-5. [Workflows: the model and how a scenario will be created](#5-workflows-the-model-and-how-a-scenario-will-be-created)
+5. [Workflows: the model and how a scenario will be created](#5-workflows-the-model-and-scenario-library)
 6. [OpenSpec integration: applying and updating the schema](#6-openspec-integration-applying-and-updating-the-schema)
 7. [Pi implementation: install, use, update](#7-pi-implementation-install-use-update)
 8. [Adding a new platform](#8-adding-a-new-platform)
@@ -260,8 +260,8 @@ mandatory: <true | false>
 
 ### 4.3 Assign a gate to a step
 
-With no shipped scenarios, use the definitions as a reference when applying a target
-repository's tools. For implementation checks, agree on the base, candidate, required
+Use the scenario and gate definitions alongside the target repository's tools. For
+implementation checks, agree on the base, candidate, required
 project checks, test paths and line budget before evaluating the change. For the
 brief and requirements checks, run the reference command on the respective candidate
 before sponsor agreement. The Analyst check also works on a bounded task without a
@@ -275,20 +275,19 @@ plan, using an unchanged temporary copy if needed. The QA Tester does not write 
 file. The command checks scenario coverage and local evidence and finding links, not
 execution, the quality of screenshots or scenario results.
 
-When scenarios are added, list each applicable gate id in the scenario frontmatter and its
-step table. Record implementation gate evidence before substantive review and QA; record
+List each applicable gate id in the scenario frontmatter and its step table. Record implementation gate evidence before substantive review and QA; record
 report gate evidence after QA. Do not assign an agent to judge the machine result. A role
 contract can name available gates; the scenario chooses which gates apply.
 
-## 5. Workflows: the model and how a scenario will be created
+## 5. Workflows: the model and scenario library
 
-Reference: [`workflows/README.md`](../workflows/README.md). **No scenario files exist in
-this release.** A workflow is a document; nothing executes it.
+Reference: [`workflows/README.md`](../workflows/README.md). Four scenarios ship under
+[ADR-0023](decisions/ADR-0023-manual-workflow-library.md). A workflow is a document;
+nothing in AgentCraft executes it.
 
-### 5.1 Create a scenario (when scenarios open)
+### 5.1 Create a scenario
 
-1. Pick the kind of work (new project, change in an existing project, bug fix, work outside
-   code, …) and a `kebab-case` id.
+1. Record the decision to add a scenario. Pick its kind of work and a `kebab-case` id.
 2. Create `workflows/<id>.md`:
 
 ```yaml
@@ -309,11 +308,12 @@ integrations: []
    `Steps`, `Human decision points`, `Required artifacts`, `Completion criteria`,
    `Blockers and escalation`, `Completion report`.
 4. Build the `Steps` table with the columns `# | Agent | Inputs | Outputs | Gate(s) | Handoff
-   condition | On failure →`. Exactly one agent per step; mandatory gates in `Gate(s)` block
-   progression.
-5. Define the `Completion report` with at least the *Outcome* block and the metrics table
-   `Step | Agent | Model | Duration | Tokens | Cost | Tool calls | Turns` plus a total row;
-   the values come from the platform (section 7.4 below).
+   condition | On failure →`. Use the scenario model's simple table syntax. Each row
+   assigns one existing agent; human work and decisions are explicit external handoffs.
+   Mandatory gates block progression; route failures to the responsible owner.
+5. Reference the scenario model's `Completion report`: record the outcome and per-attempt
+   metrics, including run reference, resolved model, time, tokens, estimated cost, tool
+   calls and turns. The values come from the platform (section 7.4 below).
 6. Do not add state files, telemetry instructions or platform call syntax — the model forbids
    them, and the contracts do not describe order, so a scenario never requires a contract change.
 7. Run `bash tests/run.sh`.
@@ -449,8 +449,8 @@ or the platform cannot run it (document the limitation).
    the agent verbatim (responsibility 1); how skills are assigned by name with inheritance off
    (2); which part of `access` is enforced and which remains contractual (3); the source of
    each of the six run metrics — duration, tokens, cost, turns, tool calls, model (7); what
-   the platform cannot do. Mark responsibilities 4 and 5 N/A while gates and scenarios do
-   not exist.
+   the platform cannot do; how a user opens an installed scenario and invokes its roles
+   manually.
 2. Create one adapter per core agent under `platforms/<name>/agents/<id>.md` (or whatever
    file the platform needs), named by the agent `id`, reusing the contract `summary` verbatim
    for any description field, carrying only platform-required fields.
@@ -481,8 +481,7 @@ bash tests/setup/run.sh        # setup.sh / install.sh regression only
 
 Reading the output:
 
-- `ok` — passed; `FAIL` — must be fixed before committing; `N/A` — the entity type does not
-  exist yet (scenarios) and the check is intentionally inactive.
+- `ok` — passed; `FAIL` — must be fixed before committing; `N/A` — the optional entity type has no files in the tree being checked.
 - The validator prints `passed: N, failed: M, na: K`; the setup suite prints its own summary;
   `tests/run.sh` exits non-zero if either reports a failure.
 - The setup suite works in temporary directories and removes them; it never touches the
@@ -499,7 +498,7 @@ Not part of this release, by decision; each item is picked up as its own task:
 | Item | Where the model already is | What the task adds |
 |---|---|---|
 | **Skills expansion** | seven profiles with assigned skills and assignment validation | review of the remaining prior catalogue |
-| **Workflow scenarios and prompt templates** | `workflows/README.md`, frontmatter check in the validator | scenario files for the four directions, entry prompt templates, cross-reference checks |
+| **Additional workflow scenarios and prompt templates** | [the four-scenario library](../workflows/README.md) | consider investigation-only, verification-only or prompt templates after the pilot and a separate decision |
 | **`market-analyst` role** | — | only if product and market work diverge in practice |
 | **`LICENSE`, CI, `--stack` option for `setup.sh`, pruning of obsolete files on `--update`** | manual clean-up documented in `platforms/pi/README.md` *Upgrading from v1* | the files and code |
 

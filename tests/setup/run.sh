@@ -63,7 +63,7 @@ assert_no_stage() {
 
 # --- Fresh installation: independent byte comparisons and inventory -------
 reference_docs() {
-  printf '%s\n' agents/*.md skills/README.md quality-gates/*.md workflows/README.md \
+  printf '%s\n' agents/*.md skills/README.md quality-gates/*.md workflows/*.md \
     integrations/openspec/README.md platforms/README.md platforms/pi/README.md
 }
 
@@ -193,6 +193,12 @@ printf 'Inert gate fixture.\n' > "$fixture/$gate_src"
 mkdir "$fixture/quality-gates/nested"
 printf 'Not a root gate.\n' > "$fixture/quality-gates/nested/QG-NESTED-FIXTURE.md"
 printf 'Not Markdown.\n' > "$fixture/quality-gates/example.txt"
+workflow_src=workflows/install-fixture.md
+workflow_key="docs/agentcraft/$workflow_src"
+printf 'Inert workflow fixture.\n' > "$fixture/$workflow_src"
+mkdir "$fixture/workflows/nested"
+printf 'Not a root workflow.\n' > "$fixture/workflows/nested/fixture.md"
+printf 'Not Markdown.\n' > "$fixture/workflows/example.txt"
 
 # --- Refuse unsafe paths without changing links, referents or occupied files --
 expect_failure "self-install is rejected" "AgentCraft source itself" "$SETUP" "$SRC"
@@ -218,7 +224,7 @@ done
 
 printf 'untouched\n' > "$WORK/sentinel"
 for key in .pi/agentcraft-manifest .pi/agentcraft-version .pi/agents/architect.md \
-  "$gate_key" AGENTS.md openspec/config.yaml openspec/schemas/agentcraft/schema.yaml; do
+  "$gate_key" "$workflow_key" AGENTS.md openspec/config.yaml openspec/schemas/agentcraft/schema.yaml; do
   t="$(new_target linked-file)"
   cp "$WORK/sentinel" "$WORK/outside-file"
   mkdir -p "$(dirname "$t/$key")"
@@ -304,6 +310,31 @@ if grep -Fxq "$retired_entry" "$t/.pi/agentcraft-manifest"; then ok "  unrelated
 for key in AGENTS.md openspec/config.yaml openspec/schemas/agentcraft/schema.yaml .pi/agents/custom.md; do
   assert_eq_file "  existing $key preserved" "$WORK/sentinel" "$t/$key"
 done
+
+# A previous installation keeps its own workflow files and gains new assets on update.
+t="$(new_target workflow-update)"
+mkdir -p "$t/docs/agentcraft/workflows"
+cp "$WORK/sentinel" "$t/docs/agentcraft/workflows/local.md"
+cp "$WORK/sentinel" "$fixture/workflows/local.md"
+expect_success "installs first set of workflows" "$fsetup" "$t"
+assert_eq_file "  installed workflow matches source" "$fixture/$workflow_src" "$t/$workflow_key"
+if grep -Fxq "$(hash_file "$fixture/$workflow_src") $workflow_key" "$t/.pi/agentcraft-manifest" &&
+   [ ! -e "$t/docs/agentcraft/workflows/nested" ] &&
+   [ ! -e "$t/docs/agentcraft/workflows/example.txt" ]; then
+  ok "  root workflow Markdown is managed; nested Markdown and non-Markdown are not installed"
+else
+  bad "  workflow inventory or manifest entry is incorrect"
+fi
+printf 'Locally edited workflow.\n' > "$WORK/local-workflow"
+cp "$WORK/local-workflow" "$t/docs/agentcraft/workflows/feature.md"
+printf '\nUpdate the workflow definition.\n' >> "$fixture/$workflow_src"
+printf '\nChanged upstream.\n' >> "$fixture/workflows/local.md"
+printf 'New workflow.\n' > "$fixture/workflows/new-fixture.md"
+expect_success "workflow update adds new definitions and only updates unchanged managed definitions" "$fsetup" --update "$t"
+assert_eq_file "  updated workflow matches source" "$fixture/$workflow_src" "$t/$workflow_key"
+assert_eq_file "  new workflow copied" "$fixture/workflows/new-fixture.md" "$t/docs/agentcraft/workflows/new-fixture.md"
+assert_eq_file "  edited workflow preserved" "$WORK/local-workflow" "$t/docs/agentcraft/workflows/feature.md"
+assert_eq_file "  foreign workflow preserved" "$WORK/sentinel" "$t/docs/agentcraft/workflows/local.md"
 
 skill='example skill'
 mkdir -p "$fixture/skills/$skill/nested"

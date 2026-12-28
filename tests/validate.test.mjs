@@ -259,14 +259,154 @@ test('core contracts and Pi adapters must be direct children of their agent dire
   assert.match(output, /agent layout: platforms\/pi\/agents\/nested\/fixture\.md must be a direct child of platforms\/pi\/agents\//);
 });
 
-test('workflow agents use a dash list for a singleton', (t) => {
+const WORKFLOW = 'workflows/fixture.md';
+const WORKFLOW_STEP_HEADER = '| # | Agent | Inputs | Outputs | Gate(s) | Handoff condition | On failure → |';
+const WORKFLOW_STEP_SEPARATOR = '| ---: | --- | --- | --- | --- | --- | --- |';
+const WORKFLOW_STEP = '| 1 | fixture | Reader task | Document notes | | Independent reader checks the notes | Return to author |';
+const WORKFLOW_TABLE = `${WORKFLOW_STEP_HEADER}\n${WORKFLOW_STEP_SEPARATOR}\n${WORKFLOW_STEP}`;
+const WORKFLOW_TEXT = `---
+id: fixture
+title: Documentation fixture
+agents:
+  - fixture
+gates: []
+human-checkpoints: []
+integrations: []
+---
+
+# Documentation fixture
+
+## Purpose
+
+Check notes about existing behaviour.
+
+## When to use / When not to use
+
+Use for existing behaviour, not new functionality.
+
+## Inputs
+
+Reader task.
+
+## Steps
+
+${WORKFLOW_TABLE}
+
+## Human decision points
+
+None.
+
+## Required artifacts
+
+Document notes.
+
+## Completion criteria
+
+Notes checked.
+
+## Blockers and escalation
+
+Return unresolved claims to the author.
+
+## Completion report
+
+Report document changes and outcomes.
+`;
+
+const REPORT_GATE_ID = 'QG-TEST-REPORT-STRUCTURE';
+const SHARED_GATE_ID = 'QG-REQUIREMENTS-2';
+const WORKFLOW_WITH_GATES = WORKFLOW_TEXT
+  .replace('agents:\n  - fixture', 'agents: fixture, qa-tester')
+  .replace('gates: []', `gates: ${REPORT_GATE_ID}, ${SHARED_GATE_ID}`)
+  .replace(WORKFLOW_STEP, [
+    `| 1 | fixture | Task | Candidate | ${SHARED_GATE_ID} | Candidate ready | Return to fixture |`,
+    `| 2 | qa-tester | Candidate and plan | Final message | ${SHARED_GATE_ID}, ${REPORT_GATE_ID} | Caller checks unchanged report copy | Return to qa-tester |`,
+    '| 3 | fixture | Final message | Document notes | | Notes checked | Return to fixture |',
+  ].join('\n'));
+
+function workflowGateFixture(t) {
   const dir = fixture(t);
-  const workflow = (agents) => `---\nid: fixture\ntitle: Fixture\n${agents}\ngates: []\nhuman-checkpoints: []\nintegrations: []\n---\n`;
-  write(dir, 'workflows/fixture.md', workflow('agents:\n  - fixture'));
-  validate(dir);
-  write(dir, 'workflows/fixture.md', workflow('agents: fixture'));
-  validate(dir, /'agents' must be a non-empty list/);
+  write(dir, 'agents/qa-tester.md', CORE_TEXT.replace('id: fixture', 'id: qa-tester'));
+  write(dir, 'platforms/pi/agents/qa-tester.md', PI_TEXT.replace('name: fixture', 'name: qa-tester'));
+  write(dir, GATE, GATE_TEXT);
+  write(dir, `quality-gates/${REPORT_GATE_ID}.md`, GATE_TEXT
+    .replace(`id: ${SHARED_GATE_ID}`, `id: ${REPORT_GATE_ID}`)
+    .replace('category: shared', 'category: agent-specific\nowner: qa-tester'));
+  return dir;
+}
+
+test('documentation workflow accepts empty lists, surrounding narrative and CRLF', (t) => {
+  const dir = fixture(t);
+  write(dir, WORKFLOW, WORKFLOW_TEXT.replace(WORKFLOW_TABLE,
+    `The reader works independently.\n\n~~~md\n${WORKFLOW_TABLE}\n~~~\n\n${WORKFLOW_TABLE}\n\nRecord the outcome.`)
+    .replaceAll('\n', '\r\n'));
+  assert.match(validate(dir), /workflow workflows\/fixture\.md: scenario valid/);
 });
+
+test('workflow agents follow first appearance and gate lists are sets with reusable IDs', (t) => {
+  const dir = workflowGateFixture(t);
+  write(dir, WORKFLOW, WORKFLOW_WITH_GATES
+    .replace('human-checkpoints: []', 'human-checkpoints:\n  - 2')
+    .replace('integrations: []', 'integrations:\n  - optional-method'));
+  validate(dir);
+});
+
+for (const [label, before, after, error] of [
+  ['a scalar agent', 'agents:\n  - fixture', 'agents: fixture', /'agents' must be a non-empty list/],
+  ['no agents', 'agents:\n  - fixture', 'agents: []', /'agents' must be a non-empty list/],
+  ['a scalar gate', 'gates: []', `gates: ${SHARED_GATE_ID}`, /'gates' must be a list/],
+  ['an absent gates field', 'gates: []\n', '', /missing required field 'gates'/],
+  ['a scalar human checkpoint', 'human-checkpoints: []', 'human-checkpoints: Sponsor review', /'human-checkpoints' must be a list/],
+  ['a blank integrations value', 'integrations: []', 'integrations:', /'integrations' must be a list/],
+  ['a blank list item', 'integrations: []', 'integrations:\n  - " "', /'integrations' must be a list/],
+  ['missing contrast', '## When to use / When not to use', '## When to use', /missing sections: When to use \/ When not to use/],
+  ['empty contrast', 'Use for existing behaviour, not new functionality.', '', /empty sections: When to use \/ When not to use/],
+  ['a misordered heading', '## Inputs', '## Completion report', /## headings must be exactly/],
+  ['a Steps table only in a fence', WORKFLOW_TABLE, `\`\`\`md\n${WORKFLOW_TABLE}\n\`\`\``, /exactly one Markdown table \(found 0\)/],
+  ['an extra Steps table without outer pipes', WORKFLOW_TABLE, `${WORKFLOW_TABLE}\n\nOther | Columns\n--- | ---\nOne | Two`, /exactly one Markdown table \(found 2\)/],
+  ['a wrong header', 'Handoff condition |', 'Handoff |', /Steps table header must be/],
+  ['a header without its closing pipe', WORKFLOW_STEP_HEADER, WORKFLOW_STEP_HEADER.slice(0, -1), /Steps table header must be/],
+  ['a short separator', WORKFLOW_STEP_SEPARATOR, '| --- | --- |', /Steps table separator must have 7 columns/],
+  ['no step rows', `${WORKFLOW_STEP_SEPARATOR}\n${WORKFLOW_STEP}`, WORKFLOW_STEP_SEPARATOR, /Steps table must have at least one row/],
+  ['a row without outer pipes', WORKFLOW_STEP, WORKFLOW_STEP.slice(1, -1), /Steps row 1 must have 7 cells and surrounding pipes/],
+  ['a malformed second row', WORKFLOW_STEP, `${WORKFLOW_STEP}\n| 2 | fixture | Too few cells |`, /Steps row 2 must have 7 cells/],
+  ['a nonsequential step', '| 1 | fixture |', '| 2 | fixture |', /Steps row 1: expected step number 1/],
+  ['a marked-up agent ID', '| 1 | fixture |', '| 1 | `fixture` |', /Agent must be a bare core agent ID/],
+  ['a marked-up gate ID', '| Document notes | |', `| Document notes | \`${SHARED_GATE_ID}\` |`, /bare gate IDs/],
+  ['an empty output cell', '| Document notes | |', '| | |', /Inputs, Outputs, Handoff condition and On failure → must be nonempty/],
+]) {
+  test(`workflow rejects ${label}`, (t) => {
+    const dir = fixture(t);
+    write(dir, WORKFLOW, WORKFLOW_TEXT.replace(before, after));
+    validate(dir, error);
+  });
+}
+
+for (const [label, before, after, errors] of [
+  ['unknown agents and gates', WORKFLOW_WITH_GATES, WORKFLOW_WITH_GATES.replaceAll('qa-tester', 'missing-role')
+    .replaceAll(SHARED_GATE_ID, 'QG-UNKNOWN'), [/unknown ID 'missing-role' in 'agents'/, /unknown ID 'QG-UNKNOWN' in 'gates'/,
+    /unknown core agent 'missing-role'/, /unknown gate 'QG-UNKNOWN'/]],
+  ['agents listed in the wrong order', 'agents: fixture, qa-tester', 'agents: qa-tester, fixture', [/order of first appearance/]],
+  ['a step agent omitted from frontmatter', 'agents: fixture, qa-tester', 'agents:\n  - fixture', [/order of first appearance/]],
+  ['a repeated frontmatter agent', 'agents: fixture, qa-tester', 'agents: fixture, qa-tester, fixture', [/duplicate ID 'fixture' in 'agents'/]],
+  ['a step gate omitted from frontmatter', `gates: ${REPORT_GATE_ID}, ${SHARED_GATE_ID}`, `gates:\n  - ${SHARED_GATE_ID}`,
+    [/'gates' must list exactly the gate IDs used in Steps/]],
+  ['an unused frontmatter gate', `${SHARED_GATE_ID}, ${REPORT_GATE_ID} | Caller`, `${SHARED_GATE_ID} | Caller`,
+    [/'gates' must list exactly the gate IDs used in Steps/]],
+  ['a repeated frontmatter gate', `gates: ${REPORT_GATE_ID}, ${SHARED_GATE_ID}`,
+    `gates: ${REPORT_GATE_ID}, ${SHARED_GATE_ID}, ${SHARED_GATE_ID}`, [/duplicate ID 'QG-REQUIREMENTS-2' in 'gates'/]],
+  ['a repeated gate in one row', `| ${SHARED_GATE_ID} | Candidate ready`, `| ${SHARED_GATE_ID}, ${SHARED_GATE_ID} | Candidate ready`,
+    [/Steps row 1: duplicate ID in Gate\(s\)/]],
+  ['a QA report gate on the wrong role', `| ${SHARED_GATE_ID} | Candidate ready`, `| ${SHARED_GATE_ID}, ${REPORT_GATE_ID} | Candidate ready`,
+    [/Steps row 1: gate 'QG-TEST-REPORT-STRUCTURE' must be used on a step for its owner 'qa-tester'/]],
+]) {
+  test(`workflow rejects ${label}`, (t) => {
+    const dir = workflowGateFixture(t);
+    write(dir, WORKFLOW, WORKFLOW_WITH_GATES.replace(before, after));
+    const output = validate(dir, errors[0]);
+    for (const error of errors.slice(1)) assert.match(output, error);
+  });
+}
 
 test('platform-token scan accepts generic prose and larger identifiers', (t) => {
   const dir = fixture(t);

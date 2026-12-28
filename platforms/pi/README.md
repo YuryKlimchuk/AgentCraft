@@ -38,7 +38,7 @@ What lands in the target repository:
 |---|---|---|
 | `.pi/agents/<id>.md` | assembled Pi agents (see *Assembly*) | managed: updated by `--update` if unchanged since install |
 | `.pi/skills/**` | skill directories from `skills/**` for all seven roles | managed |
-| `docs/agentcraft/**` | agent contracts, machine gate definitions, model and platform READMEs | managed |
+| `docs/agentcraft/**` | agent contracts, machine gate definitions, workflow scenarios and reference READMEs | managed |
 | `openspec/config.yaml`, `openspec/schemas/agentcraft/**` | OpenSpec integration files | only if absent; never overwritten |
 | `AGENTS.md` | neutral template | only if absent; never overwritten |
 | `.pi/agentcraft-manifest`, `.pi/agentcraft-version` | SHA-256 manifest of managed files and a version stamp | installer metadata |
@@ -232,7 +232,19 @@ managed reference documents. Pi does not execute them. Apply the project's regul
 or existing CI to the candidate. Validate the product brief, requirements, design and test
 plan before sponsor review, and implementation before independent review and QA. After QA,
 the caller can use a temporary copy of the QA Tester's final response for the QA report
-structure check. Workflow scenario files are not shipped.
+structure check.
+
+## Starting a workflow
+
+1. In the target repository, open [the installed scenario index](../../workflows/README.md)
+   (`docs/agentcraft/workflows/README.md` in an installation). Pick a scenario by its scope;
+   agree the scenario inputs, artifact locations and sponsor before starting.
+2. In the parent session, request one installed role by its agent ID and supply the step's
+   exact inputs. The parent records machine evidence and obtains each human decision
+   before proceeding. On failure, return to the owner named in the scenario or escalate
+   an unmet prerequisite. Human-only work is not a subagent run.
+3. Record the outcome and per-attempt metrics in the scenario's completion report.
+   AgentCraft does not start, chain or schedule any of these steps.
 
 ## Skills on Pi
 
@@ -257,7 +269,7 @@ why it matters.
 | `.pi/agents/dev-*.md` — the two v1 agent files whose names start with `dev-` (the v1 implementer and reviewer roles) | they are replaced by `developer` and `code-reviewer`; left in place they appear as extra agents with the v1 prompts and v1 process instructions |
 | other obsolete `.pi/agents/*.md` that you can identify as v1-installed | `--update` refreshes a file only with a matching manifest record and unchanged content. If no record exists, use a fresh target or manually reconcile the old file before installing |
 | `.pi/skills/<name>/` for every one of the 16 v1 skills (`code-review`, `codebase-design`, `diagnosing-bugs`, `domain-driven-design`, `domain-modeling`, `grill-me`, `hexagonal-architecture`, `java-code-style`, `openspec`, `rest-api-conventions`, `spring-data-jpa`, `spring-explore`, `spring-modulith-module`, `tdd`, `testing-pyramid`, `transactional-patterns`) — unless your repository uses them independently of AgentCraft | not migrated verbatim; the current profile uses distinct names and does not assign the old copies |
-| `docs/agentcraft/*.md` files that v2 does not install — v2 installs only `README.md` and the seven `<id>.md` from `agents/`, plus `skills/README.md`, the `quality-gates/` Markdown definitions and model, `workflows/README.md`, `integrations/openspec/README.md`, `platforms/README.md` and `platforms/pi/README.md` (under their directory names). Identify obsolete v1 files before removing anything; other files may be user-owned | they describe a fixed multi-stage process, a state file and stage-numbered gates that no longer exist; agents with `inheritProjectContext: true` may read them and follow obsolete rules |
+| `docs/agentcraft/*.md` files that v2 does not install — v2 installs only `README.md` and the seven `<id>.md` from `agents/`, plus `skills/README.md`, the `quality-gates/` Markdown definitions and model, the workflow model and scenarios under `workflows/`, `integrations/openspec/README.md`, `platforms/README.md` and `platforms/pi/README.md` (under their directory names). Identify obsolete v1 files before removing anything; other files may be user-owned | they describe a fixed multi-stage process, a state file and stage-numbered gates that no longer exist; agents with `inheritProjectContext: true` may read them and follow obsolete rules |
 | the v1 workflow state file in the repository root, if present | v2 has no state file; a stale one misleads anyone reading it |
 | your `AGENTS.md` **if** it is the unmodified v1 template | the v1 template prescribed the stage process and gate table; v2 ships a neutral template that `setup.sh` installs only when `AGENTS.md` is absent. If you customised `AGENTS.md`, keep it and delete the v1 process sections by hand |
 | `openspec/config.yaml` **if** it is the unmodified v1 file | the v1 config carried process rules; the v2 integration uses `schema: agentcraft`. `setup.sh` never overwrites this file, so replace it manually, then re-run `setup.sh` to install the schema |

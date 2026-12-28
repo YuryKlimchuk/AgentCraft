@@ -16,7 +16,7 @@ keep the artifacts.**
 | **Agent** | the platform-independent contract of one role: identity, responsibility, allowed and forbidden actions, inputs, outputs, assigned skills, quality gates, handoff conditions, failure handling | [`agents/<id>.md`](../agents/README.md) | 7 contracts, complete |
 | **Skill** | a reusable instruction package an agent loads on demand (technique, checklist, stack know-how); follows the Agent Skills specification (`SKILL.md`) | [`skills/<group>/<name>/`](../skills/README.md) | skills assigned to all seven roles |
 | **Quality Gate** | a named machine check with explicit criteria, revision-bound evidence and one of four statuses; attached to a workflow step | [`quality-gates/QG-<NAME>.md`](../quality-gates/README.md) | five implementation gates and structure gates for the brief, requirements, design, test plan and QA report |
-| **Workflow** | a written scenario: ordered steps, each with an executing agent, inputs, outputs, gates, a handoff condition and a failure route; human decision points; a mandatory `Completion report` | [`workflows/<id>.md`](../workflows/README.md) | model only; no scenarios |
+| **Workflow** | a written scenario: ordered steps, each with an executing agent, inputs, outputs, gates, a handoff condition and a failure route; human decision points; a mandatory `Completion report` | [`workflows/<id>.md`](../workflows/README.md) | four manually followed scenarios |
 | **Integration** | an optional hook into a tool that keeps a project's change artifacts, implemented with that tool's own mechanisms | [`integrations/<tool>/`](../integrations/openspec/README.md) | OpenSpec: config + custom `agentcraft` schema |
 | **Platform** | the thin adapter and installer that make the core usable on a specific agent platform; bound by the platform contract | [`platforms/<name>/`](../platforms/README.md) | Pi, complete |
 
@@ -191,7 +191,7 @@ review of contract wording.
 | an **agent** | `agents/<id>.md` + one adapter per supported platform + table entries | yes — this *is* a core change, and it never requires changing another contract except `Inputs` of roles that consume the new outputs |
 | a **skill** | `skills/<group>/<name>/SKILL.md`; assign by name in adapters | yes — a skill is a core asset; no role rewrite is needed |
 | a **quality gate** | `quality-gates/QG-<NAME>.md`; reference it from workflow steps | yes — a gate is a core asset; name it in applicable `Quality Gates` sections |
-| a **workflow** (when scenarios open) | `workflows/<id>.md` following the scenario contract | yes — a scenario is a core asset; contracts need no change |
+| a **workflow** | `workflows/<id>.md` following the scenario contract | yes — a scenario is a core asset; contracts need no change |
 
 Step-by-step procedures are in [`maintainers-guide.md`](maintainers-guide.md); the tests
 that guard each addition are described in [`tests.md`](tests.md).

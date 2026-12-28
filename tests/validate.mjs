@@ -47,6 +47,19 @@ const GATE_CATEGORIES = ['agent-specific', 'shared'];
 const GATE_VERIFICATION_VALUES = ['automated', 'executable'];
 const GATE_TOOL_VERIFIER_RE = /^tool:[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
+const WORKFLOW_SECTIONS = [
+  'Purpose',
+  'When to use / When not to use',
+  'Inputs',
+  'Steps',
+  'Human decision points',
+  'Required artifacts',
+  'Completion criteria',
+  'Blockers and escalation',
+  'Completion report',
+];
+const WORKFLOW_STEP_COLUMNS = ['#', 'Agent', 'Inputs', 'Outputs', 'Gate(s)', 'Handoff condition', 'On failure →'];
+
 const PI_ADAPTER_REQUIRED_FIELDS = [
   'name', 'description', 'tools', 'acceptanceRole', 'thinking', 'systemPromptMode',
   'inheritProjectContext', 'inheritSkills',
@@ -276,18 +289,13 @@ function expectedId(file, isSkill) {
 // 1. Frontmatter: parses, required fields, id == filename and type format.
 // ---------------------------------------------------------------------------
 
-// Per-definition field rules:
-//   required  — every key must be present; by default a present value must be
-//               non-empty (isPresent).
-//   emptyOk    — keys that only need to be *present* (an empty list or empty
-//                string is allowed). Used for workflow `gates`/
-//                `human-checkpoints`/`integrations`.
-//   listFields — keys whose present value must be a non-empty array.
+// `required` fields must be present and non-empty. `listFields` maps
+// required list fields to their minimum item count.
 function checkFrontmatter() {
   const defs = [
     { label: 'agents', files: coreAgents, idField: 'id', skill: false, required: ['id', 'title', 'summary', 'access'] },
     { label: 'quality-gates', files: qgFiles, idField: 'id', skill: false, idPattern: QUALITY_GATE_ID_RE, idFormat: 'QG-<UPPER-CASE-NAME>', required: ['id', 'title', 'category', 'scope', 'verification', 'verifier', 'independent', 'not-applicable-allowed', 'mandatory'] },
-    { label: 'workflows', files: workflowFiles, idField: 'id', skill: false, required: ['id', 'title', 'agents', 'gates', 'human-checkpoints', 'integrations'], emptyOk: ['gates', 'human-checkpoints', 'integrations'], listFields: ['agents'] },
+    { label: 'workflows', files: workflowFiles, idField: 'id', skill: false, required: ['id', 'title'], listFields: { agents: 1, gates: 0, 'human-checkpoints': 0, integrations: 0 } },
     { label: 'pi-agents', files: piAgents, idField: 'name', skill: false, required: PI_ADAPTER_REQUIRED_FIELDS },
     { label: 'skills', files: skillFiles, idField: 'name', skill: true, required: ['name', 'description'] },
   ];
@@ -297,8 +305,6 @@ function checkFrontmatter() {
       napp(`frontmatter: ${def.label} (no entity files)`);
       continue;
     }
-    const emptyOk = new Set(def.emptyOk || []);
-    const listFields = new Set(def.listFields || []);
     for (const file of def.files) {
       const errors = [];
       const parsed = parseFrontmatter(readFile(path.join(ROOT, file)));
@@ -308,15 +314,14 @@ function checkFrontmatter() {
       }
       const data = parsed.data;
       for (const k of def.required) {
-        const v = data[k];
-        const present = emptyOk.has(k)
-          ? (v !== undefined && v !== null)
-          : isPresent(v);
-        if (!present) errors.push(`missing required field '${k}'`);
+        if (!isPresent(data[k])) errors.push(`missing required field '${k}'`);
       }
-      for (const k of listFields) {
-        if (!Array.isArray(data[k]) || data[k].length === 0) {
-          errors.push(`'${k}' must be a non-empty list (got ${fmt(data[k])})`);
+      for (const [k, minItems] of Object.entries(def.listFields ?? {})) {
+        const value = data[k];
+        if (!Object.hasOwn(data, k)) {
+          errors.push(`missing required field '${k}'`);
+        } else if (!Array.isArray(value) || value.length < minItems || value.some((item) => !item.trim())) {
+          errors.push(`'${k}' must be ${minItems ? 'a non-empty list' : 'a list (use [] if empty)'} of non-blank items (got ${fmt(value)})`);
         }
       }
       const idVal = data[def.idField];
@@ -339,7 +344,7 @@ function checkFrontmatter() {
 
 // An H1 ends a section; only H2s define the required sections. Code can fill
 // a section but its headings cannot start or end one.
-function bodySectionErrors(body, expected) {
+function bodySections(body) {
   const sections = [];
   let current;
   let fence;
@@ -354,18 +359,27 @@ function bodySectionErrors(body, expected) {
       continue;
     }
     fence = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
-    if (fence) continue;
+    if (fence) {
+      // A fenced block cannot contribute to or join parts of a table.
+      if (current) current.lines.push('');
+      continue;
+    }
     const heading = /^ {0,3}(#{1,2})(?:[ \t]+(.*)|$)/.exec(line);
     if (heading) {
       current = undefined;
       if (heading[1] === '##') {
-        current = { name: (heading[2] ?? '').trim(), hasContent: false };
+        current = { name: (heading[2] ?? '').trim(), hasContent: false, lines: [] };
         sections.push(current);
       }
-    } else if (current && line.trim()) {
-      current.hasContent = true;
+    } else if (current) {
+      current.lines.push(line);
+      if (line.trim()) current.hasContent = true;
     }
   }
+  return sections;
+}
+
+function bodySectionErrors(sections, expected) {
   const errors = [];
   const headings = sections.map(({ name }) => name);
   const missing = expected.filter((name) => !headings.includes(name));
@@ -425,7 +439,7 @@ function checkQualityGates() {
     const expected = data['not-applicable-allowed'] === true
       ? [...GATE_SECTIONS, GATE_NOT_APPLICABLE_SECTION]
       : GATE_SECTIONS;
-    errors.push(...bodySectionErrors(body, expected));
+    errors.push(...bodySectionErrors(bodySections(body), expected));
 
     if (errors.length) {
       for (const e of errors) fail(`quality-gate ${file}: ${e}`);
@@ -458,7 +472,7 @@ function checkAgents() {
     const errors = [];
 
     if (body.trim() === '') errors.push('core body must not be empty');
-    errors.push(...bodySectionErrors(body, AGENT_SECTIONS));
+    errors.push(...bodySectionErrors(bodySections(body), AGENT_SECTIONS));
 
     if (!ACCESS_VALUES.includes(data.access)) {
       errors.push(`invalid access '${fmt(data.access)}'`);
@@ -472,6 +486,130 @@ function checkAgents() {
       for (const e of errors) fail(`agent ${id}: ${e}`);
     } else {
       ok(`agent ${id}: contract valid`);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 2b. Workflows: static section, table and reference checks.
+// ---------------------------------------------------------------------------
+
+function workflowTableCells(line, requireOuterPipes = true) {
+  if (/^(?: {4}| {0,3}\t)/.test(line) || !line.includes('|')) return [];
+  const text = line.trim();
+  if (requireOuterPipes && (!text.startsWith('|') || !text.endsWith('|') || text.includes('\\|'))) return [];
+  return text.replace(/^\||\|$/g, '').split('|').map((cell) => cell.trim());
+}
+
+function workflowStepRows(lines, errors) {
+  const headers = [];
+  for (let i = 1; i < lines.length; i++) {
+    // Recognise other Markdown table shapes as well, so they cannot hide a second table.
+    const separator = workflowTableCells(lines[i], false);
+    if (separator.length && separator.every((cell) => /^:?-+:?$/.test(cell)) &&
+        workflowTableCells(lines[i - 1], false).length) {
+      headers.push(i - 1);
+    }
+  }
+  if (headers.length !== 1) {
+    errors.push(`Steps must contain exactly one Markdown table (found ${headers.length})`);
+    return;
+  }
+  const [header] = headers;
+  if (header > 0 && lines[header - 1].trim()) {
+    errors.push('Steps table needs a blank line before surrounding prose');
+  }
+  const columns = workflowTableCells(lines[header]);
+  if (columns.length !== WORKFLOW_STEP_COLUMNS.length || columns.some((cell, i) => cell !== WORKFLOW_STEP_COLUMNS[i])) {
+    errors.push(`Steps table header must be: ${WORKFLOW_STEP_COLUMNS.join(' | ')}`);
+    return;
+  }
+  if (workflowTableCells(lines[header + 1]).length !== columns.length) {
+    errors.push(`Steps table separator must have ${columns.length} columns and surrounding pipes`);
+    return;
+  }
+  const rows = [];
+  for (let i = header + 2; i < lines.length && lines[i].trim(); i++) {
+    const cells = workflowTableCells(lines[i]);
+    if (cells.length !== columns.length) {
+      errors.push(`Steps row ${rows.length + 1} must have ${columns.length} cells and surrounding pipes`);
+      return;
+    }
+    rows.push(cells);
+  }
+  if (!rows.length) errors.push('Steps table must have at least one row');
+  return rows.length ? rows : undefined;
+}
+
+function checkWorkflows() {
+  if (workflowFiles.length === 0) {
+    napp('workflows: no scenario files');
+    return;
+  }
+  const coreAgentIds = new Set(coreAgents.map((file) => expectedId(file, false)));
+  const gatesById = new Map();
+  for (const file of qgFiles) {
+    const parsed = parseFrontmatter(readFile(path.join(ROOT, file)));
+    if (parsed?.data.id === expectedId(file, false)) gatesById.set(parsed.data.id, parsed.data);
+  }
+  for (const file of workflowFiles) {
+    const parsed = parseFrontmatter(readFile(path.join(ROOT, file)));
+    if (!parsed) continue; // reported by checkFrontmatter
+    const { data, body } = parsed;
+    const sections = bodySections(body);
+    const errors = bodySectionErrors(sections, WORKFLOW_SECTIONS);
+    for (const [field, ids, inventory] of [['agents', data.agents, coreAgentIds], ['gates', data.gates, gatesById]]) {
+      if (!Array.isArray(ids)) continue; // reported by checkFrontmatter
+      const seen = new Set();
+      for (const id of ids) {
+        if (seen.has(id)) errors.push(`duplicate ID '${id}' in '${field}'`);
+        if (!inventory.has(id)) errors.push(`unknown ID '${id}' in '${field}'`);
+        seen.add(id);
+      }
+    }
+
+    const steps = sections.find(({ name }) => name === 'Steps');
+    const rows = steps && workflowStepRows(steps.lines, errors);
+    if (rows) {
+      const stepAgents = new Set();
+      const stepGates = new Set();
+      for (const [i, [number, agent, inputs, outputs, gates, handoff, onFailure]] of rows.entries()) {
+        const row = `Steps row ${i + 1}`;
+        if (number !== String(i + 1)) errors.push(`${row}: expected step number ${i + 1} (got '${number}')`);
+        if (!KEBAB_RE.test(agent)) errors.push(`${row}: Agent must be a bare core agent ID`);
+        else if (!coreAgentIds.has(agent)) errors.push(`${row}: unknown core agent '${agent}'`);
+        stepAgents.add(agent);
+        if (![inputs, outputs, handoff, onFailure].every(Boolean)) {
+          errors.push(`${row}: Inputs, Outputs, Handoff condition and On failure → must be nonempty`);
+        }
+        const ids = gates ? gates.split(',').map((id) => id.trim()) : [];
+        if (new Set(ids).size !== ids.length) errors.push(`${row}: duplicate ID in Gate(s)`);
+        for (const id of ids) {
+          if (!QUALITY_GATE_ID_RE.test(id)) {
+            errors.push(`${row}: Gate(s) must be empty or a comma-separated list of bare gate IDs`);
+            break;
+          }
+          stepGates.add(id);
+          const gate = gatesById.get(id);
+          if (!gate) errors.push(`${row}: unknown gate '${id}'`);
+          else if (gate.category === 'agent-specific' && gate.owner !== agent) {
+            errors.push(`${row}: gate '${id}' must be used on a step for its owner '${gate.owner}'`);
+          }
+        }
+      }
+
+      const agents = [...stepAgents];
+      if (Array.isArray(data.agents) && (data.agents.length !== agents.length || agents.some((id, i) => id !== data.agents[i]))) {
+        errors.push(`'agents' must match the order of first appearance in Steps (expected ${fmt(agents)})`);
+      }
+      if (Array.isArray(data.gates) && !arrayEquals(data.gates, [...stepGates])) {
+        errors.push(`'gates' must list exactly the gate IDs used in Steps (expected ${fmt([...stepGates])})`);
+      }
+    }
+    if (errors.length) {
+      for (const e of errors) fail(`workflow ${file}: ${e}`);
+    } else {
+      ok(`workflow ${file}: scenario valid`);
     }
   }
 }
@@ -710,6 +848,8 @@ function main() {
   checkQualityGates();
   section('2. Core agents');
   checkAgents();
+  section('2b. Workflow scenarios');
+  checkWorkflows();
   section('3. Skills');
   checkSkills();
   section('4. Pi layer');
