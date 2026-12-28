@@ -103,6 +103,22 @@ The `qa-test-data-and-evidence` skill includes an illustrative English Tutor fin
 with synthetic inputs and visible per-scenario results. It is not evidence of a real run.
 See `docs/decisions/ADR-0021-qa-tester-evidence.md` in the source repository.
 
+## Code Reviewer profile
+
+These skills are assigned to [`code-reviewer`](../agents/code-reviewer.md) for static
+review. Use the stack-specific techniques only where applicable in the target.
+
+| Skill | Technique |
+|---|---|
+| `review-change-in-context` | Trace changed decisions through callers, approved scope and local conventions. |
+| `java-code-maintainability-review` | Read Java names, control flow, responsibilities, dependencies and test seams. |
+| `spring-domain-boundary-review` | Check Spring invocation paths and ownership of domain rules and state. |
+| `actionable-review-findings` | Locate concrete consequences, prioritise findings and reassess fixes. |
+
+The `actionable-review-findings` skill includes a hypothetical English Tutor Java diff
+and review, not a QA result. See `docs/decisions/ADR-0022-code-reviewer-maintainability.md`
+in the source repository.
+
 ## Layout
 
 ```
@@ -218,5 +234,4 @@ Run the checks with `bash tests/run.sh`.
 
 ## What is deferred
 
-- Skills for Code Reviewer.
 - Review of remaining prior skills before deciding whether to migrate them.

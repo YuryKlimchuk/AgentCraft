@@ -37,7 +37,7 @@ What lands in the target repository:
 | Target path | Content | Overwrite policy |
 |---|---|---|
 | `.pi/agents/<id>.md` | assembled Pi agents (see *Assembly*) | managed: updated by `--update` if unchanged since install |
-| `.pi/skills/**` | skill directories from `skills/**` — Developer, Product Owner, Analyst, Architect, QA Planner and QA Tester skills | managed |
+| `.pi/skills/**` | skill directories from `skills/**` for all seven roles | managed |
 | `docs/agentcraft/**` | agent contracts, machine gate definitions, model and platform READMEs | managed |
 | `openspec/config.yaml`, `openspec/schemas/agentcraft/**` | OpenSpec integration files | only if absent; never overwritten |
 | `AGENTS.md` | neutral template | only if absent; never overwritten |
@@ -82,13 +82,12 @@ Notes on the mapping:
   it has no business making surgical edits to existing source files. The prohibition on
   touching code remains contractual (`Forbidden Actions`), since `write` can technically
   target any path.
-- **`read-only` and `bash`.** Pi has no read-only shell. `bash` is granted to read-only
-  agents because inspection (running the test suite, `git log`, static analysis) is part
-  of their job, and it can technically modify files. The restriction is therefore
-  **contractual**: `code-reviewer` and `qa-tester` must obey their `Forbidden Actions`.
-  They may run verification with the contract's restrictions on disposable outputs and
-  test data. `acceptanceRole: read-only` configures automatic acceptance inference; it is
-  not a filesystem sandbox or a change to tool access.
+- **`read-only` and `bash`.** Pi has no read-only shell. The restriction is therefore
+  **contractual**: `code-reviewer` uses `bash` only for non-mutating inspection such as
+  `git diff` and `git log`, never to build or test. `qa-tester` may run verification with
+  its contract's restrictions on disposable outputs and test data. `acceptanceRole: read-only`
+  configures automatic acceptance inference; it is not a filesystem sandbox or a change
+  to tool access.
 
 ## Adapter file format
 
@@ -151,6 +150,7 @@ adapters: `pi-subagents` injects the escalation instructions into the agent's pr
 adds `contact_supervisor` to the agent's allowlist when its runtime bridge is active
 (`intercomBridge`). If the bridge is unavailable, the agent should stop and report the
 blocker in its final response rather than guess or silently proceed.
+
 ## Choosing an LLM per role
 
 AgentCraft role contracts do not select an LLM. The shipped Pi adapters omit `model`, so
@@ -187,7 +187,6 @@ session model. Trusted project settings take priority over user settings. See th
 [pi-subagents model documentation](https://github.com/nicobailon/pi-subagents/blob/main/docs/models.md)
 for the exact controls and provider scopes. Check the **resolved** model in the first
 run's record rather than assuming that a settings entry was applied.
-
 
 ## Metrics: where the `Completion report` numbers come from
 
@@ -245,8 +244,7 @@ structure check. Workflow scenario files are not shipped.
 - Skill names must be unique across **all** of `.pi/skills/` — including skills the target
   repository already had. A name clash resolves unpredictably; this is why the v1 clean-up
   below matters.
-- The Developer, Product Owner, Analyst, Architect, QA Planner and QA Tester adapters
-  list skills. Code Reviewer omits the field. See the [skill catalogue](../../skills/README.md).
+- All seven adapters list skills. See the [skill catalogue](../../skills/README.md).
 
 ## Upgrading from v1
 

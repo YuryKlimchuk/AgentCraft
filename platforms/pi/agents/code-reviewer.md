@@ -7,4 +7,5 @@ thinking: high
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
+skills: review-change-in-context, java-code-maintainability-review, spring-domain-boundary-review, actionable-review-findings
 ---

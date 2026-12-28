@@ -155,8 +155,9 @@ Developer profile ([ADR-0013](decisions/ADR-0013-developer-skills-pilot.md),
 ([ADR-0017](decisions/ADR-0017-product-owner-brief.md)), the Analyst profile
 ([ADR-0018](decisions/ADR-0018-analyst-requirements.md)), the Architect profile
 ([ADR-0019](decisions/ADR-0019-architect-design-profile.md)), the QA Planner profile
-([ADR-0020](decisions/ADR-0020-qa-planner-test-plan.md)) and the QA Tester profile
-([ADR-0021](decisions/ADR-0021-qa-tester-evidence.md)). Record any further expansion.
+([ADR-0020](decisions/ADR-0020-qa-planner-test-plan.md)), the QA Tester profile
+([ADR-0021](decisions/ADR-0021-qa-tester-evidence.md)) and the Code Reviewer profile
+([ADR-0022](decisions/ADR-0022-code-reviewer-maintainability.md)). Record any further expansion.
 
 ### 3.1 Layout
 
@@ -400,6 +401,7 @@ the platform READMEs), `openspec/config.yaml` and
 `.pi/skills/java-spring/` and `.pi/skills/ddd/`. Product Owner, Analyst, Architect,
 QA Planner and QA Tester skills are under `.pi/skills/product/`, `.pi/skills/analysis/`,
 `.pi/skills/architecture/`, `.pi/skills/qa-planning/` and `.pi/skills/qa-execution/`.
+Code Reviewer skills are under `.pi/skills/review/`.
 The version stamp can report `unknown` when the source has no Git checkout metadata.
 
 ### 7.3 Use an agent
@@ -407,11 +409,11 @@ The version stamp can report `unknown` when the source has no Git checkout metad
 With `pi-subagents` enabled, Pi discovers `.pi/agents/*.md`. In a Pi session in the target repository ask
 it to run a role by name on a task — `analyst`, `architect`, `product-owner`, `qa-planner`,
 `developer`, `code-reviewer`, `qa-tester`. The agent's system prompt is the contract body;
-its tools follow the `access` mapping; `developer`, `product-owner`, `analyst`, `architect`, `qa-planner` and `qa-tester` have assigned skills;
-escalation goes through
-the channel `pi-subagents` injects (`contact_supervisor`). Read-only roles have `bash` for
-inspection but must follow the contract's restrictions on writes. `acceptanceRole:
-read-only` informs automatic acceptance, not OS-level enforcement.
+its tools follow the `access` mapping; all seven roles have assigned skills.
+Escalation goes through the channel `pi-subagents` injects (`contact_supervisor`).
+Read-only roles have `bash` but must follow their contracts: static inspection only for
+Code Reviewer, isolated verification for QA Tester. `acceptanceRole: read-only` informs
+automatic acceptance, not OS-level enforcement.
 
 ### 7.4 Read run metrics
 
@@ -496,7 +498,7 @@ Not part of this release, by decision; each item is picked up as its own task:
 
 | Item | Where the model already is | What the task adds |
 |---|---|---|
-| **Skills expansion** | six profiles with assigned skills and assignment validation | Code Reviewer skills; review of the remaining prior catalogue |
+| **Skills expansion** | seven profiles with assigned skills and assignment validation | review of the remaining prior catalogue |
 | **Workflow scenarios and prompt templates** | `workflows/README.md`, frontmatter check in the validator | scenario files for the four directions, entry prompt templates, cross-reference checks |
 | **`market-analyst` role** | — | only if product and market work diverge in practice |
 | **`LICENSE`, CI, `--stack` option for `setup.sh`, pruning of obsolete files on `--update`** | manual clean-up documented in `platforms/pi/README.md` *Upgrading from v1* | the files and code |

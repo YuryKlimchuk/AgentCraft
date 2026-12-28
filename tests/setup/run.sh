@@ -130,6 +130,11 @@ if [ -d "$t/.pi/skills" ] && [ ! -L "$t/.pi/skills" ]; then
 else
   bad "  expected a real .pi/skills directory"
 fi
+if [ -d "$t/.pi/skills/review" ] && [ ! -e "$t/.pi/skills/code-review" ]; then
+  ok "  Code Reviewer skills stay outside the v1 cleanup path"
+else
+  bad "  expected review group and no legacy code-review directory"
+fi
 while IFS= read -r rel; do
   assert_eq_file "  installed $rel matches source" "$SRC/${rel#.pi/}" "$t/$rel"
 done < <(grep '^\.pi/skills/' "$WORK/expected-list")

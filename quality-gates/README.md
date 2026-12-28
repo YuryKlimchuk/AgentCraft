@@ -53,9 +53,11 @@ and QA**. The Developer reports the verdicts and evidence in the implementation 
 | [QG-EXISTING-TEST-CHANGES](QG-EXISTING-TEST-CHANGES.md) | No existing test file modified, renamed or deleted | Advisory; `WARN` on a match |
 
 A small, green change may still be wrong. The Developer reconsiders flagged test changes
-and explains any retained edits. The Code Reviewer independently assesses design, scope and
-test changes; the QA Tester verifies behaviour against the approved plan. Neither review
-judgements nor human approvals are machine gates. Passing the gates is not acceptance.
+and explains any retained edits. The [Code Reviewer](../agents/code-reviewer.md) reads
+these records and statically assesses maintainability, design and scope, including changed
+tests as code. The QA Tester independently verifies behaviour against the approved plan.
+Neither review judgements nor human approvals are machine gates. Passing the gates is not
+acceptance.
 
 A [workflow](../workflows/README.md) step references gates by id in its `Gate(s)` column;
 it does not define or own a private copy. [Agent contracts](../agents/README.md) describe

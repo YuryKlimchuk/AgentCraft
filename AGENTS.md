@@ -19,7 +19,7 @@ see [`docs/architecture.md`](docs/architecture.md) for the boundaries and the re
 | Path | Owns | Rules |
 |---|---|---|
 | `agents/` | the platform-independent **core**: one contract per role (`<id>.md`) and the contract format (`README.md`) | no platform fields or identifiers; ten mandatory sections; see [`agents/README.md`](agents/README.md) |
-| `skills/` | the catalogue and its model: layout, `SKILL.md` format, installation, assignment by name | assigned to [Developer](docs/decisions/ADR-0014-developer-java-spring-profile.md), [Product Owner](docs/decisions/ADR-0017-product-owner-brief.md), [Analyst](docs/decisions/ADR-0018-analyst-requirements.md), [Architect](docs/decisions/ADR-0019-architect-design-profile.md), [QA Planner](docs/decisions/ADR-0020-qa-planner-test-plan.md) and [QA Tester](docs/decisions/ADR-0021-qa-tester-evidence.md) |
+| `skills/` | the catalogue and its model: layout, `SKILL.md` format, installation, assignment by name | assigned to [Developer](docs/decisions/ADR-0014-developer-java-spring-profile.md), [Product Owner](docs/decisions/ADR-0017-product-owner-brief.md), [Analyst](docs/decisions/ADR-0018-analyst-requirements.md), [Architect](docs/decisions/ADR-0019-architect-design-profile.md), [QA Planner](docs/decisions/ADR-0020-qa-planner-test-plan.md), [QA Tester](docs/decisions/ADR-0021-qa-tester-evidence.md) and [Code Reviewer](docs/decisions/ADR-0022-code-reviewer-maintainability.md) |
 | `quality-gates/` | machine definitions for implementation, product brief, requirements, design, test-plan and QA report checks | no runner; see [`quality-gates/README.md`](quality-gates/README.md) |
 | `workflows/` | the **model** for scenarios: contract, step table, `Completion report` | contains only `README.md`; do not add scenario files without a decision |
 | `integrations/openspec/` | the optional OpenSpec integration: `README.md`, `config.yaml`, `schemas/agentcraft/` | uses OpenSpec's own mechanisms; the core never references it |
@@ -100,7 +100,7 @@ Changing an existing contract follows the same rules; if `summary` changes, the 
   ids, old role names). The validator fails on them everywhere except the historical
   documents it lists.
 - **Deferred stays deferred** until a recorded decision changes it: skills beyond the
-  Developer, Product Owner, Analyst, Architect, QA Planner and QA Tester profiles, gates beyond the existing checks,
+  seven current profiles, gates beyond the existing checks,
   scenario files, prompt templates, a `market-analyst` role, `LICENSE`, CI, a `--stack`
   option, pruning on `--update`. Do not add empty directories or scaffolding "for later".
 - **Installers stay safe.** `setup.sh` must remain additive by default, update only

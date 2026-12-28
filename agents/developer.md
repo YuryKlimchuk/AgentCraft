@@ -171,7 +171,8 @@ separate, and the workflow determines their order and handoffs.
 - **Tests fail for reasons unrelated to your change**: investigate and report; do not
   disable them. If the failure blocks verification, escalate to the sponsor through the
   platform's channel.
-- **You cannot make the build green**: do not hand over. Report the state honestly and ask
-  for help or a decision.
+- **You cannot make the build or tests green**: report the failure and ask for help or
+  a decision. A recorded sponsor waiver may let you share the candidate for static
+  inspection, not declare it ready or obtain review approval.
 - **Review or test findings disagree with the design**: do not arbitrate; implement what the
   approved design says and route the disagreement to the sponsor.

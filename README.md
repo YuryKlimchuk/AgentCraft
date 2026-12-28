@@ -4,9 +4,8 @@
 > gates and workflows you install into a repository. Your agent platform runs the agents;
 > your project tools verify the machine gates.**
 
-**Status: v2, six role profiles.** Seven role contracts, the Pi implementation, skills for
-Developer, Product Owner, Analyst, Architect, QA Planner and QA Tester, and ten machine
-check definitions are installable.
+**Status: v2, seven role profiles.** Installable assets include all seven contracts and
+their assigned skills, the Pi implementation and ten machine check definitions.
 Workflow scenarios remain model-only — see [Status and roadmap](#status-and-roadmap).
 
 ## What AgentCraft is
@@ -76,7 +75,7 @@ What appears in the target repository:
 | Path | Content | Overwrite policy |
 |---|---|---|
 | `.pi/agents/<id>.md` | the seven assembled Pi agents | managed: refreshed by `--update` if unchanged since install |
-| `.pi/skills/` | installed skills for Developer, Product Owner, Analyst, Architect, QA Planner and QA Tester | managed |
+| `.pi/skills/` | installed skills for all seven roles | managed |
 | `docs/agentcraft/**` | agent contracts, machine gate definitions, model and platform READMEs | managed |
 | `openspec/config.yaml`, `openspec/schemas/agentcraft/**` | OpenSpec integration (config + `agentcraft` schema) | only if absent |
 | `AGENTS.md` | a neutral template stating that AgentCraft is installed and how to invoke agents | only if absent |
@@ -121,7 +120,9 @@ contract: id, title, summary, access     Pi frontmatter only: name, description,
   current-behaviour, clarification, corner-case and traceability skills; `architect` has
   design, dependency and implementation-breakdown skills. `qa-planner` has risk-based
   planning, observable scenarios, test-level selection and traceability skills.
-  `qa-tester` has scenario execution, test data, visual evidence and defect reporting skills.
+  `code-reviewer` has change analysis, Java maintainability, Spring and domain boundary
+  review, and actionable findings skills. `qa-tester` has scenario execution, test data,
+  visual evidence and defect reporting skills.
 - **Escalation is neutral in the core** ("escalate to the sponsor through the platform's
   channel"); the platform README says how the channel is provided.
 
@@ -130,7 +131,7 @@ contract: id, title, summary, access     Pi frontmatter only: name, description,
 | Component | Responsibility | Where | Status in this release |
 |---|---|---|---|
 | **Agents** | the platform-independent contract of each role | [`agents/`](agents/README.md) | **ready** — 7 contracts |
-| **Skills** | reusable instruction packages attached to roles by name | [`skills/`](skills/README.md) | **six profiles** — only Code Reviewer is unassigned |
+| **Skills** | reusable instruction packages attached to roles by name | [`skills/`](skills/README.md) | **seven profiles** — all roles have assigned skills |
 | **Quality Gates** | machine checks of an artifact or candidate revision | [`quality-gates/`](quality-gates/README.md) | **ready as definitions** — implementation checks and structure checks for the brief, requirements, design, test plan and QA report |
 | **Workflows** | written scenarios: which roles, in which order, with which gates and human checkpoints | [`workflows/`](workflows/README.md) | **model only** — scenario contract and `Completion report`; no scenario files |
 | **Integrations** | optional hooks into the tools that keep a project's change artifacts, using those tools' native mechanisms | [`integrations/openspec/`](integrations/openspec/README.md) | **OpenSpec ready** — config + custom `agentcraft` schema with `test-plan`; not verified against a running `openspec` CLI |
@@ -148,7 +149,7 @@ and `Forbidden Actions` are in its file.
 | [`product-owner`](agents/product-owner.md) | a concise product brief, alternatives, MVP scope, priorities, and a business acceptance recommendation | make technical decisions, touch code, write technical requirements, change agreed goals silently, accept on the sponsor's behalf | `write-docs` |
 | [`qa-planner`](agents/qa-planner.md) | risk and testability assessment, scenario design, coverage and ownership of `test-plan.md` | design the solution, write code or test code, approve on the sponsor's behalf, change an approved plan in place, weaken coverage | `write-docs` |
 | [`developer`](agents/developer.md) | implementation per the approved design, automated tests from `test-plan.md`, green build, truthful implementation report | change requirements or design silently, modify `test-plan.md`, weaken or skip tests, declare ready while checks fail, expand scope | `write-code` |
-| [`code-reviewer`](agents/code-reviewer.md) | review verdict, located and classified findings, conformance to design and scope, truthfulness of the implementation report | edit project files, write outside disposable build outputs and caches, execute the test plan, redesign, approve a build without evidence | `read-only` |
+| [`code-reviewer`](agents/code-reviewer.md) | static review of maintainability, scope and design, located findings and a review verdict | edit files, run builds or tests, judge coverage or acceptance, redesign | `read-only` |
 | [`qa-tester`](agents/qa-tester.md) | independent execution of the approved plan, concrete input data and visible evidence, reproducible defects, and acceptance closure | modify production or test code, modify `test-plan.md`, skip scenarios, reinterpret expected results, decide a failure is acceptable | `read-only` |
 
 `test-plan.md` is a mandatory artifact: the QA planner writes it before implementation, the
@@ -165,7 +166,9 @@ requirements, design and test plan before submitting the respective artifact to 
 The first gate set covers build, tests, configured style checks, and an implementation diff
 budget of 300 added plus deleted lines by default. A separate non-blocking check flags
 changes to existing test files for Developer to inspect. Neither the size check nor the
-warning decides whether a test edit is relevant.
+warning decides whether a test edit is relevant. The [example code review](skills/review/actionable-review-findings/examples/lesson-reentry-review.md)
+shows why a second definition of an active lesson blocks a hypothetical Java change,
+while a brittle test assertion merits a suggestion. The review is not another gate.
 
 [`QG-PRODUCT-BRIEF-STRUCTURE`](quality-gates/QG-PRODUCT-BRIEF-STRUCTURE.md) checks
 required sections, explicit MVP boundaries and the measurement table. It does not judge
@@ -295,14 +298,15 @@ No external dependencies: Node.js (built-in modules only) and bash. Missing enti
 - Architect skills and the [design profile](docs/decisions/ADR-0019-architect-design-profile.md);
 - QA Planner skills and the [test-plan profile](docs/decisions/ADR-0020-qa-planner-test-plan.md);
 - QA Tester skills and the [QA evidence profile](docs/decisions/ADR-0021-qa-tester-evidence.md);
+- Code Reviewer skills and the [maintainability profile](docs/decisions/ADR-0022-code-reviewer-maintainability.md);
 - ten machine gate definitions and the workflow model;
 - OpenSpec integration with the `agentcraft` schema;
 - `setup.sh`, `install.sh`, validator and regression tests.
 
 **Next, in order of dependency:**
 
-1. **Extend the skills catalogue** — review the current profiles and choose techniques
-   for additional roles; assess prior skills before migrating any others.
+1. **Review the skills catalogue** — assess the seven profiles and remaining prior skills
+   before migrating any others.
 2. **Workflow scenarios** — the first scenario files (new project, change in an existing
    project, bug fix, work outside code) and prompt templates for entering a scenario.
 3. Possibly a `market-analyst` role, a `LICENSE`, CI, a `--stack` option for `setup.sh`
