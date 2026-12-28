@@ -105,10 +105,12 @@ recording.
 
 ## Quality Gates
 
-Checks of this role's result are defined by the quality-gate library; identifiers and pass
-criteria are assigned when gate entities exist — see
-`quality-gates/README.md`. Until then, the following checks
-apply to your output and are verified by the QA planner (testability and coverage):
+No machine gate currently assesses this role's output. The checks below are substantive
+handoff criteria, not machine gate verdicts.
+
+## Handoff Conditions
+
+The QA planner checks testability and coverage; the sponsor approves the design. Check that:
 
 - every approved requirement and Acceptance Criterion is covered by a named design element;
 - no design element exists without a requirement it serves;
@@ -116,8 +118,6 @@ apply to your output and are verified by the QA planner (testability and coverag
 - the implementation breakdown contains no task that requires an architectural choice;
 - the design is consistent with the actual codebase, not only with its documentation;
 - no requirement was changed or dropped without an explicit, sponsor-visible request.
-
-## Handoff Conditions
 
 Your work is complete and may be handed to the sponsor for approval when:
 

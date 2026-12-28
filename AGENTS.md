@@ -20,7 +20,7 @@ see [`docs/architecture.md`](docs/architecture.md) for the boundaries and the re
 |---|---|---|
 | `agents/` | the platform-independent **core**: one contract per role (`<id>.md`) and the contract format (`README.md`) | no platform fields or identifiers; ten mandatory sections; see [`agents/README.md`](agents/README.md) |
 | `skills/` | the catalogue and its model: layout, `SKILL.md` format, installation, assignment by name | Developer only; see the [Java/Spring profile](docs/decisions/ADR-0014-developer-java-spring-profile.md) and [DDD practices](docs/decisions/ADR-0015-developer-ddd-practices.md) |
-| `quality-gates/` | the **model** for gates: fields, sections, statuses, system rules, findings format | contains only `README.md`; do not add gate entities without a decision |
+| `quality-gates/` | the machine-gate model and five implementation checks | [ADR-0016](docs/decisions/ADR-0016-machine-quality-gates.md); definitions only, no runner or agent verdicts |
 | `workflows/` | the **model** for scenarios: contract, step table, `Completion report` | contains only `README.md`; do not add scenario files without a decision |
 | `integrations/openspec/` | the optional OpenSpec integration: `README.md`, `config.yaml`, `schemas/agentcraft/` | uses OpenSpec's own mechanisms; the core never references it |
 | `platforms/README.md` | the contract every platform implementation must satisfy | — |
@@ -48,7 +48,7 @@ bash tests/run.sh
 ```
 
 The run must exit `0` with `failed: 0` in both suites. `N/A` lines are expected for entity
-types that do not exist yet (gates, scenarios); `FAIL` lines are not. Do not commit
+types that do not exist yet (scenarios); `FAIL` lines are not. Do not commit
 with a failing run, and do not weaken a check to make it pass — fix the asset or raise the
 disagreement.
 
@@ -100,8 +100,7 @@ Changing an existing contract follows the same rules; if `summary` changes, the 
   ids, old role names). The validator fails on them everywhere except the historical
   documents it lists.
 - **Deferred stays deferred** until a recorded decision changes it: skills beyond the
-  Developer profile, gate entities,
-  scenario files, prompt templates, a `market-analyst` role, `LICENSE`, CI, a `--stack`
+  Developer profile, gates beyond the machine implementation checks, scenario files, prompt templates, a `market-analyst` role, `LICENSE`, CI, a `--stack`
   option, pruning on `--update`. Do not add empty directories or scaffolding "for later".
 - **Installers stay safe.** `setup.sh` must remain additive by default, update only
   unchanged managed files via the manifest, refuse symlinks in the user's tree, refuse

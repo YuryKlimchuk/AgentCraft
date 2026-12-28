@@ -1,8 +1,8 @@
 # Workflows — model
 
 A **workflow** is a written scenario: which agents work on a type of task, in which order,
-what each hands to the next, which [quality gates](../quality-gates/README.md) close each
-step, and where a human must decide. A workflow is a **description, not an executable
+what each hands to the next, which machine [quality gates](../quality-gates/README.md)
+apply, and where a human must decide. A workflow is a **description, not an executable
 process**. AgentCraft does not run it; the person (or the platform session) driving the work
 reads the scenario and invokes agents accordingly.
 
@@ -65,16 +65,18 @@ In this order, all required and non-empty:
 | `Agent` | the agent id executing the step (exactly one) |
 | `Inputs` | artifacts the agent receives — outputs of earlier steps or scenario inputs |
 | `Outputs` | artifacts the agent must produce |
-| `Gate(s)` | gate ids evaluated for this step; mandatory gates block progression unless satisfied or explicitly waived, non-mandatory verdicts are recorded but do not block |
+| `Gate(s)` | machine gate ids evaluated for this step, or empty when none apply; mandatory gates block progression unless satisfied or explicitly waived, non-mandatory verdicts are recorded but do not block |
 | `Handoff condition` | the statement that must be true for the next step to start (including the condition on mandatory gates and any separate human approval) |
 | `On failure → ` | where the work goes when a gate fails: back to this step, back to an earlier step, or to a human decision point |
 
 Gates are evaluated per step; the semantics of statuses and the rules that cannot be
 overridden are defined in the [gate model](../quality-gates/README.md). `PASSED` and a
 permitted, justified `NOT_APPLICABLE` satisfy a gate. An authorised human can explicitly
-waive a failure; the gate remains `FAILED`. A step with no gate
-is allowed only for steps that produce no verifiable artifact (for example a human decision
-point), and the scenario must say so.
+waive a failure; the gate remains `FAILED`. A step may have no machine gate, including
+analysis, design, or independent review that produces an artifact judged on its merits.
+For an implementation step, check its candidate with project tools before independent
+review and QA. Re-run affected checks after the candidate changes. Use the existing tool
+or CI; do not schedule an agent to produce the gate verdict.
 
 ## Gate verdict and evidence record
 
@@ -90,8 +92,10 @@ artifacts` section must not require a read-only agent to write a file; where the
 needs their report kept, the session copies it into the step result or the `Completion
 report`.
 
-The `Completion report` summarises, per referenced gate, its final verdict and a pointer to
-the evidence (step result, report message, or artifact path), alongside the metrics table.
+The `Completion report` summarises each machine gate's verdict and its evidence for the
+candidate. It records review and QA conclusions separately. An existing-test change warning
+is forwarded to the Developer for inspection and recorded with the response; a warning by
+itself is not a block. Passing every gate does not imply review, QA, or sponsor acceptance.
 
 ## `Completion report` — mandatory section
 
@@ -106,8 +110,9 @@ the following is the minimum every scenario must include.
 - Final state: `COMPLETED` (completion criteria met with all mandatory gates satisfied),
   `COMPLETED-WITH-WAIVER` (completion criteria met with one or more failed mandatory gates
   explicitly waived), or `STOPPED` (not complete, with the reason).
-- Gate summary: each referenced gate's final status (or absence of a verdict), the reason for
-  `NOT_APPLICABLE`, and the recorded `WAIVED-BY-HUMAN: <who> — <why>` line for any waiver.
+- Machine gate summary: each referenced gate's final status (or absence of a verdict),
+  evidence, the reason for `NOT_APPLICABLE`, and any `WAIVED-BY-HUMAN: <who> — <why>` line.
+- Independent review and QA conclusions, recorded separately from machine verdicts.
 - Required artifacts: path of each, present or missing.
 - Open findings with `userDecisionRequired: true`, if any.
 

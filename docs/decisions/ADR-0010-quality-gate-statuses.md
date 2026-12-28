@@ -1,6 +1,6 @@
 # ADR-0010: Quality Gate statuses and semantics
 
-- Status: Accepted
+- Status: Accepted; machine-only verification is specified in [ADR-0016](ADR-0016-machine-quality-gates.md)
 - Date: 2026-12-27
 
 ## Context

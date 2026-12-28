@@ -62,7 +62,7 @@ role's `Forbidden Actions`, and the platform README documents the gap.
 
 Do not configure skill assignments or gate ids in the contract's frontmatter. The adapter
 configures skill assignments; the `Assigned Skills` section describes their intent. Gate
-ids are not used in contracts until gate entities exist.
+ids belong in the `Quality Gates` section when they apply to the role's output.
 
 ### Body — ten mandatory sections
 
@@ -77,7 +77,7 @@ Exactly these `##` headings, in this order, each non-empty:
 | 5 | `Inputs` | what the agent needs before it starts, and what it discovers itself |
 | 6 | `Outputs` | the artifacts it produces, with their structure where the structure is part of the contract |
 | 7 | `Assigned Skills` | which techniques are assigned to the role, if any |
-| 8 | `Quality Gates` | which checks apply to the role's result (see the iteration-1 rule below) |
+| 8 | `Quality Gates` | applicable machine checks and evidence, or an explicit statement that none assess the role's output |
 | 9 | `Handoff Conditions` | the yes/no conditions under which the agent's work is finished and may be passed on |
 | 10 | `Failure Handling` | what it does when blocked, when inputs are wrong, when it disagrees, when it must escalate |
 
@@ -88,10 +88,9 @@ Sub-headings inside a section use `###`. No other `##` headings are allowed.
 - **`Assigned Skills`** names the assigned skills and what they are used for, or states that
   no skills are assigned. Use the logical reference `skills/README.md` for the assignment
   model. This section documents intent; it does not configure the platform.
-- **`Quality Gates`** states explicitly that the checks of the role's result will be
-  identified and specified by the gate library when gate entities exist, using the logical
-  reference `quality-gates/README.md`, **and** describes in prose which checks apply to the
-  role's result today. The prose is binding on the agent even before gate ids exist.
+- **`Quality Gates`** names applicable machine checks from `quality-gates/README.md` or
+  states that none currently assess the role's result. It may describe what evidence to
+  supply or consume. Substantive review criteria belong in `Handoff Conditions`, not here.
 
 These logical references are source-relative names written in backticks, not Markdown links.
 The contract body is reused verbatim in different locations; the platform documentation

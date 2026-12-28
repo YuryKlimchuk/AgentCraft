@@ -267,17 +267,24 @@ install_skills() {
   done < "$STAGE/skills"
 }
 
-# Reference copies for humans, under docs/agentcraft/, preserving source paths.
-install_docs() {
-  local src_file rel
-  enumerate_files "$STAGE/files" "$SRC/agents" -maxdepth 1 -name '*.md'
+install_root_markdown_docs() {
+  local dir="$1" src_file
+  enumerate_files "$STAGE/files" "$SRC/$dir" -maxdepth 1 -name '*.md'
   while IFS= read -r -d '' src_file; do
     install_managed "$src_file" "docs/agentcraft/${src_file#"$SRC"/}"
   done < "$STAGE/files"
+}
+
+# Reference copies for humans, under docs/agentcraft/, preserving source paths.
+install_docs() {
+  local src_file rel
+  install_root_markdown_docs agents
+  if [ -d "$SRC/quality-gates" ]; then
+    install_root_markdown_docs quality-gates
+  fi
 
   for rel in \
     skills/README.md \
-    quality-gates/README.md \
     workflows/README.md \
     integrations/openspec/README.md \
     platforms/README.md \

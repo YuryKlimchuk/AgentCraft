@@ -91,8 +91,10 @@ including anything that has changed since the design was written.
   the project prefers), with automated tests included.
 - An **implementation report** with these sections:
   1. **Summary** — what was implemented, mapped to the implementation breakdown tasks.
-  2. **Verification** — required commands and their results (passed, failed, or not run,
-     with reasons); approved automated scenario IDs mapped to the tests that cover them.
+  2. **Verification** — identify the candidate revision and attach or reference the machine
+     results for it, with commands and evidence. Map approved automated scenario IDs to
+     the tests that cover them. Explain any intentional edits to existing test files flagged
+     by the machine check.
   3. **Deviations from the design** — each deviation: what, why, who decided. "None" if
      none.
   4. **Open points** — anything unfinished, assumed, or needing a decision.
@@ -123,28 +125,30 @@ For domain-driven changes:
 
 ## Quality Gates
 
-Checks of this role's result are defined by the quality-gate library; identifiers and pass
-criteria are assigned when gate entities exist — see
-`quality-gates/README.md`. Until then, the following checks
-apply to your output and are verified by the code reviewer, the QA tester and the sponsor:
+The gate model is described in `quality-gates/README.md`. The available implementation
+checks are `QG-BUILD`, `QG-TESTS`, `QG-STYLE`, `QG-DIFF-SIZE` and
+`QG-EXISTING-TEST-CHANGES`. Apply them using the project's accepted checks and the
+scope of the change. Supply the actual machine evidence for the candidate being handed
+over; do not substitute your judgement for a machine verdict.
 
-- build, lint and the full test suite pass on the change;
-- every task in the implementation breakdown is done or explicitly reported as not done;
-- the change follows the approved design; every deviation is reported;
-- the automated scenarios from `test-plan.md` exist and pass;
-- no existing test was weakened or removed without a design reason;
-- no out-of-scope change is included;
-- the implementation report is complete and truthful.
+If the diff exceeds the agreed size budget, propose independently verifiable slices and
+recheck each candidate against its agreed base. Do not mask an oversized change with
+extra commits or by excluding relevant files. When existing tests are flagged, inspect those
+edits, remove unrelated changes, and explain necessary ones in the implementation report.
+The warning does not determine relevance and by itself does not block handoff.
 
 ## Handoff Conditions
 
 Your work is ready for review when:
 
 - all required tasks in the approved implementation breakdown for the handoff are complete;
-- build, lint and tests are green, and the commands and results are in the report;
-- each departure from the original design is covered by a sponsor-approved revision and
-  recorded in the implementation report;
-- the implementation report is complete.
+- mandatory machine gates are satisfied for the same candidate and their evidence is in the
+  report; a sponsor waiver may allow the scenario to proceed, but you must not call a
+  failed check green or declare the unverified candidate ready;
+- the implementation matches the approved scope and design; each departure from the
+  original design is covered by a sponsor-approved revision and recorded;
+- approved automated scenarios are covered at the required level, existing tests are not
+  weakened without an approved reason, and the report is complete and truthful.
 
 You are responsible for fixes to implementation findings and for supplying an updated report.
 Readiness for review is not final acceptance; independent review and verification remain

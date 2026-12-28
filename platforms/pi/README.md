@@ -38,7 +38,7 @@ What lands in the target repository:
 |---|---|---|
 | `.pi/agents/<id>.md` | assembled Pi agents (see *Assembly*) | managed: updated by `--update` if unchanged since install |
 | `.pi/skills/**` | skill directories from `skills/**` — core, Java/Spring Boot and DDD Developer skills | managed |
-| `docs/agentcraft/**` | reference copies of the agent contracts, the model READMEs and the platform READMEs | managed |
+| `docs/agentcraft/**` | agent contracts, machine gate definitions, model and platform READMEs | managed |
 | `openspec/config.yaml`, `openspec/schemas/agentcraft/**` | OpenSpec integration files | only if absent; never overwritten |
 | `AGENTS.md` | neutral template | only if absent; never overwritten |
 | `.pi/agentcraft-manifest`, `.pi/agentcraft-version` | SHA-256 manifest of managed files and a version stamp | installer metadata |
@@ -176,6 +176,13 @@ metrics are needed. For any field missing in the available per-agent record (for
 a run interrupted before metrics are available), record `n/a` and explain the gap in the
 report's *Notes*. The calling session records these values; agents do not collect metrics.
 
+## Machine gates
+
+`setup.sh` installs the gate definitions under `docs/agentcraft/quality-gates/` as
+managed reference documents. Pi does not execute them. Apply the project's regular tools
+or existing CI to the candidate before independent review and QA. Workflow scenario files
+are not shipped.
+
 ## Skills on Pi
 
 - `setup.sh` copies `skills/**` to `.pi/skills/**` preserving the group directories. Pi
@@ -200,7 +207,7 @@ why it matters.
 | `.pi/agents/dev-*.md` — the two v1 agent files whose names start with `dev-` (the v1 implementer and reviewer roles) | they are replaced by `developer` and `code-reviewer`; left in place they appear as extra agents with the v1 prompts and v1 process instructions |
 | other obsolete `.pi/agents/*.md` that you can identify as v1-installed | `--update` refreshes a file only with a matching manifest record and unchanged content. If no record exists, use a fresh target or manually reconcile the old file before installing |
 | `.pi/skills/<name>/` for every one of the 16 v1 skills (`code-review`, `codebase-design`, `diagnosing-bugs`, `domain-driven-design`, `domain-modeling`, `grill-me`, `hexagonal-architecture`, `java-code-style`, `openspec`, `rest-api-conventions`, `spring-data-jpa`, `spring-explore`, `spring-modulith-module`, `tdd`, `testing-pyramid`, `transactional-patterns`) — unless your repository uses them independently of AgentCraft | not migrated verbatim; the current profile uses distinct names and does not assign the old copies |
-| `docs/agentcraft/*.md` files that v2 does not install — v2 installs only `README.md` and the seven `<id>.md` from `agents/`, plus `skills/README.md`, `quality-gates/README.md`, `workflows/README.md`, `integrations/openspec/README.md`, `platforms/README.md` and `platforms/pi/README.md` (under their directory names). Identify obsolete v1 files before removing anything; other files may be user-owned | they describe a fixed multi-stage process, a state file and stage-numbered gates that no longer exist; agents with `inheritProjectContext: true` may read them and follow obsolete rules |
+| `docs/agentcraft/*.md` files that v2 does not install — v2 installs only `README.md` and the seven `<id>.md` from `agents/`, plus `skills/README.md`, the `quality-gates/` Markdown definitions and model, `workflows/README.md`, `integrations/openspec/README.md`, `platforms/README.md` and `platforms/pi/README.md` (under their directory names). Identify obsolete v1 files before removing anything; other files may be user-owned | they describe a fixed multi-stage process, a state file and stage-numbered gates that no longer exist; agents with `inheritProjectContext: true` may read them and follow obsolete rules |
 | the v1 workflow state file in the repository root, if present | v2 has no state file; a stale one misleads anyone reading it |
 | your `AGENTS.md` **if** it is the unmodified v1 template | the v1 template prescribed the stage process and gate table; v2 ships a neutral template that `setup.sh` installs only when `AGENTS.md` is absent. If you customised `AGENTS.md`, keep it and delete the v1 process sections by hand |
 | `openspec/config.yaml` **if** it is the unmodified v1 file | the v1 config carried process rules; the v2 integration uses `schema: agentcraft`. `setup.sh` never overwrites this file, so replace it manually, then re-run `setup.sh` to install the schema |

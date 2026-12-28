@@ -63,7 +63,8 @@ the sponsor can tell from your verdict alone whether the change satisfies the re
 
 Provided to you:
 
-- the change to review and the developer's implementation report;
+- the candidate, the developer's implementation report, and the applicable machine-gate
+  evidence for that same candidate, including any existing-test warning and its explanation;
 - the approved requirements, the approved design and the approved `test-plan.md`;
 - the project's coding conventions, if documented.
 
@@ -98,10 +99,12 @@ maintainability heuristics.
 
 ## Quality Gates
 
-Checks of this role's result are defined by the quality-gate library; identifiers and pass
-criteria are assigned when gate entities exist — see
-`quality-gates/README.md`. Until then, the following checks
-apply to your output and are verified by the sponsor:
+No machine gate currently assesses your report. Consume the implementation's machine-gate
+record when required by the scenario; your verdict is separate and does not change it.
+
+## Handoff Conditions
+
+The sponsor can assess the review report against these conditions. Check that:
 
 - every finding has a location, a severity, a blocking flag and a recommendation;
 - the verdict is consistent with the findings (a blocking finding cannot coexist with
@@ -111,8 +114,6 @@ apply to your output and are verified by the sponsor:
 - the review was performed by someone other than the author of the change;
 - the review did not modify any project file or shared state; any command writes stayed
   within the allowed disposable locations.
-
-## Handoff Conditions
 
 Your review is complete when the report is filled, every finding is actionable, and the
 verdict is stated. `REQUEST CHANGES` identifies what must be resolved; `APPROVE` and

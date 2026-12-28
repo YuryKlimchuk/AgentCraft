@@ -9,7 +9,7 @@ Contents:
 1. [Prerequisites](#1-prerequisites)
 2. [Agent contract: format and how to create an agent](#2-agent-contract-format-and-how-to-create-an-agent)
 3. [Skills: how to add and assign them](#3-skills-how-to-add-and-assign-them)
-4. [Quality gates: the model and how a gate will be created and assigned](#4-quality-gates-the-model-and-how-a-gate-will-be-created-and-assigned)
+4. [Machine quality gates: how to define and apply them](#4-machine-quality-gates-how-to-define-and-apply-them)
 5. [Workflows: the model and how a scenario will be created](#5-workflows-the-model-and-how-a-scenario-will-be-created)
 6. [OpenSpec integration: applying and updating the schema](#6-openspec-integration-applying-and-updating-the-schema)
 7. [Pi implementation: install, use, update](#7-pi-implementation-install-use-update)
@@ -79,9 +79,9 @@ access: <read-only | write-docs | write-code>
 5. Write both sections as required:
    - `Assigned Skills`: state which skills are assigned and their purpose, or state that
      none are assigned. Use the logical reference `skills/README.md`.
-   - `Quality Gates`: state that gate ids come from the gate library when entities exist, use
-     the logical reference `quality-gates/README.md`, **and** list the checks that apply to
-     the role's result today.
+   - `Quality Gates`: name applicable machine checks and the evidence to supply or consume;
+     if none assess the role's output, say so. Use `quality-gates/README.md` as the logical
+     reference. Put substantive criteria in `Handoff Conditions`.
    Keep both references in backticks rather than Markdown links: the same body is installed
    in locations with different relative paths.
 6. Word escalation neutrally in `Failure Handling` ("escalate to the sponsor through the
@@ -202,10 +202,11 @@ skills: <skill-a>, <skill-b>
 3. Run `bash tests/run.sh`. The validator checks skill-file names and descriptions and
    rejects unknown or duplicate assignments.
 
-## 4. Quality gates: the model and how a gate will be created and assigned
+## 4. Machine quality gates: how to define and apply them
 
-Reference: [`quality-gates/README.md`](../quality-gates/README.md). **No gate entities exist
-in this release**; the model fixes the procedure.
+Reference: [`quality-gates/README.md`](../quality-gates/README.md) and
+[ADR-0016](decisions/ADR-0016-machine-quality-gates.md). The first five implementation gates
+ship as managed documents. Do not add a runner or a scenario to make a gate available.
 
 ### 4.1 The model in brief
 
@@ -216,10 +217,12 @@ in this release**; the model fixes the procedure.
   success; a verdict without evidence is `FAILED`; `BLOCKED` on a mandatory gate escalates to
   a human; only a human may waive, recorded as `WAIVED-BY-HUMAN: <who> — <why>` while the
   status stays `FAILED`.
-- Results are reported as **findings** (`severity`, `category`, `blocking`,
-  `userDecisionRequired`, `recommendation`, `resolution`).
+- Results come from commands or machine-readable reports for the candidate. Keep
+  diagnostics separate from review findings and QA conclusions. An existing-test change
+  warning is evaluated by the diff check but relevance is a subsequent human or review
+  judgement.
 
-### 4.2 Create a gate (when entities open)
+### 4.2 Define a machine gate
 
 1. Create `quality-gates/QG-<NAME>.md` with the frontmatter fields from the model:
 
@@ -230,8 +233,8 @@ title: <title>
 category: <agent-specific | shared>
 scope: <what object is inspected>
 owner: <agent id>                   # agent-specific gates only; omit for shared gates
-verification: <descriptive | checklist | agent | automated | executable>
-verifier: <executable-command | tool:<name> | agent:<id> | human>
+verification: <automated | executable>
+verifier: <tool:<name> for automated | executable-command for executable>
 independent: <true | false>
 not-applicable-allowed: <true | false>
 mandatory: <true | false>
@@ -241,16 +244,22 @@ mandatory: <true | false>
 2. Write the body sections in order: `Purpose`, `Applies to`, `Conditions`, `Pass criteria`,
    `Verification method`, `Required evidence`, `On failure`, and `When NOT_APPLICABLE` if
    `not-applicable-allowed: true`.
-3. Keep it platform-free (gates are core); the validator applies `PLATFORM_TOKENS` here too.
-4. Run `bash tests/run.sh`; the frontmatter check for `quality-gates` switches from `N/A` to
-   active with the first entity.
+3. Specify how inputs, exit statuses and machine reports determine each verdict. Use project
+   tools and stay platform-independent. Do not delegate a verdict to a reviewer or a model.
+4. Run `bash tests/run.sh`. It validates the definition and its installation, not the target
+   project's gate commands. Exercise any documented command separately on representative
+   input.
 
 ### 4.3 Assign a gate to a step
 
-1. Put the gate id in the `Gate(s)` column of the relevant row of a scenario's `Steps` table
-   and list it in the scenario's `gates` frontmatter field.
-2. If the gate is agent-specific, name its id in the `Quality Gates` section of the owning
-   role's contract, next to the existing prose. The agent does not own the gate; the step does.
+With no shipped scenarios, use the definitions as a reference when applying a target
+repository's existing commands or CI. Agree on the base, candidate, required project
+checks, test paths and line budget before evaluating the change.
+
+When scenarios are added, list each applicable gate id in the scenario frontmatter and its
+step table. Record machine evidence before substantive review and QA, without assigning an
+agent to judge the result. A role contract can name available gates; the scenario chooses
+which gates apply.
 
 ## 5. Workflows: the model and how a scenario will be created
 
@@ -447,7 +456,7 @@ bash tests/setup/run.sh        # setup.sh / install.sh regression only
 Reading the output:
 
 - `ok` — passed; `FAIL` — must be fixed before committing; `N/A` — the entity type does not
-  exist yet (gates, scenarios) and the check is intentionally inactive.
+  exist yet (scenarios) and the check is intentionally inactive.
 - The validator prints `passed: N, failed: M, na: K`; the setup suite prints its own summary;
   `tests/run.sh` exits non-zero if either reports a failure.
 - The setup suite works in temporary directories and removes them; it never touches the
@@ -464,7 +473,6 @@ Not part of this release, by decision; each item is picked up as its own task:
 | Item | Where the model already is | What the task adds |
 |---|---|---|
 | **Skills expansion** | Developer profile and assignment validation | skills for other roles; review of the remaining prior catalogue |
-| **Quality-gate entities** | `quality-gates/README.md`, frontmatter check in the validator | `QG-*.md` files, ids in workflow steps and contract `Quality Gates` sections, validator body checks |
 | **Workflow scenarios and prompt templates** | `workflows/README.md`, frontmatter check in the validator | scenario files for the four directions, entry prompt templates, cross-reference checks |
 | **`market-analyst` role** | — | only if product and market work diverge in practice |
 | **`LICENSE`, CI, `--stack` option for `setup.sh`, pruning of obsolete files on `--update`** | manual clean-up documented in `platforms/pi/README.md` *Upgrading from v1* | the files and code |

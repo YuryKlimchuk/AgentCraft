@@ -120,10 +120,12 @@ scoping and prioritisation methods.
 
 ## Quality Gates
 
-Checks of this role's result are defined by the quality-gate library; identifiers and pass
-criteria are assigned when gate entities exist — see
-`quality-gates/README.md`. Until then, the following checks
-apply to your output and are verified by the sponsor (who agrees):
+No machine gate currently assesses this role's output. The checks below are substantive
+handoff criteria, not machine gate verdicts.
+
+## Handoff Conditions
+
+The sponsor reviews the framing before agreeing to it. Check that:
 
 - goals are measurable and each business acceptance criterion is checkable;
 - the MVP scope has an explicit out-of-scope list and every exclusion has a reason;
@@ -132,8 +134,6 @@ apply to your output and are verified by the sponsor (who agrees):
 - the artifact contains no technical or architectural decisions;
 - every change to agreed goals, scope or priorities appears in the change log with a sponsor
   decision.
-
-## Handoff Conditions
 
 Your framing is complete and may be handed to the sponsor for agreement when:
 

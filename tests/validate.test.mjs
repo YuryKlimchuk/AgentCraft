@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const CORE = 'agents/fixture.md';
 const ADAPTER = 'platforms/pi/agents/fixture.md';
+const GATE = 'quality-gates/QG-REQUIREMENTS-2.md';
 const CONFIG = 'integrations/openspec/config.yaml';
 const SCHEMA = 'integrations/openspec/schemas/agentcraft/schema.yaml';
 const TEMPLATES = path.join(path.dirname(SCHEMA), 'templates');
@@ -23,6 +24,21 @@ const CORE_BODY = [
   'Outputs', 'Assigned Skills', 'Quality Gates', 'Handoff Conditions', 'Failure Handling',
 ].map((heading) => `## ${heading}\n\nExample text.\n`).join('\n');
 const CORE_TEXT = `${CORE_HEADER}\n\n${CORE_BODY}`;
+const GATE_TEXT = `---
+id: QG-REQUIREMENTS-2
+title: Fixture
+category: shared
+scope: fixture
+verification: executable
+verifier: executable-command
+independent: true
+not-applicable-allowed: false
+mandatory: true
+---
+
+${['Purpose', 'Applies to', 'Conditions', 'Pass criteria', 'Verification method', 'Required evidence', 'On failure']
+    .map((heading) => `## ${heading}\n\nExample text.\n`).join('\n')}`;
+const NOT_APPLICABLE_SECTION = '\n## When NOT_APPLICABLE\n\nExample reason.\n';
 const PI_TEXT = `---
 name: fixture
 description: Tests a contract, including a literal comma.
@@ -149,12 +165,91 @@ test('Pi skill assignments cannot resolve against inherited skills when the cata
 
 test('quality-gate IDs use the uppercase QG- format rather than lowercase kebab-case', (t) => {
   const dir = fixture(t);
-  const gate = (id) => `---\nid: ${id}\ntitle: Fixture\ncategory: shared\nscope: fixture\nverification: descriptive\nverifier: human\nindependent: true\nnot-applicable-allowed: false\nmandatory: true\n---\n`;
-  write(dir, 'quality-gates/QG-REQUIREMENTS-2.md', gate('QG-REQUIREMENTS-2'));
-  assert.match(validate(dir), /frontmatter: quality-gates\/QG-REQUIREMENTS-2\.md: valid/);
-  write(dir, 'quality-gates/qg-requirements.md', gate('qg-requirements'));
+  write(dir, GATE, GATE_TEXT);
+  assert.match(validate(dir), /quality-gate quality-gates\/QG-REQUIREMENTS-2\.md: definition valid/);
+  write(dir, 'quality-gates/qg-requirements.md', GATE_TEXT.replace('id: QG-REQUIREMENTS-2', 'id: qg-requirements'));
   validate(dir, /'qg-requirements' must use QG-<UPPER-CASE-NAME>/);
 });
+
+test('quality-gate files must be direct children of quality-gates/', (t) => {
+  const dir = fixture(t);
+  write(dir, 'quality-gates/nested/QG-REQUIREMENTS-2.md', GATE_TEXT);
+  validate(dir, /quality-gate layout: quality-gates\/nested\/QG-REQUIREMENTS-2\.md must be a direct child of quality-gates\//);
+});
+
+test('shared quality gates still accept an empty owner field', (t) => {
+  const dir = fixture(t);
+  write(dir, GATE, GATE_TEXT.replace('category: shared', 'category: shared\nowner:'));
+  validate(dir);
+});
+
+test('quality gates accept an automated tool and a last When NOT_APPLICABLE section when allowed', (t) => {
+  const dir = fixture(t);
+  write(dir, GATE, GATE_TEXT
+    .replace('category: shared', 'category: agent-specific\nowner: fixture')
+    .replace('verification: executable', 'verification: automated')
+    .replace('verifier: executable-command', 'verifier: tool:fixture-tool_2.v1')
+    .replace('not-applicable-allowed: false', 'not-applicable-allowed: true')
+    .replace('mandatory: true', 'mandatory: false') + NOT_APPLICABLE_SECTION);
+  validate(dir);
+});
+
+for (const [label, before, after, error] of [
+  ['descriptive verification', 'verification: executable', 'verification: descriptive', /'verification' must be one of automated \| executable/],
+  ['checklist verification', 'verification: executable', 'verification: checklist', /'verification' must be one of automated \| executable/],
+  ['agent verification', 'verification: executable', 'verification: agent', /'verification' must be one of automated \| executable/],
+  ['a human verifier', 'verifier: executable-command', 'verifier: human', /'verifier' must be 'executable-command' or 'tool:<name>'/],
+  ['an agent verifier', 'verifier: executable-command', 'verifier: agent:fixture', /'verifier' must be 'executable-command' or 'tool:<name>'/],
+  ['an empty tool name', 'verifier: executable-command', 'verifier: "tool:"', /with a plain tool name/],
+  ['a tool name with arguments', 'verifier: executable-command', 'verifier: tool:fixture --flag', /with a plain tool name/],
+  ['a nested tool name', 'verifier: executable-command', 'verifier: tool:agent:fixture', /with a plain tool name/],
+  ['an executable gate with a tool verifier', 'verifier: executable-command', 'verifier: tool:fixture', /must be 'executable-command' when 'verification' is 'executable'/],
+  ['an automated gate with a command verifier', 'verification: executable', 'verification: automated', /must be 'tool:<name>' when 'verification' is 'automated'/],
+  ['a category outside the model', 'category: shared', 'category: other', /'category' must be one of agent-specific \| shared/],
+  ['an agent-specific gate without an owner', 'category: shared', 'category: agent-specific', /'owner' is required when category is 'agent-specific'/],
+  ['an agent-specific gate with an unknown owner', 'category: shared', 'category: agent-specific\nowner: missing-agent', /'owner' must name an existing core agent id/],
+  ['an agent-specific gate with an invalid owner id', 'category: shared', 'category: agent-specific\nowner: Fixture', /'owner' must name an existing core agent id/],
+  ['a shared gate with an owner', 'category: shared', 'category: shared\nowner: fixture', /'owner' must be absent\/empty when category is 'shared'/],
+  ['an omitted required scope', 'scope: fixture\n', '', /missing required field 'scope'/],
+  ['a quoted independence flag', 'independent: true', 'independent: "true"', /'independent' must be a boolean/],
+  ['a quoted applicability flag', 'not-applicable-allowed: false', 'not-applicable-allowed: "false"', /'not-applicable-allowed' must be a boolean/],
+  ['a numeric mandatory flag', 'mandatory: true', 'mandatory: 1', /'mandatory' must be a boolean/],
+]) {
+  test(`quality gates reject ${label}`, (t) => {
+    const dir = fixture(t);
+    write(dir, GATE, GATE_TEXT.replace(before, after));
+    validate(dir, error);
+  });
+}
+
+test('quality-gate section checks ignore fence-contained headings and do not run command examples', (t) => {
+  const dir = fixture(t);
+  write(dir, GATE, GATE_TEXT.replace('## Verification method\n\nExample text.',
+    '## Verification method\n\n  ````sh\nexit 99\n```\n## Fake heading\n~~~\n## When NOT_APPLICABLE\n  ````'));
+  validate(dir);
+});
+
+const ALLOWS_NOT_APPLICABLE = GATE_TEXT.replace('not-applicable-allowed: false', 'not-applicable-allowed: true');
+for (const [label, text, error] of [
+  ['a missing section', GATE_TEXT.replace('## Applies to\n\nExample text.\n', ''), /missing sections: Applies to/],
+  ['an empty section before a heading in a fence', GATE_TEXT
+    .replace('## Purpose\n\nExample text.\n', '## Purpose\n')
+    .replace('## Conditions\n', '## Conditions\n\n~~~md\n## Purpose\nThis is not the Purpose section.\n~~~\n'), /empty sections: Purpose/],
+  ['a section only in a fence', GATE_TEXT.replace('## Purpose\n\nExample text.', '~~~md\n## Purpose\n\nExample text.\n~~~'), /missing sections: Purpose/],
+  ['an extra section', `${GATE_TEXT}\n## Other\n\nExample text.`, /## headings must be exactly.*got: .*Other/],
+  ['a duplicate section', `${GATE_TEXT}\n## Purpose\n\nDuplicate.`, /## headings must be exactly/],
+  ['out-of-order sections', GATE_TEXT.replace('## Purpose', '## TEMP').replace('## Applies to', '## Purpose').replace('## TEMP', '## Applies to'), /## headings must be exactly/],
+  ['no When NOT_APPLICABLE section when allowed', ALLOWS_NOT_APPLICABLE, /missing sections: When NOT_APPLICABLE/],
+  ['an empty When NOT_APPLICABLE section', `${ALLOWS_NOT_APPLICABLE}\n## When NOT_APPLICABLE\n   \n`, /empty sections: When NOT_APPLICABLE/],
+  ['a non-final When NOT_APPLICABLE section', ALLOWS_NOT_APPLICABLE.replace('## On failure', `${NOT_APPLICABLE_SECTION}\n## On failure`), /## headings must be exactly/],
+  ['a When NOT_APPLICABLE section when disallowed', GATE_TEXT + NOT_APPLICABLE_SECTION, /## headings must be exactly.*got: .*When NOT_APPLICABLE/],
+]) {
+  test(`quality gates reject ${label}`, (t) => {
+    const dir = fixture(t);
+    write(dir, GATE, text);
+    validate(dir, error);
+  });
+}
 
 test('core contracts and Pi adapters must be direct children of their agent directories', (t) => {
   const dir = fixture(t);

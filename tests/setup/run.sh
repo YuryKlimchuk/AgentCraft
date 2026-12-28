@@ -63,7 +63,7 @@ assert_no_stage() {
 
 # --- Fresh installation: independent byte comparisons and inventory -------
 reference_docs() {
-  printf '%s\n' agents/*.md skills/README.md quality-gates/README.md workflows/README.md \
+  printf '%s\n' agents/*.md skills/README.md quality-gates/*.md workflows/README.md \
     integrations/openspec/README.md platforms/README.md platforms/pi/README.md
 }
 
@@ -182,6 +182,13 @@ for variant in preamble bom indented missing-close inexact-close blank-body; do
 done
 cp "$WORK/original-core" "$core"
 
+gate_src=quality-gates/QG-INSTALL-FIXTURE.md
+gate_key="docs/agentcraft/$gate_src"
+printf 'Inert gate fixture.\n' > "$fixture/$gate_src"
+mkdir "$fixture/quality-gates/nested"
+printf 'Not a root gate.\n' > "$fixture/quality-gates/nested/QG-NESTED-FIXTURE.md"
+printf 'Not Markdown.\n' > "$fixture/quality-gates/example.txt"
+
 # --- Refuse unsafe paths without changing links, referents or occupied files --
 expect_failure "self-install is rejected" "AgentCraft source itself" "$SETUP" "$SRC"
 ln -s "$fixture" "$WORK/source-alias"
@@ -206,12 +213,12 @@ done
 
 printf 'untouched\n' > "$WORK/sentinel"
 for key in .pi/agentcraft-manifest .pi/agentcraft-version .pi/agents/architect.md \
-  AGENTS.md openspec/config.yaml openspec/schemas/agentcraft/schema.yaml; do
+  "$gate_key" AGENTS.md openspec/config.yaml openspec/schemas/agentcraft/schema.yaml; do
   t="$(new_target linked-file)"
   cp "$WORK/sentinel" "$WORK/outside-file"
   mkdir -p "$(dirname "$t/$key")"
   ln -s "$WORK/outside-file" "$t/$key"
-  expect_failure "refuses symlinked $key" "refusing symlink" "$SETUP" --update "$t"
+  expect_failure "refuses symlinked $key" "refusing symlink" "$fsetup" --update "$t"
   if [ "$(readlink "$t/$key" || true)" = "$WORK/outside-file" ] && cmp -s "$WORK/sentinel" "$WORK/outside-file"; then
     ok "  $key link and referent preserved"
   else
@@ -252,6 +259,15 @@ for key in AGENTS.md openspec/config.yaml openspec/schemas/agentcraft/schema.yam
   cp "$WORK/sentinel" "$t/$key"
 done
 expect_success "--update on a fresh target adds assets but does not adopt identical foreign docs" "$fsetup" --update "$t"
+assert_eq_file "  root gate definition copied verbatim" "$fixture/$gate_src" "$t/$gate_key"
+if grep -Fxq "$(hash_file "$fixture/$gate_src") $gate_key" "$t/.pi/agentcraft-manifest" &&
+   [ ! -e "$t/docs/agentcraft/quality-gates/nested" ] && [ ! -e "$t/docs/agentcraft/quality-gates/example.txt" ]; then
+  ok "  root gate Markdown is managed; nested Markdown and non-Markdown are not installed"
+else
+  bad "  gate inventory or manifest entry is incorrect"
+fi
+cp "$t/$gate_key" "$WORK/old-gate"
+printf '\nUpdate the gate definition.\n' >> "$fixture/$gate_src"
 if grep -Fq ' docs/agentcraft/agents/analyst.md' "$t/.pi/agentcraft-manifest"; then
   bad "  identical foreign doc was added to the manifest"
 else
@@ -267,8 +283,10 @@ retired_entry="$(grep -F ' .pi/agents/qa-tester.md' "$t/.pi/agentcraft-manifest"
 rm "$fixture/agents/qa-tester.md" "$fixture/platforms/pi/agents/qa-tester.md"
 expect_success "default setup never updates even an unchanged managed file" "$fsetup" "$t"
 assert_eq_file "  default run leaves the earlier architect content" "$WORK/old-asset" "$t/.pi/agents/architect.md"
+assert_eq_file "  default run leaves the earlier gate definition" "$WORK/old-gate" "$t/$gate_key"
 expect_success "--update replaces only unmodified, proven managed files" "$fsetup" --update "$t"
 assert_eq_file "  updated architect reference copy matches current source" "$core" "$t/docs/agentcraft/agents/architect.md"
+assert_eq_file "  updated gate definition matches current source" "$fixture/$gate_src" "$t/$gate_key"
 if grep -Fq 'Update the architect contract.' "$t/.pi/agents/architect.md"; then
   ok "  unchanged managed agent updated"
 else
@@ -334,7 +352,7 @@ for shim in "$shims"/*; do mkdir "$shim.dir"; mv "$shim" "$shim.dir/"; done
 real_find="$(command -v find)"
 real_cp="$(command -v cp)"
 real_mv="$(command -v mv)"
-for spec in 'skills|-name SKILL.md' 'agents|-maxdepth' 'schemas/agentcraft|-print0'; do
+for spec in 'skills|-name SKILL.md' 'agents|-maxdepth' 'quality-gates|-maxdepth' 'schemas/agentcraft|-print0'; do
   t="$(new_target enumeration)"
   expect_failure "failed enumeration of ${spec%|*} stops setup" "failed to enumerate files under" \
     env PATH="$shims/find.dir:$PATH" REAL_FIND="$real_find" FAIL_ENUM="/${spec%|*}" ENUM_ARGS="${spec#*|}" "$fsetup" "$t"

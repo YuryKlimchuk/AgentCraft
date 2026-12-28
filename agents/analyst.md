@@ -100,19 +100,18 @@ codebase exploration techniques.
 
 ## Quality Gates
 
-Checks of this role's result are defined by the quality-gate library; identifiers and pass
-criteria are assigned when gate entities exist — see
-`quality-gates/README.md`. Until then, the following checks
-apply to your output and are verified by the QA planner (completeness and verifiability),
-and approved by the sponsor:
+No machine gate currently assesses this role's output. The checks below are substantive
+handoff criteria, not machine gate verdicts.
+
+## Handoff Conditions
+
+The QA planner checks completeness and verifiability; the sponsor approves the result. Check that:
 
 - every requirement is atomic, uses a modal verb, and names a verifiable result;
 - every Acceptance Criterion is answerable yes/no and traces to a requirement;
 - scope is stated explicitly, with an out-of-scope list;
 - every assumption is recorded with a reason; no open question has been silently decided;
 - the document contains no design decisions and no test procedures.
-
-## Handoff Conditions
 
 Your work is complete and may be handed to the sponsor for approval when all of the following
 are true:

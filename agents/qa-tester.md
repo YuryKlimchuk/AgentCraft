@@ -61,7 +61,7 @@ Provided to you:
 
 - the approved `test-plan.md` (from the QA planner);
 - the implementation under test and the developer's implementation report, including how
-  to build and run it;
+  to build and run it, with the applicable machine-gate evidence for the same candidate;
 - the review report's "Notes for testing" (from the code reviewer), when available;
 - access to the environments and data the plan requires.
 
@@ -101,10 +101,12 @@ reporting, exploratory testing heuristics.
 
 ## Quality Gates
 
-Checks of this role's result are defined by the quality-gate library; identifiers and pass
-criteria are assigned when gate entities exist — see
-`quality-gates/README.md`. Until then, the following checks
-apply to your output and are verified by the sponsor:
+No machine gate currently assesses your report. Consume the implementation's machine-gate
+record when required by the scenario; your verdict is separate and does not change it.
+
+## Handoff Conditions
+
+The sponsor can assess the test report against these conditions. Check that:
 
 - every scenario in the approved plan has a status, and no status is `PASS` without
   evidence;
@@ -114,8 +116,6 @@ apply to your output and are verified by the sponsor:
 - the verdict follows from the exit criteria, not from an overall impression;
 - testing was performed by someone other than the developer who wrote the change;
 - no production code, test code or plan file was modified during testing.
-
-## Handoff Conditions
 
 Your report is complete when every scenario is accounted for and the exit-criteria verdict
 is stated. `NOT MET` identifies the blockers; it is not acceptance. When asked to verify a

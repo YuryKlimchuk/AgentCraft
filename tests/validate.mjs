@@ -33,6 +33,20 @@ const AGENT_SECTIONS = [
   'Failure Handling',
 ];
 
+const GATE_SECTIONS = [
+  'Purpose',
+  'Applies to',
+  'Conditions',
+  'Pass criteria',
+  'Verification method',
+  'Required evidence',
+  'On failure',
+];
+const GATE_NOT_APPLICABLE_SECTION = 'When NOT_APPLICABLE';
+const GATE_CATEGORIES = ['agent-specific', 'shared'];
+const GATE_VERIFICATION_VALUES = ['automated', 'executable'];
+const GATE_TOOL_VERIFIER_RE = /^tool:[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
 const PI_ADAPTER_REQUIRED_FIELDS = [
   'name', 'description', 'tools', 'acceptanceRole', 'thinking', 'systemPromptMode',
   'inheritProjectContext', 'inheritSkills',
@@ -239,17 +253,17 @@ function parseFrontmatter(content) {
 const mdFilesIn = (dir) => listFiles(dir).filter((p) => p.endsWith('.md'));
 const nonReadme = (p) => path.basename(p) !== 'README.md';
 
-function directAgents(dir) {
+function directMarkdownEntities(dir, kind) {
   return mdFilesIn(dir).filter(nonReadme).filter((file) => {
     if (path.dirname(file) === dir) return true;
-    fail(`agent layout: ${file} must be a direct child of ${dir}/`);
+    fail(`${kind} layout: ${file} must be a direct child of ${dir}/`);
     return false;
   });
 }
 
 let coreAgents;
 let piAgents;
-const qgFiles = mdFilesIn('quality-gates').filter(nonReadme);
+let qgFiles;
 const workflowFiles = mdFilesIn('workflows').filter(nonReadme);
 const skillFiles = listFiles('skills').filter((p) => path.basename(p) === 'SKILL.md');
 
@@ -323,33 +337,100 @@ function checkFrontmatter() {
   }
 }
 
+// An H1 ends a section; only H2s define the required sections. Code can fill
+// a section but its headings cannot start or end one.
+function bodySectionErrors(body, expected) {
+  const sections = [];
+  let current;
+  let fence;
+  for (const line of body.split(/\r?\n/)) {
+    if (fence) {
+      const marker = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line)?.[1];
+      if (marker?.[0] === fence[0] && marker.length >= fence.length) {
+        fence = undefined;
+      } else if (current && line.trim()) {
+        current.hasContent = true;
+      }
+      continue;
+    }
+    fence = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (fence) continue;
+    const heading = /^ {0,3}(#{1,2})(?:[ \t]+(.*)|$)/.exec(line);
+    if (heading) {
+      current = undefined;
+      if (heading[1] === '##') {
+        current = { name: (heading[2] ?? '').trim(), hasContent: false };
+        sections.push(current);
+      }
+    } else if (current && line.trim()) {
+      current.hasContent = true;
+    }
+  }
+  const errors = [];
+  const headings = sections.map(({ name }) => name);
+  const missing = expected.filter((name) => !headings.includes(name));
+  const empty = sections.filter(({ hasContent }) => !hasContent).map(({ name }) => name);
+  if (missing.length) errors.push(`missing sections: ${missing.join(', ')}`);
+  if (empty.length) errors.push(`empty sections: ${empty.join(', ')}`);
+  if (headings.length !== expected.length || headings.some((name, i) => name !== expected[i])) {
+    errors.push(`## headings must be exactly ${expected.join(', ')} in this order ` +
+      `(got: ${headings.length ? headings.join(', ') : 'none'})`);
+  }
+  return errors;
+}
+
 // ---------------------------------------------------------------------------
-// 1b. Quality-gate category/owner consistency.
+// 1b. Quality-gate metadata and body. Never run the declared verifier.
 // ---------------------------------------------------------------------------
 
-const GATE_CATEGORIES = ['agent-specific', 'shared'];
-
-function checkGateCategoryOwner() {
+function checkQualityGates() {
   if (qgFiles.length === 0) {
-    napp('quality-gates category/owner: no gate entities');
+    napp('quality-gates: no gate entities');
     return;
   }
+  const coreAgentIds = new Set(coreAgents.map((file) => expectedId(file, false)));
   for (const file of qgFiles) {
     const parsed = parseFrontmatter(readFile(path.join(ROOT, file)));
     if (!parsed) continue; // reported by checkFrontmatter
-    const { category, owner } = parsed.data;
+    const { data, body } = parsed;
+    const { category, owner, verification, verifier } = data;
     const errors = [];
     if (!GATE_CATEGORIES.includes(category)) {
       errors.push(`'category' must be one of ${GATE_CATEGORIES.join(' | ')} (got ${fmt(category)})`);
     } else if (category === 'agent-specific') {
-      if (!isPresent(owner)) errors.push(`'owner' is required when category is 'agent-specific' (got ${fmt(owner)})`);
-    } else if (category === 'shared') {
-      if (!isEmptyValue(owner)) errors.push(`'owner' must be absent/empty when category is 'shared' (got ${fmt(owner)})`);
+      if (!isPresent(owner)) {
+        errors.push(`'owner' is required when category is 'agent-specific' (got ${fmt(owner)})`);
+      } else if (typeof owner !== 'string' || !KEBAB_RE.test(owner) || !coreAgentIds.has(owner)) {
+        errors.push(`'owner' must name an existing core agent id (got ${fmt(owner)})`);
+      }
+    } else if (!isEmptyValue(owner)) {
+      errors.push(`'owner' must be absent/empty when category is 'shared' (got ${fmt(owner)})`);
     }
+
+    const toolVerifier = typeof verifier === 'string' && GATE_TOOL_VERIFIER_RE.test(verifier);
+    if (!GATE_VERIFICATION_VALUES.includes(verification)) {
+      errors.push(`'verification' must be one of ${GATE_VERIFICATION_VALUES.join(' | ')} (got ${fmt(verification)})`);
+    }
+    if (verifier !== 'executable-command' && !toolVerifier) {
+      errors.push(`'verifier' must be 'executable-command' or 'tool:<name>' with a plain tool name (got ${fmt(verifier)})`);
+    } else if (verification === 'executable' && toolVerifier) {
+      errors.push("'verifier' must be 'executable-command' when 'verification' is 'executable'");
+    } else if (verification === 'automated' && !toolVerifier) {
+      errors.push("'verifier' must be 'tool:<name>' when 'verification' is 'automated'");
+    }
+
+    for (const field of ['independent', 'not-applicable-allowed', 'mandatory']) {
+      if (typeof data[field] !== 'boolean') errors.push(`'${field}' must be a boolean`);
+    }
+    const expected = data['not-applicable-allowed'] === true
+      ? [...GATE_SECTIONS, GATE_NOT_APPLICABLE_SECTION]
+      : GATE_SECTIONS;
+    errors.push(...bodySectionErrors(body, expected));
+
     if (errors.length) {
       for (const e of errors) fail(`quality-gate ${file}: ${e}`);
     } else {
-      ok(`quality-gate ${file}: category/owner consistent`);
+      ok(`quality-gate ${file}: definition valid`);
     }
   }
 }
@@ -357,35 +438,8 @@ function checkGateCategoryOwner() {
 // ---------------------------------------------------------------------------
 // 2. Core agents: 10 non-empty sections in the exact order and no other `##`
 //    headings (fenced code blocks ignored), access enum, empty skills/gates in
-//    iteration 1.
+//    frontmatter.
 // ---------------------------------------------------------------------------
-
-function sectionContent(body, name) {
-  const re = new RegExp(`^##\\s+${escapeRegex(name)}\\s*$`, 'm');
-  const m = re.exec(body);
-  if (!m) return null;
-  const rest = body.slice(m.index + m[0].length);
-  const next = rest.search(/^#{1,2}\s+/m);
-  const end = next === -1 ? rest.length : next;
-  return rest.slice(0, end);
-}
-
-// All `##` headings in the body, in order, ignoring any `##` line inside a
-// fenced code block (``` or ~~~).
-function h2Headings(body) {
-  const out = [];
-  let inFence = false;
-  for (const line of body.split(/\r?\n/)) {
-    if (/^```/.test(line) || /^~~~/.test(line)) {
-      inFence = !inFence;
-      continue;
-    }
-    if (inFence) continue;
-    const m = line.match(/^##\s+(.+?)\s*$/);
-    if (m) out.push(m[1]);
-  }
-  return out;
-}
 
 function checkAgents() {
   if (coreAgents.length === 0) {
@@ -404,32 +458,14 @@ function checkAgents() {
     const errors = [];
 
     if (body.trim() === '') errors.push('core body must not be empty');
-    const sections = new Map();
-    for (const s of AGENT_SECTIONS) sections.set(s, sectionContent(body, s));
-    const missing = AGENT_SECTIONS.filter((s) => sections.get(s) === null);
-    const empty = AGENT_SECTIONS.filter((s) => {
-      const c = sections.get(s);
-      return c !== null && c.trim() === '';
-    });
-    if (missing.length) errors.push(`missing sections: ${missing.join(', ')}`);
-    if (empty.length) errors.push(`empty sections: ${empty.join(', ')}`);
-
-    const headings = h2Headings(body);
-    const headingsOk = headings.length === AGENT_SECTIONS.length &&
-      headings.every((h, i) => h === AGENT_SECTIONS[i]);
-    if (!headingsOk) {
-      errors.push(
-        `## headings must be exactly ${AGENT_SECTIONS.join(', ')} in this order ` +
-        `(got: ${headings.length ? headings.join(', ') : 'none'})`
-      );
-    }
+    errors.push(...bodySectionErrors(body, AGENT_SECTIONS));
 
     if (!ACCESS_VALUES.includes(data.access)) {
       errors.push(`invalid access '${fmt(data.access)}'`);
     }
     for (const f of ['skills', 'gates']) {
       if (!isEmptyValue(data[f])) {
-        errors.push(`'${f}' must be absent/empty in iteration 1 (got ${fmt(data[f])})`);
+        errors.push(`'${f}' must be absent/empty in core frontmatter (got ${fmt(data[f])})`);
       }
     }
     if (errors.length) {
@@ -666,11 +702,12 @@ function checkOpenspec() {
 
 function main() {
   section('1. Frontmatter & required fields');
-  coreAgents = directAgents('agents');
-  piAgents = directAgents('platforms/pi/agents');
+  coreAgents = directMarkdownEntities('agents', 'agent');
+  piAgents = directMarkdownEntities('platforms/pi/agents', 'agent');
+  qgFiles = directMarkdownEntities('quality-gates', 'quality-gate');
   checkFrontmatter();
-  section('1b. Quality-gate category/owner');
-  checkGateCategoryOwner();
+  section('1b. Quality-gate definitions');
+  checkQualityGates();
   section('2. Core agents');
   checkAgents();
   section('3. Skills');

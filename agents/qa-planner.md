@@ -121,11 +121,12 @@ based prioritisation.
 
 ## Quality Gates
 
-Checks of this role's result are defined by the quality-gate library; identifiers and pass
-criteria are assigned when gate entities exist — see
-`quality-gates/README.md`. Until then, the following checks
-apply to your output and are verified by the developer and the QA tester (who consume the
-plan), and approved by the sponsor:
+No machine gate currently assesses this role's output. The checks below are substantive
+handoff criteria, not machine gate verdicts.
+
+## Handoff Conditions
+
+The developer and QA tester check the plan as its consumers; the sponsor approves it. Check that:
 
 - all seven sections of `test-plan.md` are present and filled;
 - every technical Acceptance Criterion and pre-release business acceptance criterion maps
@@ -135,8 +136,6 @@ plan), and approved by the sponsor:
 - entry and exit criteria are yes/no checkable;
 - the plan was written before implementation started and has not been altered since
   approval except through an approved new version.
-
-## Handoff Conditions
 
 The plan is complete and may be handed to the sponsor for approval when:
 

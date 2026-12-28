@@ -1,12 +1,12 @@
 # AgentCraft
 
 > **AgentCraft — portable definitions of an AI agent team: role contracts, skills, quality
-> gates and workflows you install into a repository. Your agent platform runs them;
-> AgentCraft defines how they behave.**
+> gates and workflows you install into a repository. Your agent platform runs the agents;
+> your project tools verify the machine gates.**
 
 **Status: v2, Java/Spring Boot Developer profile.** Seven role contracts, the Pi implementation,
-and the Developer skill set are installable. Quality gates and workflows remain models
-only — see [Status and roadmap](#status-and-roadmap).
+the Developer skill set, and five machine quality-gate definitions are installable.
+Workflow scenarios remain model-only — see [Status and roadmap](#status-and-roadmap).
 
 ## What AgentCraft is
 
@@ -76,7 +76,7 @@ What appears in the target repository:
 |---|---|---|
 | `.pi/agents/<id>.md` | the seven assembled Pi agents | managed: refreshed by `--update` if unchanged since install |
 | `.pi/skills/` | installed core, Java/Spring Boot and DDD skills for `developer` | managed |
-| `docs/agentcraft/**` | reference copies of the agent contracts, the model READMEs and the platform READMEs | managed |
+| `docs/agentcraft/**` | agent contracts, machine gate definitions, model and platform READMEs | managed |
 | `openspec/config.yaml`, `openspec/schemas/agentcraft/**` | OpenSpec integration (config + `agentcraft` schema) | only if absent |
 | `AGENTS.md` | a neutral template stating that AgentCraft is installed and how to invoke agents | only if absent |
 | `.pi/agentcraft-manifest`, `.pi/agentcraft-version` | SHA-256 manifest of managed files and a version stamp (commit or `unknown`, plus install timestamp) | installer metadata |
@@ -125,7 +125,7 @@ contract: id, title, summary, access     Pi frontmatter only: name, description,
 |---|---|---|---|
 | **Agents** | the platform-independent contract of each role | [`agents/`](agents/README.md) | **ready** — 7 contracts |
 | **Skills** | reusable instruction packages attached to roles by name | [`skills/`](skills/README.md) | **Developer profile** — core, Java/Spring Boot and DDD skills; other roles unassigned |
-| **Quality Gates** | named, evidence-based checks that close a workflow step | [`quality-gates/`](quality-gates/README.md) | **model only** — fields, statuses, system rules, findings format; no gate entities |
+| **Quality Gates** | machine checks of an artifact or candidate revision | [`quality-gates/`](quality-gates/README.md) | **ready as definitions** — build, tests, style, diff budget and existing-test warning |
 | **Workflows** | written scenarios: which roles, in which order, with which gates and human checkpoints | [`workflows/`](workflows/README.md) | **model only** — scenario contract and `Completion report`; no scenario files |
 | **Integrations** | optional hooks into the tools that keep a project's change artifacts, using those tools' native mechanisms | [`integrations/openspec/`](integrations/openspec/README.md) | **OpenSpec ready** — config + custom `agentcraft` schema with `test-plan`; not verified against a running `openspec` CLI |
 | **Platforms** | the adapter and installer for a specific agent platform | [`platforms/`](platforms/README.md) · [`platforms/pi/`](platforms/pi/README.md) | **Pi ready** — 7 adapters, assembly, `access` mapping, metrics source |
@@ -151,7 +151,16 @@ structure is defined in the [`qa-planner`](agents/qa-planner.md) contract.
 
 ## Quality gates and workflows
 
-Principles fixed by the models:
+Quality Gates are machine checks, not agent or human assessments. A project's build tools,
+local commands or existing CI evaluate them against a specific candidate before independent
+review and QA. AgentCraft ships and installs the definitions; it does not run them.
+
+The first gate set covers build, tests, configured style checks, and an implementation diff
+budget of 300 added plus deleted lines by default. A separate non-blocking check flags
+changes to existing test files for Developer to inspect. Neither the size check nor the
+warning decides whether a test edit is relevant.
+
+Principles:
 
 - **Gates block.** A workflow step is complete only when every mandatory gate attached to it
   is satisfied or has an explicit human waiver. `PASSED` and a permitted, justified
@@ -159,8 +168,8 @@ Principles fixed by the models:
 - **Four statuses**: `PASSED`, `FAILED`, `BLOCKED`, `NOT_APPLICABLE` — the last only where
   the gate explicitly allows it and the reason is recorded. Absence of a check is not
   success; a verdict without evidence is `FAILED`.
-- **Independent verification.** Where a gate declares it, the verifier must not be the
-  producer. A self-verdict counts as "not evaluated".
+- **Machine evidence.** The status comes from actual machine results for the same candidate.
+  A statement from the author or another agent is not a substitute for evidence.
 - **Only a human can waive.** A failing mandatory gate is overridden only by an explicit,
   recorded `WAIVED-BY-HUMAN` decision; the gate status stays `FAILED`.
 - **A gate is attached to a workflow step**, not to an agent. Agents, gates and workflows
@@ -170,9 +179,8 @@ Principles fixed by the models:
   everything. Every scenario ends with a `Completion report` whose metrics table shows, per
   step, the agent, model, duration, tokens, cost, tool calls and turns.
 
-**Honest note:** in this release these are *models* — [`quality-gates/README.md`](quality-gates/README.md)
-and [`workflows/README.md`](workflows/README.md) define the contracts that gate entities and
-scenario files will follow. The entities themselves are the next step.
+The gate definitions are available now. [`workflows/README.md`](workflows/README.md) remains
+a model; this release does not install scenario files.
 
 ## Integrations
 
@@ -201,7 +209,7 @@ receives its full contract text; it receives exactly its assigned skills; permis
 gates and workflows are available as files; there is a documented way to start a scenario;
 installation never destroys user files; and **every agent run yields metrics** — duration,
 tokens, monetary cost, turns, tool calls, model — for the workflow's `Completion report`.
-Responsibilities that depend on gate and workflow entities are marked N/A in this release.
+Responsibilities that depend on workflow scenarios are marked N/A in this release.
 
 To add a platform, create `platforms/<name>/` with a README covering the `access` mapping
 and the metrics source, add one adapter per agent, extend `setup.sh` and the validator — the
@@ -212,7 +220,7 @@ core is never touched. Steps: [`platforms/README.md`](platforms/README.md#how-to
 ```
 agents/                  core: 7 role contracts + contract format (README)
 skills/                  skill format, assignment model and Developer profile
-quality-gates/           model: gate fields, statuses, system rules, findings format
+quality-gates/           machine-gate model and implementation check definitions
 workflows/               model: scenario contract, Completion report with metrics
 integrations/openspec/   README, config.yaml, schemas/agentcraft/ (schema + 5 templates)
 platforms/
@@ -233,7 +241,7 @@ bash tests/run.sh      # validator + setup.sh/install.sh regression; exit 0 and 
 ```
 
 No external dependencies: Node.js (built-in modules only) and bash. Missing entity types
-(gates, scenarios) are reported as `N/A`, never as failures.
+(currently workflow scenarios) are reported as `N/A`, never as failures.
 
 - [`docs/tests.md`](docs/tests.md) — what the tests check and how they are organised.
 - [`docs/maintainers-guide.md`](docs/maintainers-guide.md) — how to add an agent, a
@@ -249,7 +257,7 @@ No external dependencies: Node.js (built-in modules only) and bash. Missing enti
 - Pi implementation: adapters, assembly, `access` mapping, metrics source, upgrade notes;
 - Developer skills for core implementation, [Java/Spring Boot](docs/decisions/ADR-0014-developer-java-spring-profile.md)
   and [DDD](docs/decisions/ADR-0015-developer-ddd-practices.md);
-- models for quality gates and workflows;
+- five machine gate definitions and the workflow model;
 - OpenSpec integration with the `agentcraft` schema;
 - `setup.sh`, `install.sh`, validator and regression tests.
 
@@ -257,11 +265,9 @@ No external dependencies: Node.js (built-in modules only) and bash. Missing enti
 
 1. **Extend the skills catalogue** — review the Developer profile and choose techniques
    for additional roles; assess prior skills before migrating any others.
-2. **Quality-gate entities** — gate files with pass criteria, verifiers and evidence rules,
-   referenced from workflow steps and named in the contracts' `Quality Gates` sections.
-3. **Workflow scenarios** — the first scenario files (new project, change in an existing
+2. **Workflow scenarios** — the first scenario files (new project, change in an existing
    project, bug fix, work outside code) and prompt templates for entering a scenario.
-4. Possibly a `market-analyst` role, a `LICENSE`, CI, a `--stack` option for `setup.sh`
+3. Possibly a `market-analyst` role, a `LICENSE`, CI, a `--stack` option for `setup.sh`
    and clean-up of obsolete files on `--update`.
 
 ## Design principles

@@ -1,6 +1,7 @@
 # Repository tests
 
-These checks validate AgentCraft itself, not the [Quality Gates](../quality-gates/README.md)
+These checks validate AgentCraft itself and its gate definitions, not the execution of the
+[Quality Gates](../quality-gates/README.md)
 that agents apply to their work. The suites use bash and Node's built-in modules; there
 are no package dependencies.
 
@@ -20,7 +21,7 @@ if a required suite is missing or any check fails:
 
 A green run exits 0: look for `failed: 0` in the validator and setup summaries and no
 failures in the validator fixture results. `N/A` is for optional assets or entity types
-with no files (currently gate entities and workflow scenarios), not for
+with no files (currently workflow scenarios), not for
 missing test suites or malformed existing files.
 
 ## Asset validator
@@ -29,7 +30,9 @@ missing test suites or malformed existing files.
    matches the filename (or skill directory) and is lower-case kebab-case except for
    quality gates, which use `QG-<UPPER-CASE-NAME>` (e.g. `QG-REQUIREMENTS`). A gate's
    `category` must be `agent-specific` or `shared`; `owner` is required for the former
-   and must be absent or empty for the latter. A workflow needs a non-empty `agents`
+   and must be absent or empty for the latter. A gate requires a machine verifier,
+   boolean flags and ordered non-empty body sections. The section describing allowed
+   `NOT_APPLICABLE` cases is required only when that status is allowed. A workflow needs a non-empty `agents`
    list; `gates`, `human-checkpoints` and `integrations` must be present but can be
    empty. Both core contracts and Pi adapters must be direct children of their
    respective agent directories.
@@ -105,7 +108,8 @@ The [bash suite](../tests/setup/run.sh) exercises [setup.sh](../setup.sh) and
 [install.sh](../install.sh) in temporary source and target trees:
 
 - **Fresh install.** Derives the file inventory from the source, compares the full
-  assembly of every agent and the copies of the skills, reference docs, OpenSpec assets and
+  assembly of every agent and the copies of the skills, machine-gate definitions, reference
+  docs, OpenSpec assets and
   neutral [AGENTS.md template](../templates/AGENTS.md), and checks links across the
   whole fresh target. A temporary source fixture exercises literal `---` lines in the
   body, CRLF and malformed delimiters through the actual installer.
