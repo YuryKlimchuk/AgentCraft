@@ -148,7 +148,11 @@ and `acceptanceRole` from the table and the *Current assignment* row. Run `bash 
 
 ## 3. Skills: how to add and assign them
 
-Reference: [`skills/README.md`](../skills/README.md). The catalogue contains only its model. Record a decision before adding or assigning skills.
+Reference: [`skills/README.md`](../skills/README.md). The current catalogue is limited to
+Developer skills under [ADR-0013](decisions/ADR-0013-developer-skills-pilot.md) and
+[ADR-0014](decisions/ADR-0014-developer-java-spring-profile.md), with DDD techniques in
+[ADR-0015](decisions/ADR-0015-developer-ddd-practices.md). Record an expansion decision
+before adding skills outside that profile.
 
 ### 3.1 Layout
 
@@ -362,7 +366,8 @@ head -12 /path/to/target-repo/.pi/agents/architect.md
 Also present: `docs/agentcraft/**` (reference copies of the contracts, the model READMEs and
 the platform READMEs), `openspec/config.yaml` and
 `openspec/schemas/agentcraft/**` (if they were absent), `AGENTS.md` (if it was absent),
-`.pi/agentcraft-manifest`. The installer creates `.pi/skills/`; this iteration ships no skill files.
+`.pi/agentcraft-manifest`. Developer skills are installed under `.pi/skills/core/`, `.pi/skills/java-spring/` and
+`.pi/skills/ddd/`.
 The version stamp can report `unknown` when the source has no Git checkout metadata.
 
 ### 7.3 Use an agent
@@ -370,7 +375,7 @@ The version stamp can report `unknown` when the source has no Git checkout metad
 With `pi-subagents` enabled, Pi discovers `.pi/agents/*.md`. In a Pi session in the target repository ask
 it to run a role by name on a task — `analyst`, `architect`, `product-owner`, `qa-planner`,
 `developer`, `code-reviewer`, `qa-tester`. The agent's system prompt is the contract body;
-its tools follow the `access` mapping; no roles have assigned skills; escalation goes through
+its tools follow the `access` mapping; only `developer` has assigned skills; escalation goes through
 the channel `pi-subagents` injects (`contact_supervisor`). Read-only roles have `bash` for
 inspection but must follow the contract's restrictions on writes. `acceptanceRole:
 read-only` informs automatic acceptance, not OS-level enforcement.
@@ -442,7 +447,7 @@ bash tests/setup/run.sh        # setup.sh / install.sh regression only
 Reading the output:
 
 - `ok` — passed; `FAIL` — must be fixed before committing; `N/A` — the entity type does not
-  exist yet (skills, gates, scenarios) and the check is intentionally inactive.
+  exist yet (gates, scenarios) and the check is intentionally inactive.
 - The validator prints `passed: N, failed: M, na: K`; the setup suite prints its own summary;
   `tests/run.sh` exits non-zero if either reports a failure.
 - The setup suite works in temporary directories and removes them; it never touches the
@@ -458,7 +463,7 @@ Not part of this release, by decision; each item is picked up as its own task:
 
 | Item | Where the model already is | What the task adds |
 |---|---|---|
-| **Skills catalogue** | skill model, installation and assignment validation | skill content and explicit assignment |
+| **Skills expansion** | Developer profile and assignment validation | skills for other roles; review of the remaining prior catalogue |
 | **Quality-gate entities** | `quality-gates/README.md`, frontmatter check in the validator | `QG-*.md` files, ids in workflow steps and contract `Quality Gates` sections, validator body checks |
 | **Workflow scenarios and prompt templates** | `workflows/README.md`, frontmatter check in the validator | scenario files for the four directions, entry prompt templates, cross-reference checks |
 | **`market-analyst` role** | — | only if product and market work diverge in practice |

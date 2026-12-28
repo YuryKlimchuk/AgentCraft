@@ -20,7 +20,7 @@ if a required suite is missing or any check fails:
 
 A green run exits 0: look for `failed: 0` in the validator and setup summaries and no
 failures in the validator fixture results. `N/A` is for optional assets or entity types
-with no files (skills, gate entities and workflow scenarios in iteration 1), not for
+with no files (currently gate entities and workflow scenarios), not for
 missing test suites or malformed existing files.
 
 ## Asset validator

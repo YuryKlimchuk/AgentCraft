@@ -1,11 +1,31 @@
-# Skills — model
+# Skills — catalogue and model
 
 A **skill** is a reusable, self-contained instruction package that an agent loads on demand:
 a technique, a convention, a checklist, or stack-specific know-how. Skills are the second
 layer of an agent's behaviour, on top of its [contract](../agents/README.md): the contract
 says *what the role is responsible for*, skills say *how to do specific kinds of work well*.
 
-**Status: model only.** This iteration ships no skills.
+**Developer profile.** The following skills are assigned only to
+[`developer`](../agents/developer.md). The first three are general implementation techniques;
+the others cover Java/Spring Boot and domain-driven design (DDD).
+
+| Skill | Technique |
+|---|---|
+| `implementation-slices` | Locate the code that owns a behaviour and change it in small, verifiable slices. |
+| `plan-driven-tests` | Turn approved automated scenarios into deterministic tests with traceable assertions. |
+| `change-verification` | Run required checks and capture verification evidence before handoff. |
+| `java-readable-code` | Match the target's Java style, use domain names and favour visible dependencies. |
+| `spring-module-boundaries` | Place use cases, HTTP adapters and dependencies within existing module boundaries. |
+| `spring-data-persistence` | Check query shape, mappings, migrations and transactions. |
+| `spring-boot-test-slices` | Use a focused test setup at the approved verification level. |
+| `ddd-context-contracts` | Preserve domain ownership and communicate through public contracts. |
+| `ddd-aggregates-and-invariants` | Put lifecycle rules and state transitions where their invariants are owned. |
+| `ddd-domain-events` | Distinguish business facts, append-only history and post-commit reactions. |
+| `ddd-aggregate-persistence` | Preserve identity, ordering and concurrency guarantees across save and restore. |
+
+See `docs/decisions/ADR-0014-developer-java-spring-profile.md` and
+`docs/decisions/ADR-0015-developer-ddd-practices.md` in the source repository for evidence
+and profile decisions.
 
 ## Layout
 
@@ -26,7 +46,8 @@ Rules:
 - Group directories are **free-form**. They exist to keep the catalogue navigable, not to
   carry meaning. Expected groups are `core/` for stack-independent skills (analysis
   techniques, review checklists, test planning) and per-stack groups such as `java-spring/`,
-  but any grouping — by stack, by topic, by role — is allowed, at any depth.
+  but any grouping — by stack, by topic, by role — is allowed, at any depth. The `ddd/`
+  group covers modelling techniques independent of the Java/Spring implementation.
 - The **skill name is the directory name**, not the group path. Skill names are therefore
   globally unique across the whole `skills/` tree. Two skills with the same directory name
   in different groups are an error.
@@ -121,4 +142,5 @@ Run the checks with `bash tests/run.sh`.
 
 ## What is deferred
 
-- Skills are deferred pending a recorded decision, including review of the prior catalogue.
+- Skills for the other six roles.
+- Review of remaining prior skills before deciding whether to migrate them.

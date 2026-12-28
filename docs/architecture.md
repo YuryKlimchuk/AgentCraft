@@ -14,7 +14,7 @@ keep the artifacts.**
 | Entity | What it is | Where | Current state |
 |---|---|---|---|
 | **Agent** | the platform-independent contract of one role: identity, responsibility, allowed and forbidden actions, inputs, outputs, assigned skills, quality gates, handoff conditions, failure handling | [`agents/<id>.md`](../agents/README.md) | 7 contracts, complete |
-| **Skill** | a reusable instruction package an agent loads on demand (technique, checklist, stack know-how); follows the Agent Skills specification (`SKILL.md`) | [`skills/<group>/<name>/`](../skills/README.md) | model only; no skills |
+| **Skill** | a reusable instruction package an agent loads on demand (technique, checklist, stack know-how); follows the Agent Skills specification (`SKILL.md`) | [`skills/<group>/<name>/`](../skills/README.md) | core, Java/Spring Boot and DDD skills, assigned to `developer` |
 | **Quality Gate** | a named, evidence-based check with an explicit pass criterion and one of four statuses; attached to a workflow step | [`quality-gates/QG-<NAME>.md`](../quality-gates/README.md) | model only; no entities |
 | **Workflow** | a written scenario: ordered steps, each with an executing agent, inputs, outputs, gates, a handoff condition and a failure route; human decision points; a mandatory `Completion report` | [`workflows/<id>.md`](../workflows/README.md) | model only; no scenarios |
 | **Integration** | an optional hook into a tool that keeps a project's change artifacts, implemented with that tool's own mechanisms | [`integrations/<tool>/`](../integrations/openspec/README.md) | OpenSpec: config + custom `agentcraft` schema |

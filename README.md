@@ -4,9 +4,9 @@
 > gates and workflows you install into a repository. Your agent platform runs them;
 > AgentCraft defines how they behave.**
 
-**Status: foundation release (v2, iteration 1).** Seven role contracts and the Pi
-implementation are complete and installable. Skills, quality gates and workflows are
-models only — see [Status and roadmap](#status-and-roadmap).
+**Status: v2, Java/Spring Boot Developer profile.** Seven role contracts, the Pi implementation,
+and the Developer skill set are installable. Quality gates and workflows remain models
+only — see [Status and roadmap](#status-and-roadmap).
 
 ## What AgentCraft is
 
@@ -75,7 +75,7 @@ What appears in the target repository:
 | Path | Content | Overwrite policy |
 |---|---|---|
 | `.pi/agents/<id>.md` | the seven assembled Pi agents | managed: refreshed by `--update` if unchanged since install |
-| `.pi/skills/` | no skill files ship in this iteration | managed |
+| `.pi/skills/` | installed core, Java/Spring Boot and DDD skills for `developer` | managed |
 | `docs/agentcraft/**` | reference copies of the agent contracts, the model READMEs and the platform READMEs | managed |
 | `openspec/config.yaml`, `openspec/schemas/agentcraft/**` | OpenSpec integration (config + `agentcraft` schema) | only if absent |
 | `AGENTS.md` | a neutral template stating that AgentCraft is installed and how to invoke agents | only if absent |
@@ -115,7 +115,7 @@ contract: id, title, summary, access     Pi frontmatter only: name, description,
 
 - **Skills are assigned by name**, only in the platform adapter, with inheritance disabled —
   an agent gets exactly the skills listed for it and nothing from the target repository.
-  No skills ship in this iteration.
+  Only `developer` has assignments: core implementation, Java/Spring Boot and domain-driven design (DDD).
 - **Escalation is neutral in the core** ("escalate to the sponsor through the platform's
   channel"); the platform README says how the channel is provided.
 
@@ -124,7 +124,7 @@ contract: id, title, summary, access     Pi frontmatter only: name, description,
 | Component | Responsibility | Where | Status in this release |
 |---|---|---|---|
 | **Agents** | the platform-independent contract of each role | [`agents/`](agents/README.md) | **ready** — 7 contracts |
-| **Skills** | reusable instruction packages attached to roles by name | [`skills/`](skills/README.md) | **model only** — no skills shipped |
+| **Skills** | reusable instruction packages attached to roles by name | [`skills/`](skills/README.md) | **Developer profile** — core, Java/Spring Boot and DDD skills; other roles unassigned |
 | **Quality Gates** | named, evidence-based checks that close a workflow step | [`quality-gates/`](quality-gates/README.md) | **model only** — fields, statuses, system rules, findings format; no gate entities |
 | **Workflows** | written scenarios: which roles, in which order, with which gates and human checkpoints | [`workflows/`](workflows/README.md) | **model only** — scenario contract and `Completion report`; no scenario files |
 | **Integrations** | optional hooks into the tools that keep a project's change artifacts, using those tools' native mechanisms | [`integrations/openspec/`](integrations/openspec/README.md) | **OpenSpec ready** — config + custom `agentcraft` schema with `test-plan`; not verified against a running `openspec` CLI |
@@ -211,7 +211,7 @@ core is never touched. Steps: [`platforms/README.md`](platforms/README.md#how-to
 
 ```
 agents/                  core: 7 role contracts + contract format (README)
-skills/                  skill format and assignment model
+skills/                  skill format, assignment model and Developer profile
 quality-gates/           model: gate fields, statuses, system rules, findings format
 workflows/               model: scenario contract, Completion report with metrics
 integrations/openspec/   README, config.yaml, schemas/agentcraft/ (schema + 5 templates)
@@ -233,7 +233,7 @@ bash tests/run.sh      # validator + setup.sh/install.sh regression; exit 0 and 
 ```
 
 No external dependencies: Node.js (built-in modules only) and bash. Missing entity types
-(skills, gates, scenarios) are reported as `N/A`, never as failures.
+(gates, scenarios) are reported as `N/A`, never as failures.
 
 - [`docs/tests.md`](docs/tests.md) — what the tests check and how they are organised.
 - [`docs/maintainers-guide.md`](docs/maintainers-guide.md) — how to add an agent, a
@@ -247,13 +247,16 @@ No external dependencies: Node.js (built-in modules only) and bash. Missing enti
 
 - 7 role contracts with the mandatory `test-plan.md` artifact;
 - Pi implementation: adapters, assembly, `access` mapping, metrics source, upgrade notes;
-- models for skills, quality gates and workflows;
+- Developer skills for core implementation, [Java/Spring Boot](docs/decisions/ADR-0014-developer-java-spring-profile.md)
+  and [DDD](docs/decisions/ADR-0015-developer-ddd-practices.md);
+- models for quality gates and workflows;
 - OpenSpec integration with the `agentcraft` schema;
 - `setup.sh`, `install.sh`, validator and regression tests.
 
 **Next, in order of dependency:**
 
-1. **Open the skills catalogue** — review candidate techniques and assign skills to roles.
+1. **Extend the skills catalogue** — review the Developer profile and choose techniques
+   for additional roles; assess prior skills before migrating any others.
 2. **Quality-gate entities** — gate files with pass criteria, verifiers and evidence rules,
    referenced from workflow steps and named in the contracts' `Quality Gates` sections.
 3. **Workflow scenarios** — the first scenario files (new project, change in an existing

@@ -7,4 +7,5 @@ thinking: high
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
+skills: implementation-slices, plan-driven-tests, change-verification, java-readable-code, spring-module-boundaries, spring-data-persistence, spring-boot-test-slices, ddd-context-contracts, ddd-aggregates-and-invariants, ddd-domain-events, ddd-aggregate-persistence
 ---
