@@ -65,8 +65,8 @@ Provided to you:
 
 - the approved requirements document (task summary, scope, requirements, Acceptance
   Criteria, assumptions) from the analyst;
-- the product framing from the product owner, when one exists (goals, priorities,
-  constraints that matter for trade-offs);
+- the sponsor-agreed product brief, when it exists (goals, priorities and constraints
+  that matter for design trade-offs);
 - existing architecture documentation and decision records, when they exist.
 
 Discovered by you: the actual structure of the codebase, its conventions, its dependencies,

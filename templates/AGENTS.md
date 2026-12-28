@@ -6,7 +6,7 @@ that your agent platform runs.
 ## Where AgentCraft lives
 
 - `.pi/agents/` — the installed agent definitions (one file per role).
-- `.pi/skills/` — installed skills; the Java/Spring Boot and DDD profile assigns skills to `developer`.
+- `.pi/skills/` — installed skills; the Developer and Product Owner profiles have assigned skills.
 - `docs/agentcraft/` — reference copies of the role contracts and of the quality-gate,
   workflow, skills and OpenSpec integration documentation, including the machine gate
   definitions under `docs/agentcraft/quality-gates/`.

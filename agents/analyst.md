@@ -67,8 +67,8 @@ Provided to you:
 
 - the original task statement, as written by the sponsor;
 - links to relevant documentation, decisions or prior artifacts when they exist;
-- for product-driven work: the product framing from the product owner (goals, scope,
-  priorities), if one exists.
+- for product-driven work: the sponsor-agreed product brief, if it exists (user goal,
+  MVP scope, priorities and the product owner's business criteria).
 
 Discovered by you: the project's own instructions file, existing documentation, the affected
 code paths and their tests, and the observable current behaviour.

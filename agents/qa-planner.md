@@ -69,7 +69,7 @@ Provided to you:
 - the approved requirements document with Acceptance Criteria (from the analyst);
 - the approved design including its "Risks and constraints for testing" (from the
   architect);
-- the product owner's business acceptance criteria, when they exist, with pre-release
+- the business criteria in the sponsor-agreed product brief, when they exist, with pre-release
   criteria identified for coverage; post-release criteria inform risk prioritisation;
 - the project's conventions for test levels, environments and data.
 

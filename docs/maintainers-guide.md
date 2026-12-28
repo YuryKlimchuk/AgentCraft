@@ -148,11 +148,11 @@ and `acceptanceRole` from the table and the *Current assignment* row. Run `bash 
 
 ## 3. Skills: how to add and assign them
 
-Reference: [`skills/README.md`](../skills/README.md). The current catalogue is limited to
-Developer skills under [ADR-0013](decisions/ADR-0013-developer-skills-pilot.md) and
-[ADR-0014](decisions/ADR-0014-developer-java-spring-profile.md), with DDD techniques in
-[ADR-0015](decisions/ADR-0015-developer-ddd-practices.md). Record an expansion decision
-before adding skills outside that profile.
+Reference: [`skills/README.md`](../skills/README.md). The current catalogue covers the
+Developer profile ([ADR-0013](decisions/ADR-0013-developer-skills-pilot.md),
+[ADR-0014](decisions/ADR-0014-developer-java-spring-profile.md),
+[ADR-0015](decisions/ADR-0015-developer-ddd-practices.md)) and the Product Owner profile
+([ADR-0017](decisions/ADR-0017-product-owner-brief.md)). Record any further expansion.
 
 ### 3.1 Layout
 
@@ -205,8 +205,9 @@ skills: <skill-a>, <skill-b>
 ## 4. Machine quality gates: how to define and apply them
 
 Reference: [`quality-gates/README.md`](../quality-gates/README.md) and
-[ADR-0016](decisions/ADR-0016-machine-quality-gates.md). The first five implementation gates
-ship as managed documents. Do not add a runner or a scenario to make a gate available.
+[ADR-0016](decisions/ADR-0016-machine-quality-gates.md). Five implementation gates and the
+[product brief structure gate](../quality-gates/QG-PRODUCT-BRIEF-STRUCTURE.md) ship as
+managed documents. Do not add a runner or scenario to make a gate available.
 
 ### 4.1 The model in brief
 
@@ -253,8 +254,10 @@ mandatory: <true | false>
 ### 4.3 Assign a gate to a step
 
 With no shipped scenarios, use the definitions as a reference when applying a target
-repository's existing commands or CI. Agree on the base, candidate, required project
-checks, test paths and line budget before evaluating the change.
+repository's tools. For implementation checks, agree on the base, candidate, required
+project checks, test paths and line budget before evaluating the change. For the
+Product Owner check, run the reference command on the candidate brief before sponsor
+agreement. It does not read or require `test-plan.md`.
 
 When scenarios are added, list each applicable gate id in the scenario frontmatter and its
 step table. Record machine evidence before substantive review and QA, without assigning an
@@ -375,8 +378,8 @@ head -12 /path/to/target-repo/.pi/agents/architect.md
 Also present: `docs/agentcraft/**` (reference copies of the contracts, the model READMEs and
 the platform READMEs), `openspec/config.yaml` and
 `openspec/schemas/agentcraft/**` (if they were absent), `AGENTS.md` (if it was absent),
-`.pi/agentcraft-manifest`. Developer skills are installed under `.pi/skills/core/`, `.pi/skills/java-spring/` and
-`.pi/skills/ddd/`.
+`.pi/agentcraft-manifest`. Developer skills are installed under `.pi/skills/core/`,
+`.pi/skills/java-spring/` and `.pi/skills/ddd/`; Product Owner skills are under `.pi/skills/product/`.
 The version stamp can report `unknown` when the source has no Git checkout metadata.
 
 ### 7.3 Use an agent
@@ -384,7 +387,7 @@ The version stamp can report `unknown` when the source has no Git checkout metad
 With `pi-subagents` enabled, Pi discovers `.pi/agents/*.md`. In a Pi session in the target repository ask
 it to run a role by name on a task — `analyst`, `architect`, `product-owner`, `qa-planner`,
 `developer`, `code-reviewer`, `qa-tester`. The agent's system prompt is the contract body;
-its tools follow the `access` mapping; only `developer` has assigned skills; escalation goes through
+its tools follow the `access` mapping; `developer` and `product-owner` have assigned skills; escalation goes through
 the channel `pi-subagents` injects (`contact_supervisor`). Read-only roles have `bash` for
 inspection but must follow the contract's restrictions on writes. `acceptanceRole:
 read-only` informs automatic acceptance, not OS-level enforcement.
@@ -472,7 +475,7 @@ Not part of this release, by decision; each item is picked up as its own task:
 
 | Item | Where the model already is | What the task adds |
 |---|---|---|
-| **Skills expansion** | Developer profile and assignment validation | skills for other roles; review of the remaining prior catalogue |
+| **Skills expansion** | Developer and Product Owner profiles and assignment validation | skills for other roles; review of the remaining prior catalogue |
 | **Workflow scenarios and prompt templates** | `workflows/README.md`, frontmatter check in the validator | scenario files for the four directions, entry prompt templates, cross-reference checks |
 | **`market-analyst` role** | — | only if product and market work diverge in practice |
 | **`LICENSE`, CI, `--stack` option for `setup.sh`, pruning of obsolete files on `--update`** | manual clean-up documented in `platforms/pi/README.md` *Upgrading from v1* | the files and code |

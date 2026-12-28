@@ -376,3 +376,69 @@ test('validator uses the shared Markdown link check', (t) => {
   write(dir, 'README.md', '# Existing\n[bad anchor](#missing)\n');
   validate(dir, /FAIL - link: README\.md:2: missing heading anchor -> #missing/);
 });
+
+test('QG-PRODUCT-BRIEF-STRUCTURE documented Bash command', async (t) => {
+  const dir = tempDir(t);
+  const gate = fs.readFileSync(path.join(ROOT, 'quality-gates/QG-PRODUCT-BRIEF-STRUCTURE.md'), 'utf8');
+  const fences = [...gate.matchAll(/^```bash[ \t]*\r?\n([\s\S]*?)^```[ \t]*\r?$/gm)];
+  assert.equal(fences.length, 1, 'expected exactly one Bash code fence');
+  const [[, bashExample]] = fences;
+  const brief = fs.readFileSync(path.join(ROOT, 'skills/product/business-outcomes/examples/product-brief.md'), 'utf8');
+  const briefFile = 'product brief.md';
+
+  function verify(input, status, verdict) {
+    const result = spawnSync('bash', ['--noprofile', '--norc', '-c', bashExample, '--', input], {
+      cwd: dir,
+      env: { PATH: process.env.PATH, LC_ALL: 'C' },
+      encoding: 'utf8',
+      timeout: 5000,
+    });
+    assert.ifError(result.error);
+    const output = result.stdout + result.stderr;
+    assert.equal(result.status, status, output);
+    assert.match(output, verdict);
+  }
+
+  await t.test('passes the shipped product brief', () => {
+    write(dir, briefFile, brief);
+    verify(briefFile, 0, /^PASSED: sections=8 criteria=2$/m);
+  });
+
+  await t.test('accepts UTF-8 prose with fixed gate labels', () => {
+    const translated = brief.replace('Learners may save words during a lesson but never practise recalling them. Give them\none short review they can finish unaided and see whether they come back for another.',
+      'Ученики сохраняют слова после урока, но не всегда возвращаются к ним.')
+      .replace('Unknown: no prior exercise; request a comparable pilot from the sponsor',
+        'Unknown — сопоставимых данных пока нет.');
+    assert.notEqual(translated, brief);
+    write(dir, briefFile, translated);
+    verify(briefFile, 0, /^PASSED: sections=8 criteria=2$/m);
+  });
+
+  const problem = /^(## Problem and goal\n)[\s\S]*?(?=^## )/m;
+  const outOfScope = /^(### Out of scope\n)[\s\S]*?(?=^## )/m;
+  const criterionRows = /^(?:\| B-\d+ \|[^\n]*\n)+/m;
+  for (const [label, before, after, diagnostic] of [
+    ['a blank mandatory section', problem, '$1\n \t\n', 'empty ## Problem and goal'],
+    ['a decorative placeholder instead of text', problem, '$1\n— …\n\n', 'empty text'],
+    ['a scope list with no exclusions', outOfScope, '$1\n', 'empty ### Out of scope'],
+    ['duplicate criterion IDs', '| B-02 |', '| B-01 |', 'invalid or duplicate ID'],
+    ['a malformed criterion ID', '| B-01 |', '| B-X1 |', 'invalid or duplicate ID'],
+    ['an invalid criterion phase', '| pre-release |', '| during-release |', 'invalid phase'],
+    ['a blank criterion measure', '| Number completing all five words unaided |', '|  |', 'empty Measure'],
+    ['a mandatory heading only in a fenced example', problem, '~~~markdown\n$&~~~\n\n', 'unsupported Markdown'],
+    ['fenced code as the only body of a mandatory section', problem, '$1\n```text\nThis does not count.\n```\n\n', 'unsupported Markdown'],
+    ['criterion rows only in a fenced example', criterionRows, '```markdown\n$&```\n', 'unsupported Markdown'],
+  ]) {
+    await t.test(`fails on ${label}`, () => {
+      const invalid = brief.replace(before, after);
+      assert.notEqual(invalid, brief, `mutation did not match: ${before}`);
+      write(dir, briefFile, invalid);
+      verify(briefFile, 1, new RegExp(`^FAILED: line \\d+: ${diagnostic}$`, 'm'));
+    });
+  }
+
+  await t.test('blocks when the brief path is missing or is not a file', () => {
+    verify('missing.md', 2, /^BLOCKED\b/m);
+    verify('.', 2, /^BLOCKED\b/m);
+  });
+});

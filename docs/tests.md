@@ -16,7 +16,9 @@ bash tests/run.sh
 Both suites are required. The entry point runs both even if one fails and exits non-zero
 if a required suite is missing or any check fails:
 
-1. The [asset validator](../tests/validate.mjs) and its [negative regression fixtures](../tests/validate.test.mjs).
+1. The [asset validator](../tests/validate.mjs) and its [regression fixtures](../tests/validate.test.mjs).
+   The fixtures also run the product brief gate's documented Bash example against
+   temporary Markdown inputs; they do not evaluate a target project's brief.
 2. The [setup and bootstrap regression suite](../tests/setup/run.sh).
 
 A green run exits 0: look for `failed: 0` in the validator and setup summaries and no

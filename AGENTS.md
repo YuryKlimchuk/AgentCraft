@@ -19,8 +19,8 @@ see [`docs/architecture.md`](docs/architecture.md) for the boundaries and the re
 | Path | Owns | Rules |
 |---|---|---|
 | `agents/` | the platform-independent **core**: one contract per role (`<id>.md`) and the contract format (`README.md`) | no platform fields or identifiers; ten mandatory sections; see [`agents/README.md`](agents/README.md) |
-| `skills/` | the catalogue and its model: layout, `SKILL.md` format, installation, assignment by name | Developer only; see the [Java/Spring profile](docs/decisions/ADR-0014-developer-java-spring-profile.md) and [DDD practices](docs/decisions/ADR-0015-developer-ddd-practices.md) |
-| `quality-gates/` | the machine-gate model and five implementation checks | [ADR-0016](docs/decisions/ADR-0016-machine-quality-gates.md); definitions only, no runner or agent verdicts |
+| `skills/` | the catalogue and its model: layout, `SKILL.md` format, installation, assignment by name | assigned to Developer and Product Owner; see the [Developer profile](docs/decisions/ADR-0014-developer-java-spring-profile.md) and [product brief decision](docs/decisions/ADR-0017-product-owner-brief.md) |
+| `quality-gates/` | the machine-gate model, five implementation checks and a brief structure check | [ADR-0016](docs/decisions/ADR-0016-machine-quality-gates.md) and [ADR-0017](docs/decisions/ADR-0017-product-owner-brief.md); definitions only |
 | `workflows/` | the **model** for scenarios: contract, step table, `Completion report` | contains only `README.md`; do not add scenario files without a decision |
 | `integrations/openspec/` | the optional OpenSpec integration: `README.md`, `config.yaml`, `schemas/agentcraft/` | uses OpenSpec's own mechanisms; the core never references it |
 | `platforms/README.md` | the contract every platform implementation must satisfy | — |
@@ -100,7 +100,8 @@ Changing an existing contract follows the same rules; if `summary` changes, the 
   ids, old role names). The validator fails on them everywhere except the historical
   documents it lists.
 - **Deferred stays deferred** until a recorded decision changes it: skills beyond the
-  Developer profile, gates beyond the machine implementation checks, scenario files, prompt templates, a `market-analyst` role, `LICENSE`, CI, a `--stack`
+  Developer and Product Owner profiles, gates beyond the implementation and brief checks,
+  scenario files, prompt templates, a `market-analyst` role, `LICENSE`, CI, a `--stack`
   option, pruning on `--update`. Do not add empty directories or scaffolding "for later".
 - **Installers stay safe.** `setup.sh` must remain additive by default, update only
   unchanged managed files via the manifest, refuse symlinks in the user's tree, refuse

@@ -5,9 +5,10 @@ a technique, a convention, a checklist, or stack-specific know-how. Skills are t
 layer of an agent's behaviour, on top of its [contract](../agents/README.md): the contract
 says *what the role is responsible for*, skills say *how to do specific kinds of work well*.
 
-**Developer profile.** The following skills are assigned only to
-[`developer`](../agents/developer.md). The first three are general implementation techniques;
-the others cover Java/Spring Boot and domain-driven design (DDD).
+## Developer profile
+
+The following skills are assigned to [`developer`](../agents/developer.md). The first
+three are general implementation techniques; the others cover Java/Spring Boot and DDD.
 
 | Skill | Technique |
 |---|---|
@@ -26,6 +27,20 @@ the others cover Java/Spring Boot and domain-driven design (DDD).
 See `docs/decisions/ADR-0014-developer-java-spring-profile.md` and
 `docs/decisions/ADR-0015-developer-ddd-practices.md` in the source repository for evidence
 and profile decisions.
+
+## Product Owner profile
+
+These skills are assigned to [`product-owner`](../agents/product-owner.md):
+
+| Skill | Technique |
+|---|---|
+| `product-discovery-interview` | Turn a requested feature into an evidence-backed user problem. |
+| `market-evidence` | Compare alternatives for the same user job, with sources, dates and confidence. |
+| `mvp-tradeoffs` | Choose one useful first increment and explain inclusions and exclusions. |
+| `business-outcomes` | Define success measurements and distinguish pre-release from post-release evidence. |
+
+The `business-outcomes` skill includes a short hypothetical English Tutor brief. See
+`docs/decisions/ADR-0017-product-owner-brief.md` in the source repository.
 
 ## Layout
 
@@ -142,5 +157,5 @@ Run the checks with `bash tests/run.sh`.
 
 ## What is deferred
 
-- Skills for the other six roles.
+- Skills for the other five roles.
 - Review of remaining prior skills before deciding whether to migrate them.
