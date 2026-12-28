@@ -15,9 +15,10 @@ The central binding is **Quality Gate → workflow step**.
 
 - A [workflow](../workflows/README.md) is a sequence of steps; each step has an executing
   agent, inputs, outputs and a `Gate(s)` column.
-- A step is **complete only when every mandatory gate listed for it has status `PASSED`**
-  (or `NOT_APPLICABLE` where the gate explicitly allows it). Producing the step's output is
-  necessary but not sufficient.
+- A step can complete only when every mandatory gate is satisfied or has an explicit human
+  waiver. A gate is **satisfied** by `PASSED` or by a permitted, justified `NOT_APPLICABLE`
+  verdict. A waiver is separate and leaves the gate `FAILED` (see rule 6). Producing the
+  step's output is necessary but not sufficient.
 - The gate library is a set of standalone entities. Workflow steps *reference* gates by id;
   they do not define them. The same gate may be referenced by many workflows.
 - Each [agent contract](../agents/README.md) has a `Quality Gates` section that describes,
@@ -42,7 +43,7 @@ Flat YAML frontmatter, scalars and lists only:
 
 | Field | Values | Meaning |
 |---|---|---|
-| `id` | `QG-<NAME>`, upper-case name, equals the file name without `.md` | stable identifier referenced by workflow steps and agent contracts |
+| `id` | `QG-<NAME>`, with uppercase letters, digits and hyphen-separated segments, equals the file name without `.md` | stable identifier referenced by workflow steps and agent contracts |
 | `title` | text | human-readable name |
 | `category` | `agent-specific` \| `shared` | whether the gate checks one role's result (`agent-specific`) or the change as a whole (`shared`); drives whether `owner` is present |
 | `scope` | text | what object the gate inspects (requirements document, design, diff, test run, …) |
@@ -51,7 +52,7 @@ Flat YAML frontmatter, scalars and lists only:
 | `verifier` | `executable-command` \| `tool:<name>` \| `agent:<id>` \| `human` | who or what produces the verdict |
 | `independent` | `true` \| `false` | whether the verifier must be different from the producer of the checked result; `true` is the default expectation for anything beyond self-checklists |
 | `not-applicable-allowed` | `true` \| `false` | whether `NOT_APPLICABLE` is a permitted status for this gate |
-| `mandatory` | `true` \| `false` | whether the step is blocked until the gate passes |
+| `mandatory` | `true` \| `false` | whether the gate must be satisfied or explicitly waived before the step can complete |
 
 > **Terminology.** `owner` is a frontmatter field naming the role whose result a gate checks;
 it is **not** a person. The human decision-maker who approves requirements and accepts results
@@ -71,7 +72,7 @@ In this order, all required and non-empty:
 | `Verification method` | step-by-step how the verifier checks the criteria; for `executable`/`automated` — the command or tool and how its output is read |
 | `Required evidence` | what must be attached to a verdict for it to count: command output, file paths, line references, screenshots, a reviewer's checklist with marks |
 | `On failure` | what happens on `FAILED` / `BLOCKED`: who receives the findings, what is reworked, whether the step is re-executed or escalated |
-| `When NOT_APPLICABLE` | *required only if `not-applicable-allowed: true`*: the exhaustive list of situations in which the gate may be skipped, and the reason that must be recorded |
+| `When NOT_APPLICABLE` | *required only if `not-applicable-allowed: true`*: the exhaustive list of situations in which the gate may receive a `NOT_APPLICABLE` verdict, and the reason that must be recorded |
 
 ## Statuses
 
@@ -84,7 +85,8 @@ In this order, all required and non-empty:
 
 A gate verdict is always one of these four values. "Not yet checked", "partially passed" or
 "passed with remarks" are not statuses; the first is `BLOCKED` or simply absent (see rule 1
-below), the others are `FAILED` with findings.
+below). Report `FAILED` if any pass criterion fails; non-blocking findings can accompany
+`PASSED` when every pass criterion is met.
 
 ## System rules
 
@@ -96,10 +98,11 @@ an agent:
    from silence, from elapsed time, or from "it looked fine".
 2. **`BLOCKED` on a mandatory gate is an escalation to a human.** The executing agent reports
    why evaluation is impossible and stops; it does not work around the gate.
-3. **A mandatory gate cannot be skipped.** Neither the agent that produced the result, nor
-   the verifying agent, nor the workflow may omit it.
-4. **A mandatory gate cannot be cancelled** by anyone other than a human with authority over
-   the change, and only explicitly (see rule 6).
+3. **A mandatory gate cannot be skipped.** Neither the producer, verifier nor workflow may
+   omit its evaluation. A justified and permitted `NOT_APPLICABLE` is an evaluated verdict,
+   not a skipped gate.
+4. **A failed mandatory gate blocks progression** unless an authorised human explicitly
+   waives the failure (see rule 6).
 5. **A gate cannot be declared `PASSED` without evidence.** The `Required evidence` of the
    gate entity is part of the verdict. A verdict without evidence is `FAILED`.
 6. **The only exception is an explicit human waiver.** An authorised human may decide to
@@ -132,8 +135,8 @@ Conventions:
 
 - A gate verdict lists its findings; `PASSED` may still carry non-blocking findings
   (`severity: minor | info`, `blocking: false`).
-- A `blocking: true` finding on a mandatory gate means the gate is `FAILED` until the finding
-  is `fixed` or `accepted` (rule 6 applies to `accepted`).
+- A `blocking: true` finding on a mandatory gate means the gate is `FAILED`. A fix requires
+  re-evaluation; accepting the failure requires a waiver and leaves the verdict `FAILED`.
 - Findings reference locations precisely: file and line, artifact section, scenario id.
 - Agents never downgrade a finding's severity to avoid a `FAILED` verdict; if severity is
   disputed, the finding is marked `userDecisionRequired: true`.

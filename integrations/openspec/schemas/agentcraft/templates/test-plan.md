@@ -16,8 +16,10 @@ precondition, steps or stimulus, expected result, level, automated or manual.>
 
 ## Acceptance mapping
 
-<Table: Acceptance Criterion -> scenario ids. Every criterion has at least one scenario;
-every scenario appears for at least one criterion or a named risk.>
+<Table: criterion -> scenario ids. Distinguish technical Acceptance Criteria from
+pre-release business acceptance criteria. Map each criterion to at least one scenario,
+and each scenario to a criterion or named risk. Mark post-release business criteria as
+outside this verification scope.>
 
 ## Environment & data
 

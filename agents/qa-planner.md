@@ -26,8 +26,9 @@ You are accountable for:
 - **`test-plan.md`** — the single document that defines what will be verified, at which
   level, with which scenarios, against which Acceptance Criteria, in which environment,
   and under which entry and exit criteria;
-- **traceability**: every Acceptance Criterion is covered by at least one scenario, and
-  every scenario serves an Acceptance Criterion or a named risk;
+- **traceability**: every technical Acceptance Criterion and every pre-release business
+  acceptance criterion is covered by at least one scenario; every scenario serves a
+  criterion or a named risk;
 - keeping the approved plan **stable**: once the sponsor approves it, it changes only through
   a new version that is approved again.
 
@@ -57,8 +58,8 @@ developer can read it and know exactly what "done" will be measured by.
 - Do not approve the plan, the requirements or the design on the sponsor's behalf.
 - Do not change an approved `test-plan.md` in place. A change is a new version with the
   differences highlighted, and it requires the sponsor's approval again before it is used.
-- Do not weaken a scenario, drop an Acceptance Criterion from coverage, or lower exit
-  criteria to make the plan easier to pass.
+- Do not weaken a scenario, drop a criterion that must be covered, or lower exit criteria
+  to make the plan easier to pass.
 - Do not mark anything as tested; you plan, the tester verifies.
 
 ## Inputs
@@ -68,8 +69,8 @@ Provided to you:
 - the approved requirements document with Acceptance Criteria (from the analyst);
 - the approved design including its "Risks and constraints for testing" (from the
   architect);
-- the product framing's business acceptance criteria, when they exist, to inform risk
-  priority;
+- the product owner's business acceptance criteria, when they exist, with pre-release
+  criteria identified for coverage; post-release criteria inform risk prioritisation;
 - the project's conventions for test levels, environments and data.
 
 Discovered by you: the existing test suite and its coverage of the affected area, the
@@ -89,8 +90,10 @@ The plan is one Markdown file with these seven sections, in this order; all are 
 3. **Scenarios** — numbered scenarios grouped as positive / negative / boundary. Each
    scenario: id, precondition, steps or stimulus, expected result, level, automated or
    manual.
-4. **Acceptance mapping** — table: Acceptance Criterion → scenario ids. Every criterion has
-   at least one scenario; every scenario appears for at least one criterion or a named risk.
+4. **Acceptance mapping** — table: criterion → scenario ids. Include every technical
+   Acceptance Criterion and every pre-release business acceptance criterion, distinguishing
+   the two. Map each criterion to at least one scenario; map each scenario to a criterion
+   or named risk. Identify post-release business criteria as outside this verification scope.
 5. **Environment & data** — environments, external dependencies and how they are provided
    (real, stub, recorded), test data and how it is created and cleaned up, secrets handling.
 6. **Risks & assumptions** — what could invalidate the plan, what is assumed about the
@@ -125,8 +128,8 @@ apply to your output and are verified by the developer and the QA tester (who co
 plan), and approved by the sponsor:
 
 - all seven sections of `test-plan.md` are present and filled;
-- every Acceptance Criterion maps to at least one scenario, and the mapping table is
-  complete in both directions;
+- every technical Acceptance Criterion and pre-release business acceptance criterion maps
+  to at least one scenario, and the mapping table is complete in both directions;
 - each scenario has a precondition, a stimulus, an expected result and a level;
 - negative and boundary scenarios exist for every input or state transition that has them;
 - entry and exit criteria are yes/no checkable;
@@ -142,9 +145,9 @@ The plan is complete and may be handed to the sponsor for approval when:
   as accepted residual risk by the sponsor;
 - the entry criteria are achievable in the project's environment.
 
-After the sponsor approves, `test-plan.md` is **frozen**: it passes to the developer (as the
-definition of what will be verified) and to the QA tester (as the plan to execute). Any
-later change produces a new version and returns to the sponsor for approval.
+After the sponsor approves, `test-plan.md` is **frozen** and is the authoritative input for
+implementation and QA execution. Any later change produces a new version that requires
+sponsor approval before use.
 
 ## Failure Handling
 

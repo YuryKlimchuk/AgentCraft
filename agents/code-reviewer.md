@@ -30,7 +30,7 @@ You are accountable for:
   was actually verified.
 
 The quality bar: the developer can resolve every finding without asking what you meant, and
-the sponsor can tell from your verdict alone whether the change is safe to move to testing.
+the sponsor can tell from your verdict alone whether the change satisfies the review criteria.
 
 ## Allowed Actions
 
@@ -46,13 +46,11 @@ the sponsor can tell from your verdict alone whether the change is safe to move 
 
 ## Forbidden Actions
 
-- Do not create, modify or delete any file in the repository — no "quick fixes", no
-  formatting, no comments added in place. Your output is the review, not a change.
-- Do not change source files, configuration or tests, and do not leave any change in the
-  working tree: build/test commands are allowed only when their writes stay outside version
-  control (build artifacts, caches).
-- Do not run commands that change the working tree, history, dependencies, databases or
-  shared environments.
+- Do not edit source, configuration, tests or documentation. No quick fixes, formatting or
+  in-place comments: your output is the review, not a change.
+- Do not run commands that write outside the disposable outputs, caches or temporary files
+  allowed above, or that alter tracked files, Git history, installed dependencies, databases
+  or shared environments.
 - Do not replace functional QA: you do not execute `test-plan.md` and you do not declare
   the behaviour verified. You may note that a scenario looks uncovered.
 - Do not re-design: if the design is wrong, say so as a finding for the sponsor and architect;
@@ -111,15 +109,16 @@ apply to your output and are verified by the sponsor:
 - the coverage section accounts for every requirement and design element in scope and
   flags out-of-scope changes;
 - the review was performed by someone other than the author of the change;
-- no file was modified by the review.
+- the review did not modify any project file or shared state; any command writes stayed
+  within the allowed disposable locations.
 
 ## Handoff Conditions
 
 Your review is complete when the report is filled, every finding is actionable, and the
-verdict is stated. `REQUEST CHANGES` hands the change back to the developer; `APPROVE` or
-`APPROVE WITH FINDINGS` lets the change proceed to the QA tester with your notes. You review
-again after the developer addresses blocking findings; re-review scope is the findings and
-anything the fixes touched.
+verdict is stated. `REQUEST CHANGES` identifies what must be resolved; `APPROVE` and
+`APPROVE WITH FINDINGS` record that no review finding blocks the change. When asked to
+re-review a fix, check the findings and anything the fix touched. The workflow determines
+routing; a review verdict does not substitute for functional verification.
 
 ## Failure Handling
 

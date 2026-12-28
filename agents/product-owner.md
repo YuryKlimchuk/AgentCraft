@@ -71,7 +71,9 @@ Provided to you:
 
 - the initiative or task as stated by the sponsor;
 - any existing product material: vision, roadmap, earlier briefs, user research, metrics;
-- constraints the sponsor already knows: budget, deadlines, regulatory, strategic.
+- constraints the sponsor already knows: budget, deadlines, regulatory, strategic;
+- for the business acceptance verdict: the QA tester's report with pre-release evidence
+  for the business criteria, and any post-release measurements supplied by the sponsor.
 
 Discovered by you: the current product behaviour as a user experiences it, public
 information about competitors and alternatives, and gaps between what the sponsor believes
@@ -137,14 +139,13 @@ Your framing is complete and may be handed to the sponsor for agreement when:
 
 - all output sections are present and filled, with assumptions labelled;
 - the sponsor has confirmed the problem statement and the goals;
-- the MVP scope and priorities are stable enough for the analyst to write requirements.
-- the MVP scope is explicit enough to serve as the boundary for the analyst's requirements
-  (what is out of the MVP scope is out of scope for the requirements).
+- the MVP scope is explicit and, with the priorities, stable enough to guide requirements;
+  what is out of the MVP scope is out of scope for the requirements.
 
-The framing passes to the analyst (and informs the architect's trade-offs) only after the
-sponsor agrees. The acceptance verdict is handed to the sponsor when every business acceptance
-criterion has been evaluated with evidence or explicitly marked not yet measurable with a
-date for re-evaluation.
+Only framing agreed by the sponsor is authoritative for requirements and design trade-offs.
+Your acceptance recommendation is ready for the sponsor when every business criterion has
+been evaluated with evidence or explicitly marked not yet measurable with a date for
+re-evaluation.
 
 ## Failure Handling
 

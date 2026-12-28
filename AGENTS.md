@@ -19,7 +19,7 @@ see [`docs/architecture.md`](docs/architecture.md) for the boundaries and the re
 | Path | Owns | Rules |
 |---|---|---|
 | `agents/` | the platform-independent **core**: one contract per role (`<id>.md`) and the contract format (`README.md`) | no platform fields or identifiers; ten mandatory sections; see [`agents/README.md`](agents/README.md) |
-| `skills/` | the **model** for skills: layout, `SKILL.md` format, installation, assignment by name | contains only `README.md` in this release; do not add skills without a decision |
+| `skills/` | the model for skills: layout, `SKILL.md` format, installation, assignment by name | contains only `README.md`; do not add skills without a decision |
 | `quality-gates/` | the **model** for gates: fields, sections, statuses, system rules, findings format | contains only `README.md`; do not add gate entities without a decision |
 | `workflows/` | the **model** for scenarios: contract, step table, `Completion report` | contains only `README.md`; do not add scenario files without a decision |
 | `integrations/openspec/` | the optional OpenSpec integration: `README.md`, `config.yaml`, `schemas/agentcraft/` | uses OpenSpec's own mechanisms; the core never references it |
@@ -28,12 +28,13 @@ see [`docs/architecture.md`](docs/architecture.md) for the boundaries and the re
 | `templates/AGENTS.md` | the neutral `AGENTS.md` installed into a target repository when it has none | must not prescribe a process |
 | `setup.sh` | assembles agents (Pi frontmatter + contract body) and installs assets into a target | offline; additive; manifest-driven `--update`; symlink-safe; never deletes |
 | `install.sh` | one-command bootstrap: download (or `AGENTCRAFT_SOURCE`), run `setup.sh`, clean up | the only script that touches the network |
-| `tests/` | `run.sh` (entry point), `validate.mjs` (asset validator), `setup/run.sh` (setup and install regression) | no external dependencies |
+| `tests/` | `run.sh` (entry point), asset validation and regression checks, `setup/run.sh` (setup and install regression) | no external dependencies |
 | `docs/` | maintainer documentation; not installed into targets | [`architecture.md`](docs/architecture.md), [`maintainers-guide.md`](docs/maintainers-guide.md), [`tests.md`](docs/tests.md), [`decisions/`](docs/decisions/) |
 | `README.md` | positioning, quick start, components, team, status | every statement must be true for the current commit |
 
-`agents/`, `skills/`, `quality-gates/`, `workflows/` and `integrations/` together are the
-**core**; `platforms/` adapts the core; everything else serves them.
+`agents/`, `skills/`, `quality-gates/` and `workflows/` together are the **core**;
+`platforms/` adapts it. `integrations/` is separate and optional. Both the core and
+integrations are independent of any agent platform.
 
 ## Language
 
@@ -71,7 +72,8 @@ An agent is two files that must stay consistent. The full procedure, with templa
    `description` = `summary` character for character; `tools` and `acceptanceRole` from the
    `access` mapping table in [`platforms/pi/README.md`](platforms/pi/README.md);
    `thinking: high`, `systemPromptMode: replace`, `inheritProjectContext: true`,
-   `inheritSkills: false`; no `advertise`, no `skills` while no skills exist.
+   `inheritSkills: false`; no `advertise`; omit `skills` unless there are explicit, valid
+   assignments.
 3. Update the team tables: [`agents/README.md`](agents/README.md), the *Current assignment*
    table in [`platforms/pi/README.md`](platforms/pi/README.md), and the *The agent team*
    section of [`README.md`](README.md).
@@ -83,10 +85,10 @@ Changing an existing contract follows the same rules; if `summary` changes, the 
 
 ## Rules
 
-- **The core is platform-independent.** Nothing under `agents/`, `skills/`,
+- **The core and integrations are platform-independent.** Nothing under `agents/`, `skills/`,
   `quality-gates/`, `workflows/` or `integrations/` may name a platform's tools, fields,
-  escalation mechanism, package, install path or metric fields. The enforced token list is
-  `PLATFORM_TOKENS` in `tests/validate.mjs`. Platform specifics go into `platforms/<name>/`.
+  escalation mechanism, package, install path or metric fields. The enforced tokens and frontmatter keys
+  are defined in `tests/validate.mjs`. Platform specifics go into `platforms/<name>/`.
 - **No execution machinery anywhere.** No agent runtime, no orchestration, no workflow
   engine, no state files, no telemetry collection, no task or pull-request management, no
   own replacement for Pi or OpenSpec — not in scripts, not in prose that instructs agents.
@@ -105,7 +107,9 @@ Changing an existing contract follows the same rules; if `summary` changes, the 
   self-install, and never delete. New install paths need setup regression tests.
 - **Every statement in documentation is true for the current commit.** Future work is
   described only in status and roadmap sections.
-- **Links are relative** and must resolve; the validator checks them.
+- **Use relative links for local targets** and keep them resolvable. The validator checks
+  the documented Markdown subset. Verbatim role bodies can use the logical references
+  defined in [`agents/README.md`](agents/README.md).
 
 Design reasoning lives in [`docs/architecture.md`](docs/architecture.md) and the decision
 records in [`docs/decisions/`](docs/decisions/). Procedures live in

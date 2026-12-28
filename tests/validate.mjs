@@ -9,10 +9,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { scanMarkdownLinks } from './check-links.mjs';
+import { checkOpenSpecAssets } from './openspec-validation.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const KEBAB_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const QUALITY_GATE_ID_RE = /^QG-[A-Z0-9]+(?:-[A-Z0-9]+)*$/;
 const ACCESS_VALUES = ['read-only', 'write-docs', 'write-code'];
 
 // Required `##` sections of a core agent contract, in this exact order, per
@@ -30,26 +33,42 @@ const AGENT_SECTIONS = [
   'Failure Handling',
 ];
 
-// Platform-specific fields that must never appear in the platform-independent
-// core (agents/README.md). `thinking:` keeps the token precise enough not to
-// flag the ordinary English word "thinking".
+const PI_ADAPTER_REQUIRED_FIELDS = [
+  'name', 'description', 'tools', 'acceptanceRole', 'thinking', 'systemPromptMode',
+  'inheritProjectContext', 'inheritSkills',
+];
+
+// Generic words are only suspicious as YAML keys, not as prose. The other
+// tokens are platform-specific identifiers even when named in a Markdown body.
+const PLATFORM_FIELDS = new Set(['tools', 'thinking', 'advertise', 'model']);
 const PLATFORM_TOKENS = [
-  'tools:',
   'acceptanceRole',
-  'thinking:',
   'systemPromptMode',
   'inheritSkills',
   'inheritProjectContext',
+  'intercomBridge',
   'contact_supervisor',
-  'subagent(',
   'pi-subagents',
-  '.pi/',
   'durationMs',
   'totalTokens',
+  'totalCost',
+  'costUsd',
+  'tokens.total',
+  'tokens.input',
+  'tokens.output',
+  'cacheRead',
+  'cacheWrite',
+  'toolCount',
+  'turnCount',
+  'asyncDir',
+  'requestedModel',
 ];
+const PLATFORM_IDENTIFIERS = new RegExp(
+  `(?<!\\w)(?:${PLATFORM_TOKENS.map(escapeRegex).join('|')})(?!\\w)|(?<!\\w)subagent[ \\t]*\\(|\\.pi/`, 'g',
+);
 
-// Directories that form the platform-independent core (docs/architecture.md).
-const CORE_DIRS = ['agents', 'skills', 'quality-gates', 'workflows', 'integrations'];
+// Integrations are separate from the core but are also platform-independent.
+const PLATFORM_INDEPENDENT_DIRS = ['agents', 'skills', 'quality-gates', 'workflows', 'integrations'];
 
 // Terms from AgentCraft v1 that must be gone everywhere except the allowed
 // historical docs (docs/architecture.md).
@@ -90,10 +109,6 @@ function readFile(p) {
   return fs.readFileSync(p, 'utf8');
 }
 
-function rel(p) {
-  return path.relative(ROOT, p) || '.';
-}
-
 function isPresent(v) {
   return v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && v.length === 0);
 }
@@ -113,16 +128,6 @@ function arrayEquals(a, b) {
   const sa = [...a].sort();
   const sb = [...b].sort();
   return sa.every((x, i) => x === sb[i]);
-}
-
-function findDupes(arr) {
-  const seen = new Set();
-  const dupes = new Set();
-  for (const v of arr) {
-    if (seen.has(v)) dupes.add(v);
-    seen.add(v);
-  }
-  return [...dupes];
 }
 
 function escapeRegex(s) {
@@ -157,127 +162,74 @@ function listFiles(dir) {
 }
 
 // ---------------------------------------------------------------------------
-// Flat YAML frontmatter mini-parser (docs/tests.md / ADR-0008).
-//
-// Supports scalars, comma-separated lists, `- item` lists, `[]` (empty list),
-// quoted values, and tolerates block scalars (| / >). Nested structures are out
-// of scope by design. Returns { data, body } or null when there is no
-// (well-formed) frontmatter.
+// Flat YAML frontmatter subset (docs/tests.md / ADR-0008).
 // ---------------------------------------------------------------------------
 
-// Frontmatter keys whose values are lists (comma-separated or `- item`).
-// All other keys are plain scalars, so commas inside them are literal.
 const LIST_KEYS = new Set([
   'tools', 'skills', 'gates', 'agents', 'human-checkpoints', 'integrations',
 ]);
+const DELIMITER = /^---[ \t]*$/;
+const FRONTMATTER_FIELD = /^([a-zA-Z][\w-]*):(?:[ \t]+(.*)|$)/;
 
-function parseScalarValue(raw, key) {
-  const v = raw.trim();
-  if (v === '') return '';
-  if (v === '[]') return [];
-  if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
-    return v.slice(1, -1);
+function splitFrontmatter(content) {
+  const lines = content.split(/\r?\n/);
+  if (!DELIMITER.test(lines[0])) return null;
+  const close = lines.findIndex((line, i) => i > 0 && DELIMITER.test(line));
+  if (close < 0) return null;
+  return { fields: lines.slice(1, close), body: lines.slice(close + 1).join('\n') };
+}
+
+function parseScalarValue(raw, list = false) {
+  if (raw.startsWith('"') || raw.startsWith("'")) {
+    const quoted = /^("(?:\\.|[^"\\])*"|'(?:''|[^'])*')(?:[ \t]+#.*)?$/.exec(raw)?.[1];
+    if (!quoted) throw new Error('invalid quoted value');
+    return quoted.startsWith('"') ? JSON.parse(quoted) : quoted.slice(1, -1).replace(/''/g, "'");
   }
-  if (LIST_KEYS.has(key) && v.includes(',')) {
-    return v.split(',').map((s) => s.trim()).filter((s) => s !== '');
+  const value = raw.replace(/(?:^|[ \t]+)#.*$/, '').trim();
+  if (list && value === '[]') return [];
+  if (/^[\[\]{}|>&*!@`%]|^(?:-|\?|:)(?:\s|$)|:(?:\s|$)/.test(value)) {
+    throw new Error('unsupported scalar');
   }
-  if (v === 'true') return true;
-  if (v === 'false') return false;
-  if (v === 'null' || v === '~') return null;
-  return v;
+  if (list && value.includes(',')) {
+    const items = value.split(',').map((item) => parseScalarValue(item.trim()));
+    if (items.some((item) => typeof item !== 'string' || item === '')) throw new Error('invalid list item');
+    return items;
+  }
+  if (value === 'true') return true;
+  if (value === 'false') return false;
+  if (value === 'null' || value === '~') return null;
+  return value;
 }
 
 function parseFrontmatter(content) {
-  if (typeof content !== 'string') return null;
-  const text = content.replace(/^\uFEFF/, '');
-  const lines = text.split(/\r?\n/);
-  if (lines.length === 0 || lines[0].trim() !== '---') return null;
-
-  let close = -1;
-  for (let i = 1; i < lines.length; i++) {
-    if (lines[i].trim() === '---') { close = i; break; }
+  const parts = splitFrontmatter(content);
+  if (!parts) return null;
+  const data = Object.create(null);
+  let list;
+  try {
+    for (const line of parts.fields) {
+      if (/^[ \t]*(?:#.*)?$/.test(line)) continue;
+      const item = /^( *)-[ \t]+(.+)$/.exec(line);
+      if (item) {
+        if (!list || (list.indent !== undefined && list.indent !== item[1])) return null;
+        const value = parseScalarValue(item[2].trim());
+        if (typeof value !== 'string' || value === '') return null;
+        if (list.indent === undefined) data[list.key] = [];
+        list.indent = item[1];
+        data[list.key].push(value);
+        continue;
+      }
+      const field = FRONTMATTER_FIELD.exec(line);
+      if (!field || Object.hasOwn(data, field[1])) return null;
+      const [, key, raw = ''] = field;
+      const value = parseScalarValue(raw.trim(), LIST_KEYS.has(key));
+      data[key] = value;
+      list = LIST_KEYS.has(key) && (raw.trim() === '' || raw.trim().startsWith('#')) ? { key } : undefined;
+    }
+  } catch {
+    return null;
   }
-  if (close === -1) return null;
-
-  const body = lines.slice(close + 1).join('\n');
-  const data = {};
-  let i = 1;
-  let lastKey = null;
-
-  while (i < close) {
-    const raw = lines[i];
-    const trimmed = raw.trim();
-
-    if (trimmed === '' || trimmed.startsWith('#')) { i++; continue; }
-
-    // `- item` list line, belonging to the most recently seen key.
-    if (/^-\s+/.test(trimmed)) {
-      const item = trimmed.replace(/^-\s+/, '').trim();
-      if (lastKey !== null) {
-        if (!Array.isArray(data[lastKey])) data[lastKey] = [];
-        data[lastKey].push(item);
-      }
-      i++;
-      continue;
-    }
-
-    const m = raw.match(/^([^:#][^:]*?)\s*:\s*(.*)$/);
-    if (!m) { i++; continue; }
-
-    const key = m[1].trim();
-    const rawValue = m[2].trim();
-    lastKey = key;
-
-    // Block scalar (| / >) — tolerated, not required.
-    if (rawValue === '|' || rawValue === '>' || rawValue === '|-' || rawValue === '>-') {
-      const baseIndent = (raw.match(/^\s*/) || [''])[0].length;
-      const parts = [];
-      i++;
-      while (i < close) {
-        const l = lines[i];
-        const indent = (l.match(/^\s*/) || [''])[0].length;
-        if (l.trim() === '' || indent > baseIndent) {
-          parts.push(l.trim());
-          i++;
-        } else {
-          break;
-        }
-      }
-      data[key] = parts.join('\n');
-      continue;
-    }
-
-    // Empty value: either a genuinely empty scalar or the start of an indented
-    // `- item` list under this key.
-    if (rawValue === '') {
-      let j = i + 1;
-      const items = [];
-      while (j < close) {
-        const lj = lines[j].trim();
-        if (/^-\s+/.test(lj)) {
-          items.push(lj.replace(/^-\s+/, '').trim());
-          j++;
-        } else if (lj === '' || lj.startsWith('#')) {
-          j++;
-        } else {
-          break;
-        }
-      }
-      if (items.length > 0) {
-        data[key] = items;
-        i = j;
-      } else {
-        data[key] = '';
-        i++;
-      }
-      continue;
-    }
-
-    data[key] = parseScalarValue(rawValue, key);
-    i++;
-  }
-
-  return { data, body };
+  return { data, body: parts.body };
 }
 
 // ---------------------------------------------------------------------------
@@ -287,14 +239,19 @@ function parseFrontmatter(content) {
 const mdFilesIn = (dir) => listFiles(dir).filter((p) => p.endsWith('.md'));
 const nonReadme = (p) => path.basename(p) !== 'README.md';
 
-const coreAgents = mdFilesIn('agents').filter(nonReadme);
-const piAgents = mdFilesIn('platforms/pi/agents').filter(nonReadme);
+function directAgents(dir) {
+  return mdFilesIn(dir).filter(nonReadme).filter((file) => {
+    if (path.dirname(file) === dir) return true;
+    fail(`agent layout: ${file} must be a direct child of ${dir}/`);
+    return false;
+  });
+}
+
+let coreAgents;
+let piAgents;
 const qgFiles = mdFilesIn('quality-gates').filter(nonReadme);
 const workflowFiles = mdFilesIn('workflows').filter(nonReadme);
 const skillFiles = listFiles('skills').filter((p) => path.basename(p) === 'SKILL.md');
-
-// Canonical skill names: the directory holding each SKILL.md (name == dir).
-const skillNames = new Set(skillFiles.map((f) => path.basename(path.dirname(f))));
 
 function expectedId(file, isSkill) {
   if (isSkill) return path.basename(path.dirname(file));
@@ -302,7 +259,7 @@ function expectedId(file, isSkill) {
 }
 
 // ---------------------------------------------------------------------------
-// 1. Frontmatter: parses, required fields, id == filename, kebab-case.
+// 1. Frontmatter: parses, required fields, id == filename and type format.
 // ---------------------------------------------------------------------------
 
 // Per-definition field rules:
@@ -315,9 +272,9 @@ function expectedId(file, isSkill) {
 function checkFrontmatter() {
   const defs = [
     { label: 'agents', files: coreAgents, idField: 'id', skill: false, required: ['id', 'title', 'summary', 'access'] },
-    { label: 'quality-gates', files: qgFiles, idField: 'id', skill: false, required: ['id', 'title', 'category', 'scope', 'verification', 'verifier', 'independent', 'not-applicable-allowed', 'mandatory'] },
+    { label: 'quality-gates', files: qgFiles, idField: 'id', skill: false, idPattern: QUALITY_GATE_ID_RE, idFormat: 'QG-<UPPER-CASE-NAME>', required: ['id', 'title', 'category', 'scope', 'verification', 'verifier', 'independent', 'not-applicable-allowed', 'mandatory'] },
     { label: 'workflows', files: workflowFiles, idField: 'id', skill: false, required: ['id', 'title', 'agents', 'gates', 'human-checkpoints', 'integrations'], emptyOk: ['gates', 'human-checkpoints', 'integrations'], listFields: ['agents'] },
-    { label: 'pi-agents', files: piAgents, idField: 'name', skill: false, required: ['name', 'description', 'tools', 'acceptanceRole', 'systemPromptMode', 'inheritProjectContext', 'inheritSkills'] },
+    { label: 'pi-agents', files: piAgents, idField: 'name', skill: false, required: PI_ADAPTER_REQUIRED_FIELDS },
     { label: 'skills', files: skillFiles, idField: 'name', skill: true, required: ['name', 'description'] },
   ];
 
@@ -354,8 +311,8 @@ function checkFrontmatter() {
         errors.push(`'${def.idField}' must be a scalar string (got ${fmt(idVal)})`);
       } else if (idVal !== expected) {
         errors.push(`'${def.idField}' '${idVal}' != expected '${expected}'`);
-      } else if (!KEBAB_RE.test(idVal)) {
-        errors.push(`'${def.idField}' '${idVal}' is not kebab-case`);
+      } else if (!(def.idPattern ?? KEBAB_RE).test(idVal)) {
+        errors.push(`'${def.idField}' '${idVal}' must use ${def.idFormat ?? 'lower-case kebab-case'}`);
       }
       if (errors.length) {
         for (const e of errors) fail(`frontmatter: ${file}: ${e}`);
@@ -400,7 +357,7 @@ function checkGateCategoryOwner() {
 // ---------------------------------------------------------------------------
 // 2. Core agents: 10 non-empty sections in the exact order and no other `##`
 //    headings (fenced code blocks ignored), access enum, empty skills/gates in
-//    iteration 1, no platform tokens.
+//    iteration 1.
 // ---------------------------------------------------------------------------
 
 function sectionContent(body, name) {
@@ -446,6 +403,7 @@ function checkAgents() {
     const id = typeof data.id === 'string' ? data.id : file;
     const errors = [];
 
+    if (body.trim() === '') errors.push('core body must not be empty');
     const sections = new Map();
     for (const s of AGENT_SECTIONS) sections.set(s, sectionContent(body, s));
     const missing = AGENT_SECTIONS.filter((s) => sections.get(s) === null);
@@ -474,9 +432,6 @@ function checkAgents() {
         errors.push(`'${f}' must be absent/empty in iteration 1 (got ${fmt(data[f])})`);
       }
     }
-    const tokens = PLATFORM_TOKENS.filter((t) => content.includes(t));
-    if (tokens.length) errors.push(`platform token(s): ${tokens.join(', ')}`);
-
     if (errors.length) {
       for (const e of errors) fail(`agent ${id}: ${e}`);
     } else {
@@ -489,17 +444,6 @@ function checkAgents() {
 // 3. Skills: name == directory, non-empty description, no duplicate names,
 //    every referenced skill exists. N/A while there are no SKILL.md.
 // ---------------------------------------------------------------------------
-
-function collectReferencedSkills() {
-  const set = new Set();
-  for (const file of [...coreAgents, ...piAgents]) {
-    const parsed = parseFrontmatter(readFile(path.join(ROOT, file)));
-    if (parsed && Array.isArray(parsed.data.skills)) {
-      for (const s of parsed.data.skills) set.add(s);
-    }
-  }
-  return [...set];
-}
 
 function checkSkills() {
   if (skillFiles.length === 0) {
@@ -536,28 +480,25 @@ function checkSkills() {
     if (files.length > 1) fail(`skill name duplicated: '${name}' (${files.join(', ')})`);
   }
 
-  for (const s of collectReferencedSkills()) {
-    if (!byName.has(s)) fail(`skill referenced but missing: '${s}'`);
-    else ok(`skill '${s}': referenced and exists`);
-  }
 }
 
 // ---------------------------------------------------------------------------
 // 4. Pi layer: one adapter per core agent, no orphaned adapters, matching
-//    name/description/tools/acceptanceRole and fixed fields. N/A while there
-//    are no core agents.
+//    name/description/tools/acceptanceRole and fixed fields. N/A when there
+//    are no core agents or adapters.
 // ---------------------------------------------------------------------------
 
 function checkPiLayer() {
-  if (coreAgents.length === 0) {
-    napp('pi-layer: no core agents');
+  if (coreAgents.length === 0 && piAgents.length === 0) {
+    napp('pi-layer: no core agents or adapters');
     return;
   }
 
+  const skillsByName = new Set(skillFiles.map((file) => path.basename(path.dirname(file))));
   const coreById = new Map();
   for (const file of coreAgents) {
     const parsed = parseFrontmatter(readFile(path.join(ROOT, file)));
-    if (parsed && typeof parsed.data.id === 'string') coreById.set(parsed.data.id, parsed.data);
+    if (parsed?.data.id === expectedId(file, false)) coreById.set(parsed.data.id, parsed.data);
   }
 
   for (const [id, core] of coreById) {
@@ -590,19 +531,27 @@ function checkPiLayer() {
       }
     }
 
+    if (d.thinking !== 'high') errors.push(`thinking must be 'high'`);
     if (d.systemPromptMode !== 'replace') errors.push(`systemPromptMode must be 'replace'`);
     if (d.inheritProjectContext !== true) errors.push(`inheritProjectContext must be true`);
     if (d.inheritSkills !== false) errors.push(`inheritSkills must be false`);
-    if (d.advertise !== undefined) errors.push(`'advertise' must not be present`);
-
-    if (!isEmptyValue(d.skills)) {
-      if (!Array.isArray(d.skills)) {
-        errors.push(`skills must be a list`);
+    if (parsed.body.trim() !== '') errors.push('adapter must be frontmatter-only');
+    for (const key of Object.keys(d)) {
+      if (key !== 'skills' && !PI_ADAPTER_REQUIRED_FIELDS.includes(key)) {
+        errors.push(`'${key}' must not be present`);
+      }
+    }
+    if (Object.hasOwn(d, 'skills')) {
+      const names = typeof d.skills === 'string' ? [d.skills] : d.skills;
+      if (!Array.isArray(names) || names.length === 0 || !names.every((name) => KEBAB_RE.test(name))) {
+        errors.push(`'skills' must contain one or more kebab-case names or be omitted`);
       } else {
-        const dupes = findDupes(d.skills);
-        if (dupes.length) errors.push(`duplicate skills: ${dupes.join(', ')}`);
-        const unresolved = d.skills.filter((s) => !skillNames.has(s));
-        if (unresolved.length) errors.push(`unresolved skills: ${unresolved.join(', ')}`);
+        const seen = new Set();
+        for (const name of names) {
+          if (seen.has(name)) errors.push(`duplicate skill assignment '${name}'`);
+          if (!skillsByName.has(name)) errors.push(`unknown skill '${name}'`);
+          seen.add(name);
+        }
       }
     }
 
@@ -624,56 +573,37 @@ function checkPiLayer() {
 }
 
 // ---------------------------------------------------------------------------
-// 5. Relative markdown links resolve to existing files.
+// 5. Markdown links (shared with the setup regression suite).
 // ---------------------------------------------------------------------------
 
-const LINK_RE = /!?\[[^\]]*\]\(([^)\s]+)\)/g;
-
-function resolveLinkTarget(baseDir, target) {
-  if (/^[a-z][a-z0-9+.-]*:/i.test(target)) return null; // http:, https:, mailto:, ...
-  if (target.startsWith('#')) return null;
-  if (target.startsWith('/')) return null;
-  if (target.startsWith('<')) return null;
-  const clean = target.split('#')[0];
-  if (!clean) return null;
-  return path.resolve(baseDir, clean);
-}
-
 function checkLinks() {
-  const mdFiles = listFiles('.').filter((p) => p.endsWith('.md'));
-  let links = 0;
-  let broken = 0;
-  for (const file of mdFiles) {
-    const content = readFile(path.join(ROOT, file));
-    const baseDir = path.dirname(path.join(ROOT, file));
-    LINK_RE.lastIndex = 0;
-    let m;
-    while ((m = LINK_RE.exec(content)) !== null) {
-      const resolved = resolveLinkTarget(baseDir, m[1]);
-      if (resolved === null) continue;
-      links++;
-      if (!fs.existsSync(resolved)) {
-        broken++;
-        fail(`link: ${file}: dead link -> ${m[1]}`);
-      }
-    }
-  }
-  if (broken === 0) {
-    if (links === 0) ok(`links: no relative links found (${mdFiles.length} md files scanned)`);
-    else ok(`links: ${links} relative link(s) resolve`);
-  }
+  const { errors, files, links } = scanMarkdownLinks(ROOT);
+  for (const error of errors) fail(error);
+  if (errors.length === 0) ok(`links: ${links} local link(s) resolve (${files} Markdown files scanned)`);
 }
 
 // ---------------------------------------------------------------------------
 // 6. Forbidden terms — two scopes (docs/architecture.md).
 // ---------------------------------------------------------------------------
 
-function isCoreDir(p) {
-  return CORE_DIRS.some((d) => isPathUnder(p, d));
+function isPlatformIndependent(p) {
+  return PLATFORM_INDEPENDENT_DIRS.some((d) => isPathUnder(p, d));
 }
 
 function isV1Allowed(p) {
   return p === 'docs/architecture.md' || isPathUnder(p, 'docs/decisions');
+}
+
+function platformTokens(file, content) {
+  const found = new Set(content.match(PLATFORM_IDENTIFIERS));
+  const yaml = /\.ya?ml$/i.test(file);
+  const fields = yaml ? content.split(/\r?\n/) : splitFrontmatter(content)?.fields ?? [];
+  for (const line of fields) {
+    const field = /^ *(?:- +)?(?:([a-zA-Z][\w-]*)|'([a-zA-Z][\w-]*)'|"([a-zA-Z][\w-]*)")[ \t]*:/.exec(line);
+    const key = field && (field[1] ?? field[2] ?? field[3]);
+    if (PLATFORM_FIELDS.has(key)) found.add(`${key}:`);
+  }
+  return found;
 }
 
 function checkForbiddenTerms() {
@@ -681,19 +611,20 @@ function checkForbiddenTerms() {
   // forbidden term to assert its absence.
   const files = listFiles('.').filter((p) => !isPathUnder(p, 'tests'));
 
-  // Scope A: platform tokens in the core directories only.
-  const coreFiles = files.filter(isCoreDir);
-  if (coreFiles.length === 0) {
-    napp('platform tokens in core: core dirs absent');
+  // Scope A: platform tokens in the core and integrations.
+  const independentFiles = files.filter(isPlatformIndependent);
+  if (independentFiles.length === 0) {
+    napp('platform tokens: no core or integration files');
   } else {
     let found = false;
-    for (const f of coreFiles) {
+    for (const f of independentFiles) {
       const content = readFile(path.join(ROOT, f));
-      for (const t of PLATFORM_TOKENS) {
-        if (content.includes(t)) { fail(`platform token '${t}' in ${f}`); found = true; }
+      for (const t of platformTokens(f, content)) {
+        fail(`platform token '${t}' in ${f}`);
+        found = true;
       }
     }
-    if (!found) ok('platform tokens in core: clean');
+    if (!found) ok('platform tokens in core and integrations: clean');
   }
 
   // Scope B: v1 terms everywhere except the allowed historical docs.
@@ -718,36 +649,15 @@ function checkForbiddenTerms() {
 // 7. OpenSpec integration.
 // ---------------------------------------------------------------------------
 
-function schemaTasksRequireTestPlan(text) {
-  const m = /\b(?:id|name):\s*['"]?tasks['"]?/.exec(text);
-  if (!m) return false;
-  const after = text.slice(m.index);
-  const next = after.search(/\n\s*(?:id|name):\s*['"]?\w/);
-  const block = next === -1 ? after : after.slice(0, next);
-  return /require/.test(block) && /test-plan/.test(block);
-}
-
 function checkOpenspec() {
   const dir = path.join(ROOT, 'integrations', 'openspec');
   if (!fs.existsSync(dir)) {
     napp('openspec: integrations/openspec/ absent');
     return;
   }
-  const schema = path.join(dir, 'schemas', 'agentcraft', 'schema.yaml');
-  if (!fs.existsSync(schema)) {
-    fail(`openspec: schema missing: ${rel(schema)}`);
-    return;
-  }
-  const text = readFile(schema);
-  const errors = [];
-  if (!/id:\s*['"]?test-plan['"]?/.test(text)) errors.push("missing 'id: test-plan'");
-  if (!/generates:\s*['"]?test-plan\.md['"]?/.test(text)) errors.push("missing 'generates: test-plan.md'");
-  if (!schemaTasksRequireTestPlan(text)) errors.push("'tasks' does not require 'test-plan'");
-  if (errors.length) {
-    for (const e of errors) fail(`openspec schema: ${e}`);
-  } else {
-    ok('openspec schema: id/generates/tasks-requires validated');
-  }
+  const errors = checkOpenSpecAssets(dir);
+  for (const error of errors) fail(`openspec: ${error}`);
+  if (errors.length === 0) ok('openspec config/schema: selection, artifacts, dependencies, templates and apply validated');
 }
 
 // ---------------------------------------------------------------------------
@@ -756,6 +666,8 @@ function checkOpenspec() {
 
 function main() {
   section('1. Frontmatter & required fields');
+  coreAgents = directAgents('agents');
+  piAgents = directAgents('platforms/pi/agents');
   checkFrontmatter();
   section('1b. Quality-gate category/owner');
   checkGateCategoryOwner();

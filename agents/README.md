@@ -46,13 +46,13 @@ access: write-docs           # read-only | write-docs | write-code
 | `id` | equals the file name; `kebab-case`; the name platforms use to invoke the agent |
 | `title` | short display name |
 | `summary` | **exactly one sentence**; platform adapters copy it verbatim as the agent's description, so write it for a human choosing which agent to call. A comma is a literal character in a scalar field — only the list fields (`tools`, `skills`, `gates`, `agents`, `human-checkpoints`, `integrations`) are split on commas |
-| `access` | the abstract permission level; platforms map it to their own tool sets (mapping lives in each platform's README, e.g. [`platforms/pi/README.md`](../platforms/pi/README.md)) |
+| `access` | the abstract permission level; platforms map it to their own tool sets (mapping lives in each implementation's documentation; see [`platforms/README.md`](../platforms/README.md)) |
 
 `access` levels:
 
 | Value | Meaning |
 |---|---|
-| `read-only` | reads the repository and runs non-mutating commands; produces its result as a report, never writes files |
+| `read-only` | reads the repository and reports in its final response; never edits project files or writes report files, and uses only the disposable verification outputs or isolated test data its contract expressly permits |
 | `write-docs` | may create and edit **documents** (requirements, designs, plans, reports); must not modify code, configuration or build files |
 | `write-code` | may create and edit any file, including source code |
 
@@ -60,9 +60,9 @@ Where a platform cannot enforce a level exactly (for example a shell that can te
 write), the remainder of the restriction is a **contractual prohibition** stated in the
 role's `Forbidden Actions`, and the platform README documents the gap.
 
-Reserved, **not used in iteration 1**: a skill list and a gate list in the frontmatter. They
-stay absent until the skills catalogue and the gate library exist; the validator rejects
-non-empty values.
+Do not configure skill assignments or gate ids in the contract's frontmatter. The adapter
+configures skill assignments; the `Assigned Skills` section describes their intent. Gate
+ids are not used in contracts until gate entities exist.
 
 ### Body — ten mandatory sections
 
@@ -76,24 +76,26 @@ Exactly these `##` headings, in this order, each non-empty:
 | 4 | `Forbidden Actions` | hard boundaries, including the ones that other roles own and the ones the platform cannot enforce |
 | 5 | `Inputs` | what the agent needs before it starts, and what it discovers itself |
 | 6 | `Outputs` | the artifacts it produces, with their structure where the structure is part of the contract |
-| 7 | `Assigned Skills` | the skills attached to the role (see the iteration-1 rule below) |
+| 7 | `Assigned Skills` | which techniques are assigned to the role, if any |
 | 8 | `Quality Gates` | which checks apply to the role's result (see the iteration-1 rule below) |
 | 9 | `Handoff Conditions` | the yes/no conditions under which the agent's work is finished and may be passed on |
 | 10 | `Failure Handling` | what it does when blocked, when inputs are wrong, when it disagrees, when it must escalate |
 
 Sub-headings inside a section use `###`. No other `##` headings are allowed.
 
-### Iteration-1 rules for the "empty" sections
+### Skills and quality-gate sections
 
-- **`Assigned Skills`** states explicitly that no skills are assigned in iteration 1 and that
-  assignment is a separate task, with a link to [`skills/README.md`](../skills/README.md).
-  It may additionally name the kinds of skills the role is expected to receive, so the
-  intent is recorded.
+- **`Assigned Skills`** names the assigned skills and what they are used for, or states that
+  no skills are assigned. Use the logical reference `skills/README.md` for the assignment
+  model. This section documents intent; it does not configure the platform.
 - **`Quality Gates`** states explicitly that the checks of the role's result will be
-  identified and specified by the gate library when gate entities exist, with a link to
-  [`quality-gates/README.md`](../quality-gates/README.md), **and** describes in prose which
-  checks apply to the role's result today. The prose is binding on the agent even before
-  gate ids exist.
+  identified and specified by the gate library when gate entities exist, using the logical
+  reference `quality-gates/README.md`, **and** describes in prose which checks apply to the
+  role's result today. The prose is binding on the agent even before gate ids exist.
+
+These logical references are source-relative names written in backticks, not Markdown links.
+The contract body is reused verbatim in different locations; the platform documentation
+explains where the reference copies are installed.
 
 ### Escalation wording
 
@@ -109,7 +111,7 @@ identifiers: tool lists, acceptance-role flags, reasoning-effort settings, promp
 inheritance switches, the names of platform escalation tools or spawn calls, platform
 package names, platform install paths, or platform metric field names. The exact token list
 the validator enforces is `PLATFORM_TOKENS` in `tests/validate.mjs`;
-the validator fails on any occurrence anywhere under `agents/`, `skills/`, `quality-gates/`,
+the validator checks for those terms and platform frontmatter fields under `agents/`, `skills/`, `quality-gates/`,
 `workflows/` and `integrations/` — including this README.
 
 Also forbidden: identifiers from AgentCraft v1 (its state file, its process documents, its
@@ -135,8 +137,8 @@ stage-numbered gate ids, its old role names). The validator enforces this reposi
 3. Choose `access` by the role's outputs: reports only → `read-only`; documents → `write-docs`;
    code → `write-code`. Prefer the least permissive level that lets the role deliver its
    outputs.
-4. Create the platform adapter for every supported platform (for Pi:
-   `platforms/pi/agents/<id>.md`, following the mapping in `platforms/pi/README.md`).
+4. Create the adapter for each supported implementation following its documentation (see
+   [`platforms/README.md`](../platforms/README.md)).
 5. Add the role to the table at the top of this file.
-6. Run `bash tests/run.sh`; all `agent` and `pi-agent` lines must be `ok`.
+6. Run `bash tests/run.sh`; all contract and adapter checks must pass.
 7. If the role's outputs are inputs to existing roles, update those roles' `Inputs`.

@@ -1,155 +1,143 @@
 # Repository tests
 
-How the AgentCraft repository validates its own assets. These are checks on the
-correctness of the repository itself, not the Quality Gates that agents apply to
-their work (those are described in [quality-gates/README.md](../quality-gates/README.md)).
-
-Everything runs dependency-free: plain Node (no npm packages) and bash.
+These checks validate AgentCraft itself, not the [Quality Gates](../quality-gates/README.md)
+that agents apply to their work. The suites use bash and Node's built-in modules; there
+are no package dependencies.
 
 ## Entry point
 
-[`tests/run.sh`](../tests/run.sh) is the single entry point. It runs two suites
-and sums their exit codes, so the whole run is non-zero if either suite fails:
-
-1. [`tests/validate.mjs`](../tests/validate.mjs) — the asset validator (Node ESM).
-2. [`tests/setup/run.sh`](../tests/setup/run.sh) — the [`setup.sh`](../setup.sh)
-   and [`install.sh`](../install.sh) regression suite.
-
-Run everything locally with:
+Run all checks from the repository root:
 
 ```bash
 bash tests/run.sh
 ```
 
-The output ends with `passed: N, failed: N` (validator) and the setup suite's own
-`passed: N, failed: N`. A green run means `failed: 0` in both and exit code 0.
+Both suites are required. The entry point runs both even if one fails and exits non-zero
+if a required suite is missing or any check fails:
 
-## Validator: `tests/validate.mjs`
+1. The [asset validator](../tests/validate.mjs) and its [negative regression fixtures](../tests/validate.test.mjs).
+2. The [setup and bootstrap regression suite](../tests/setup/run.sh).
 
-The validator parses flat YAML frontmatter with a small in-house parser and runs
-seven groups of checks plus a quality-gate category/owner consistency check. The rules are
-implemented in
-[`tests/validate.mjs`](../tests/validate.mjs) and described below.
+A green run exits 0: look for `failed: 0` in the validator and setup summaries and no
+failures in the validator fixture results. `N/A` is for optional assets or entity types
+with no files (skills, gate entities and workflow scenarios in iteration 1), not for
+missing test suites or malformed existing files.
 
-1. **Frontmatter & required fields.** Each entity type has required frontmatter
-   fields; the id field must equal the file/directory name and be kebab-case.
-   The mini-parser understands flat scalars, comma-separated lists, `- item`
-   lists, `[]` (an empty list) and quoted values. Two field-consistency rules
-   are checked beyond plain presence: a quality gate's `category` is
-   `agent-specific | shared`, with `owner` required for `agent-specific` and
-   absent for `shared`; and a workflow's `agents` must be a non-empty list while
-   `gates`, `human-checkpoints` and `integrations` may be present but empty.
-2. **Core agents** ([`agents/`](../agents/README.md)). All ten required `##`
-   sections (`Identity`, `Responsibility`, `Allowed Actions`, `Forbidden Actions`,
-   `Inputs`, `Outputs`, `Assigned Skills`, `Quality Gates`, `Handoff Conditions`,
-   `Failure Handling`) must be present and non-empty **and** be the only `##`
-   headings, in this exact order (a `##` inside a fenced code block is ignored);
-   `access` must be one of `read-only | write-docs | write-code`; `skills:` and
-   `gates:` must be absent or empty in iteration 1; no platform-specific tokens
-   are allowed in the core.
-3. **Skills.** If any `skills/**/SKILL.md` exist: `name` must equal its directory,
-   `description` non-empty, no duplicate names, and every referenced skill must
-   resolve. In iteration 1 there are no skills, so this group reports N/A.
-4. **Pi layer** ([`platforms/pi/agents/`](../platforms/pi/README.md)). For every
-   core agent there must be a matching `platforms/pi/agents/<id>.md`, and every
-   adapter must correspond to an existing core contract (an orphaned adapter is
-   rejected); `name` must equal the core `id`; `description` must equal the core
-   `summary`; `tools` and `acceptanceRole` must match the `access` mapping;
-   `systemPromptMode: replace`, `inheritProjectContext: true`,
-   `inheritSkills: false` are required; `advertise` must be absent; `skills:`
-   absent/empty with no duplicates and all resolvable.
-5. **Markdown links.** Every relative markdown link in the repository resolves to
-   an existing file.
-6. **Forbidden terms, two scopes.** (a) A fixed list of platform-specific tokens
-   (the `PLATFORM_TOKENS` list in [`tests/validate.mjs`](../tests/validate.mjs)) is
-   forbidden only inside the platform-independent
-   core directories: `agents/`, `skills/`, `quality-gates/`, `workflows/`,
-   `integrations/`. (b) A fixed list of obsolete v1 terms — legacy
-   state/telemetry/orchestrator filenames, legacy role names, and legacy numeric
-   gate identifiers — is forbidden everywhere except `docs/decisions/` and
-   `docs/architecture.md`. The exact lists are the `PLATFORM_TOKENS`,
-   `V1_TERMS` and the gate-id pattern in [`tests/validate.mjs`](../tests/validate.mjs).
-7. **OpenSpec integration.** The custom schema at
-   [`integrations/openspec/schemas/agentcraft/schema.yaml`](../integrations/openspec/schemas/agentcraft/schema.yaml)
-   must declare `id: test-plan`, `generates: test-plan.md`, and the `tasks` artifact
-   must require `test-plan` (checked textually, not by full YAML parsing).
+## Asset validator
 
-### N/A semantics
+1. **Frontmatter and required fields.** Each entity has its required fields. Its id
+   matches the filename (or skill directory) and is lower-case kebab-case except for
+   quality gates, which use `QG-<UPPER-CASE-NAME>` (e.g. `QG-REQUIREMENTS`). A gate's
+   `category` must be `agent-specific` or `shared`; `owner` is required for the former
+   and must be absent or empty for the latter. A workflow needs a non-empty `agents`
+   list; `gates`, `human-checkpoints` and `integrations` must be present but can be
+   empty. Both core contracts and Pi adapters must be direct children of their
+   respective agent directories.
+2. **Core contracts.** The non-empty body must have exactly the ten required `##`
+   sections, in order, each non-empty. Fenced-code examples do not count as headings.
+   `access` must have a documented value, and `skills` and `gates` must be absent or
+   empty in core frontmatter. See the [contract format](../agents/README.md).
+3. **Skills.** If `SKILL.md` files exist, their names match their directories and are
+   unique, descriptions are non-empty, and referenced skills resolve.
+4. **Pi adapters.** Each core contract has one adapter, with no orphans or body text.
+   The validator checks the exact field set: matching `name` and `description`,
+   mapped `tools` and `acceptanceRole`, and `thinking: high`, `systemPromptMode: replace`,
+   `inheritProjectContext: true` and `inheritSkills: false`. The optional `skills` list
+   must be non-empty with no unknown or duplicate names; `advertise` and other extra
+   fields are rejected. See the
+   [Pi adapter format](../platforms/pi/README.md).
+5. **Markdown links.** The validator uses the [shared checker](../tests/check-links.mjs).
+   See the supported subset below.
+6. **Forbidden terms.** The core (`agents/`, `skills/`, `quality-gates/`, `workflows/`)
+   and the separate `integrations/` tree must be platform-independent. The validator
+   checks a fixed list of distinctive identifiers, calls and paths in text, and
+   checks ambiguous words such as `tools` and `thinking` as keys in YAML files or
+   frontmatter, not as ordinary prose. It also checks for obsolete v1 identifiers,
+   except in `docs/decisions/` and `docs/architecture.md`. The test harness is excluded
+   from the forbidden-term checks so it can contain regression fixtures.
+7. **OpenSpec.** The [config](../integrations/openspec/config.yaml) must select the
+   `agentcraft` [schema](../integrations/openspec/schemas/agentcraft/schema.yaml). A
+   limited structural reader checks the named artifacts, each `generates` output,
+   the `requires` lists, references to existing template files, and `apply` tracking
+   and dependency fields. It distinguishes declarations from descriptions and
+   comments. This is not a full YAML or OpenSpec CLI validation and does not check
+   human approval.
 
-Missing entities are reported as **N/A**, never as a failure. This keeps the
-suite green while the repository is being built up: a directory or file that does
-not exist yet (e.g. skills in iteration 1) prints `N/A <check>` and is skipped.
-For the entities that do exist, full consistency is mandatory.
+### Frontmatter subset
 
-## Setup/install regression: `tests/setup/run.sh`
+The opening `---` must be on the first line; a second `---` closes the frontmatter.
+Delimiters are unindented, may have trailing spaces or tabs, and work with LF or CRLF.
+A byte-order mark or other preamble before the opening delimiter is not accepted.
+The parser supports unindented keys, plain or single-/double-quoted single-line scalars,
+comments, and flat string lists. Only `tools`, `skills`, `gates`, `agents`,
+`human-checkpoints` and `integrations` are list-valued: use `[]` for an empty list,
+a comma-separated value for multiple items, or one `- item` line per item. Use a
+`- item` list for a singleton workflow `agents` field, as in the [workflow example](maintainers-guide.md#51-create-a-scenario-when-scenarios-open).
+An adapter's `skills` may also use a single bare name. Commas in scalar fields are literal. Duplicate keys, unrecognised lines, nested
+structures and unsupported YAML forms (such as flow maps and multiline scalars) fail.
 
-The bash suite installs into throwaway target directories and checks the mechanics
-of [`setup.sh`](../setup.sh) and [`install.sh`](../install.sh):
+### Markdown link subset
 
-- **Agent assembly.** An installed `.pi/agents/<id>.md` equals the Pi frontmatter
-  plus a newline plus the core body (without the core frontmatter), has exactly
-  one frontmatter block, and contains no `advertise`. All seven agents are present.
-- **Reference copies.** The human-readable docs are copied to `docs/agentcraft/`
-  (agent contracts, and the skills / quality-gates / workflows / openspec / platforms
-  READMEs).
-- **OpenSpec assets.** `openspec/config.yaml`, the `agentcraft` schema, and the
-  five templates (`proposal`, `spec`, `design`, `tasks`, `test-plan`) are installed.
-- **`AGENTS.md`** is installed from the neutral [`templates/AGENTS.md`](../templates/AGENTS.md)
-  template.
-- **Repeatability.** A second run preserves installed paths and file content apart from
-  the version stamp's timestamp.
-- **Non-destruction.** Existing `AGENTS.md`, `openspec/config.yaml`, the openspec
-  schema, and user files under `.pi/agents/` are preserved; installation is additive.
-- **Symlinks.** The installer refuses symlinks on installation paths without removing
-  the link or changing its target.
-- **Self-install.** Installing AgentCraft into its own source directory is rejected.
-- **`--update`.** Only unchanged managed files are overwritten; locally modified or
-  user-owned files are kept; a version stamp and a sha256 manifest are written.
-- **`install.sh`.** Using a local `AGENTCRAFT_SOURCE` directory, the bootstrap
-  installs the expected asset set and leaves no extra files or extraction
-  directory behind.
+The checker visits regular `.md` files throughout the supplied root, including hidden
+installation directories. It skips `.git`, `.idea` and `node_modules`, and does not
+traverse symlinks when discovering Markdown files. Run it independently with:
+
+```bash
+node tests/check-links.mjs /path/to/root
+```
+
+It checks single-line inline links and images and single-line reference definitions.
+Destinations may use angle brackets for spaces, percent encoding, balanced parentheses
+in bare paths, and an optional quoted or parenthesized title. Local destinations must be
+existing files or directories under the supplied root; a resolved symlink may not lead
+outside it. Absolute filesystem paths and `file:` URLs fail. Network and other external
+URLs are not fetched. Same-file and cross-file Markdown fragments are checked against
+simple GitHub-style slugs for `#` headings, including repeat suffixes.
+
+This is not a full Markdown renderer. It skips leading frontmatter, top-level fenced or
+indented code, inline code spans and HTML comments. It does not resolve undefined
+reference uses or check HTML links, multiline link syntax, Setext headings, custom HTML
+anchors or anchors in non-Markdown files.
+
+## Setup and bootstrap regression
+
+The [bash suite](../tests/setup/run.sh) exercises [setup.sh](../setup.sh) and
+[install.sh](../install.sh) in temporary source and target trees:
+
+- **Fresh install.** Derives the file inventory from the source, compares the full
+  assembly of every agent and the copies of the skills, reference docs, OpenSpec assets and
+  neutral [AGENTS.md template](../templates/AGENTS.md), and checks links across the
+  whole fresh target. A temporary source fixture exercises literal `---` lines in the
+  body, CRLF and malformed delimiters through the actual installer.
+- **Repeat install.** Compares full path and content snapshots of the fresh target
+  before and after the second run, ignoring only the `installed-at` timestamp in
+  the version stamp.
+- **Non-destruction.** Preserves existing user files, including untracked files that
+  initially match the installed content. Refuses symlinks at destination paths and
+  intermediate directories, including service files. It never replaces or removes
+  those symlinks and does not change their referents; unrelated symlinks are also
+  left intact. Self-install is rejected, including through a physical path alias.
+- **Update and recovery.** `--update` replaces only unchanged managed files. The
+  suite checks manifest and version contents, preservation of modified or foreign
+  files, and recovery after a simulated write failure.
+- **Bootstrap.** Tests both a local `AGENTCRAFT_SOURCE` checkout and `file://` Git
+  bootstrap at a selected revision, without fetching from the network. The suite
+  checks the installed file inventory and temporary-directory cleanup.
 
 ## What is not automated
 
-The following are judged by a human, not by the test suite:
+The tests do not judge the quality of contract wording, launch Pi agents, run the real
+OpenSpec CLI, or exercise the remote GitHub raw-script or tarball download.
 
-- Quality of contract wording and the sufficiency of the role rules.
-- The network path of [`install.sh`](../install.sh) (curl of the raw URL / tarball);
-  the local `AGENTCRAFT_SOURCE` directory and local `file://` Git URL paths are covered.
-- A real run of the `openspec` CLI (the schema is implemented against upstream
-  documentation, not runtime-verified here).
-- A real Pi smoke test (installing into a temporary repo and launching an agent).
+## Adding or running checks
 
-## Adding a new check
-
-For the validator, follow the conventions in [`tests/validate.mjs`](../tests/validate.mjs):
-
-- Report results with `ok()`, `fail()`, or `napp()`; use `napp()` for entities that
-  are legitimately absent.
-- Add a `check…()` function and call it from `main()`.
-- If the new check reads list-valued frontmatter fields, add the key to
-  `LIST_KEYS` so the mini-parser splits comma-separated values (it already covers
-  `tools`, `skills`, `gates`, `agents`, `human-checkpoints`, `integrations`).
-  `[]` is parsed as an empty list, and a field that merely has to be present
-  (rather than non-empty) is marked `emptyOk` on the entity definition in
-  `checkFrontmatter`.
-- For forbidden terms, put platform tokens in `PLATFORM_TOKENS` (checked in the
-  core directories) and obsolete terms in `V1_TERMS` / the gate-id pattern (checked
-  everywhere except the allowed historical docs).
-- Keep it dependency-free Node + bash — no npm packages, `yq`, or Python libraries.
-
-For the setup suite, add assertions to [`tests/setup/run.sh`](../tests/setup/run.sh)
-using the existing `ok`/`bad`/`assert_*` helpers.
-
-## Running locally
-
-```bash
-bash tests/run.sh
-```
-
-To run just the validator or just the setup suite:
+Use `ok()`, `fail()` and `napp()` in the validator; add regression cases to
+[`tests/validate.test.mjs`](../tests/validate.test.mjs) for formats or invariants the
+validator rejects. Use the existing assertion helpers in the setup suite to exercise
+real setup/install behavior. Keep the tests dependency-free.
 
 ```bash
 node tests/validate.mjs
+node --test tests/validate.test.mjs
 bash tests/setup/run.sh
 ```

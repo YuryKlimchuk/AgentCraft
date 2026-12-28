@@ -8,7 +8,7 @@ reads the scenario and invokes agents accordingly.
 
 > **Status in iteration 1: model only.** No scenario files exist yet. This document defines
 > the scenario contract and the mandatory `Completion report` so that scenarios can be added
-> later without changing the core or the agent contracts.
+> later without changing the model or the agent contracts.
 
 ## An extensible library
 
@@ -53,7 +53,7 @@ In this order, all required and non-empty:
 | `Steps` | the step table (see below) |
 | `Human decision points` | each checkpoint: what is decided, what information the human receives, what the possible outcomes are |
 | `Required artifacts` | the files the scenario must leave behind (e.g. requirements, design, `test-plan.md`), and where they live; outputs of read-only roles (review findings, test report) are final messages, not files |
-| `Completion criteria` | the yes/no conditions under which the scenario is finished — at minimum: all mandatory gates `PASSED` (or waived by a human) and all required artifacts present |
+| `Completion criteria` | the yes/no conditions under which the scenario is finished — at minimum: all mandatory gates satisfied or explicitly waived by an authorised human, and all required artifacts present |
 | `Blockers and escalation` | what stops the scenario, who is informed, and how a `BLOCKED` gate or an unresolved `userDecisionRequired` finding is surfaced to the sponsor |
 | `Completion report` | the report produced at the end — format below |
 
@@ -65,12 +65,14 @@ In this order, all required and non-empty:
 | `Agent` | the agent id executing the step (exactly one) |
 | `Inputs` | artifacts the agent receives — outputs of earlier steps or scenario inputs |
 | `Outputs` | artifacts the agent must produce |
-| `Gate(s)` | the gate ids whose `PASSED` status **means the step is complete**; mandatory gates block progression, non-mandatory ones are recorded but do not block |
-| `Handoff condition` | the statement that must be true for the next step to start (typically "all gates in this row passed" plus any human approval) |
+| `Gate(s)` | gate ids evaluated for this step; mandatory gates block progression unless satisfied or explicitly waived, non-mandatory verdicts are recorded but do not block |
+| `Handoff condition` | the statement that must be true for the next step to start (including the condition on mandatory gates and any separate human approval) |
 | `On failure → ` | where the work goes when a gate fails: back to this step, back to an earlier step, or to a human decision point |
 
 Gates are evaluated per step; the semantics of statuses and the rules that cannot be
-overridden are defined in the [gate model](../quality-gates/README.md). A step with no gate
+overridden are defined in the [gate model](../quality-gates/README.md). `PASSED` and a
+permitted, justified `NOT_APPLICABLE` satisfy a gate. An authorised human can explicitly
+waive a failure; the gate remains `FAILED`. A step with no gate
 is allowed only for steps that produce no verifiable artifact (for example a human decision
 point), and the scenario must say so.
 
@@ -81,8 +83,9 @@ supports it are recorded in the **step result**, not in a separate tracking file
 (or the human) driving the scenario records them; when a scenario assigns a role with
 `write-docs` access to maintain the record, that role may write them instead.
 
-Read-only roles (`code-reviewer`, `qa-tester`) do not create files: their report is their
-**final message**, and that message is both their verdict and their evidence. The `Required
+Read-only roles (`code-reviewer`, `qa-tester`) do not create report files: their **final
+message** carries the verdict and evidence. Disposable verification outputs and isolated test
+data may be written only as permitted by the role's contract. The `Required
 artifacts` section must not require a read-only agent to write a file; where the scenario
 needs their report kept, the session copies it into the step result or the `Completion
 report`.
@@ -100,10 +103,11 @@ the following is the minimum every scenario must include.
 ### 1. Outcome
 
 - Scenario id and title, task reference, start and end timestamps.
-- Final state: `COMPLETED` (all mandatory gates passed), `COMPLETED-WITH-WAIVER` (one or more
-  `WAIVED-BY-HUMAN` entries), or `STOPPED` (blocked or cancelled, with the reason).
-- Gate summary: each referenced gate with its final status and, for waivers, the recorded
-  `WAIVED-BY-HUMAN: <who> — <why>` line.
+- Final state: `COMPLETED` (completion criteria met with all mandatory gates satisfied),
+  `COMPLETED-WITH-WAIVER` (completion criteria met with one or more failed mandatory gates
+  explicitly waived), or `STOPPED` (not complete, with the reason).
+- Gate summary: each referenced gate's final status (or absence of a verdict), the reason for
+  `NOT_APPLICABLE`, and the recorded `WAIVED-BY-HUMAN: <who> — <why>` line for any waiver.
 - Required artifacts: path of each, present or missing.
 - Open findings with `userDecisionRequired: true`, if any.
 

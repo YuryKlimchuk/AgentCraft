@@ -19,11 +19,10 @@ schema below simply makes that artifact a first-class OpenSpec artifact.
 ## Prerequisites
 
 - The `openspec` CLI is installed.
-- The target repository has an `openspec/` root (the directory where OpenSpec keeps its
-  config and change artifacts).
+- The target's `openspec/config.yaml` selects `schema: agentcraft`. The installer creates
+  `openspec/` if needed but does not change an existing config.
 
-If either is missing, the integration is not used — nothing breaks, and the role contracts
-keep working.
+Without these prerequisites, the integration is unused; the role contracts still work.
 
 ## What this integration installs
 
@@ -51,11 +50,12 @@ Artifacts, in order of the dependency chain `proposal → {specs, design} → te
 | `tasks` | `tasks.md` | `specs`, `design`, `test-plan` |
 
 Both `specs` and `design` require `proposal`; `test-plan` requires both `specs` and `design`.
-The `apply` block tracks `tasks.md` and requires `tasks`, so a change is complete when its
-tasks are done. Because `tasks` requires `test-plan`, OpenSpec enforces that the test plan is
-written — and therefore approved by the sponsor — before implementation tasks exist. This is
-the same ordering the [`qa-planner`](../../agents/qa-planner.md) contract prescribes: plan
-verification before implementation.
+The `apply` block requires `tasks` and tracks `tasks.md`. In the schema's artifact graph,
+`tasks` depends on the presence of `test-plan.md`. This is a dependency between artifacts,
+not proof of sponsor approval or a restriction on files created outside that graph.
+Before implementation, obtain explicit sponsor approval of the plan under the
+[`qa-planner`](../../agents/qa-planner.md) contract. The config rule reminds participants
+of that requirement; OpenSpec does not verify the decision.
 
 Templates follow the upstream `spec-driven` structure (`proposal`, `spec`, `design`, `tasks`)
 plus the `test-plan` template matching the `qa-planner` contract.

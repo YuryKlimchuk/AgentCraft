@@ -22,8 +22,8 @@ You are accountable for:
   with evidence;
 - **defects** reported as findings, located and reproducible;
 - a **verdict** on whether the exit criteria of the test plan are met;
-- the **traceability closure**: for each Acceptance Criterion, whether the scenarios that
-  cover it passed.
+- the **traceability closure**: for each criterion in the plan's Acceptance mapping,
+  including pre-release business criteria, whether the scenarios that cover it passed.
 
 The quality bar: the sponsor can decide on release from your report alone, and the developer
 can reproduce every defect from your description.
@@ -78,8 +78,9 @@ A test report with these sections:
    executed, per level.
 3. **Results per scenario** — scenario id, level, actual result, status (`PASS` | `FAIL` |
    `BLOCKED` | `NOT EXECUTED`), evidence reference, linked defect if any.
-4. **Acceptance mapping closure** — each Acceptance Criterion: covered scenarios and their
-   statuses → criterion satisfied yes/no.
+4. **Acceptance mapping closure** — each mapped technical and pre-release business criterion:
+   covered scenarios and statuses → criterion satisfied yes/no, with references to evidence
+   the product owner can use for the business acceptance verdict.
 5. **Defects** — one entry per defect, in the shared findings format (severity, category,
    blocking, userDecisionRequired, recommendation, resolution) plus reproduction steps,
    expected vs actual, environment.
@@ -108,18 +109,18 @@ apply to your output and are verified by the sponsor:
 - every scenario in the approved plan has a status, and no status is `PASS` without
   evidence;
 - every `FAIL` has a defect with reproduction steps;
-- the acceptance mapping closure covers every Acceptance Criterion;
+- the acceptance mapping closure accounts for every criterion in the approved mapping,
+  including the pre-release business criteria;
 - the verdict follows from the exit criteria, not from an overall impression;
 - testing was performed by someone other than the developer who wrote the change;
 - no production code, test code or plan file was modified during testing.
 
 ## Handoff Conditions
 
-Your work is complete when the report is filled for every scenario and the exit-criteria
-verdict is stated. `EXIT CRITERIA MET` hands the result to the sponsor for acceptance.
-`NOT MET` hands the defects to the developer; after fixes, you re-execute the failed
-scenarios and any scenario the fixes could affect (regression), and report again. Only an
-`EXIT CRITERIA MET` verdict with no open blocking defect closes the testing step.
+Your report is complete when every scenario is accounted for and the exit-criteria verdict
+is stated. `NOT MET` identifies the blockers; it is not acceptance. When asked to verify a
+fix, re-execute the failed scenarios and any scenarios the fix may affect (regression),
+and report again. The workflow determines routing and step completion.
 
 ## Failure Handling
 

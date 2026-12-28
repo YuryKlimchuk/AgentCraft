@@ -11,7 +11,7 @@ keep the artifacts.**
 
 ## Entities
 
-| Entity | What it is | Where | State in iteration 1 |
+| Entity | What it is | Where | Current state |
 |---|---|---|---|
 | **Agent** | the platform-independent contract of one role: identity, responsibility, allowed and forbidden actions, inputs, outputs, assigned skills, quality gates, handoff conditions, failure handling | [`agents/<id>.md`](../agents/README.md) | 7 contracts, complete |
 | **Skill** | a reusable instruction package an agent loads on demand (technique, checklist, stack know-how); follows the Agent Skills specification (`SKILL.md`) | [`skills/<group>/<name>/`](../skills/README.md) | model only; no skills |
@@ -20,9 +20,9 @@ keep the artifacts.**
 | **Integration** | an optional hook into a tool that keeps a project's change artifacts, implemented with that tool's own mechanisms | [`integrations/<tool>/`](../integrations/openspec/README.md) | OpenSpec: config + custom `agentcraft` schema |
 | **Platform** | the thin adapter and installer that make the core usable on a specific agent platform; bound by the platform contract | [`platforms/<name>/`](../platforms/README.md) | Pi, complete |
 
-The first five live in the **core** (`agents/`, `skills/`, `quality-gates/`, `workflows/`,
-`integrations/`): nothing in them may reference a platform. `platforms/` is the only place
-where a platform's fields, tools and mechanics appear.
+The first four form the **core** (`agents/`, `skills/`, `quality-gates/`, `workflows/`).
+Optional integrations live separately in `integrations/`. Neither layer depends on any
+agent platform; adapter fields and platform mechanics belong in the platform layer.
 
 ## Relations
 
@@ -54,9 +54,10 @@ where a platform's fields, tools and mechanics appear.
 - **Workflow → Step → Agent.** Each step is executed by exactly one agent. The workflow
   owns the order and the handoffs; the contract never describes who comes before or after.
 - **Step → Quality Gate.** A gate is attached to a **step**, not to an agent. A step is
-  complete only when its mandatory gates are `PASSED`. The contract's `Quality Gates`
-  section says in prose which checks apply to the role's result; once gate entities exist it
-  names their ids. The agent does not own the gate.
+  eligible for completion only when every mandatory gate is satisfied (`PASSED` or a
+  permitted, justified `NOT_APPLICABLE`) or explicitly waived by an authorised human.
+  A waiver leaves the status `FAILED`. The contract's `Quality Gates` section describes
+  checks on the role's results and will name their ids when gate entities exist.
 - **Workflow → Integration.** A scenario may name an integration in its `integrations`
   field and refer to its artifacts. Agents never name one; they must work with or without it.
 - **Platform → everything.** A platform implementation reads the core, maps the abstract
@@ -70,7 +71,7 @@ Three separations are deliberate and enforced:
 
 | Separation | Why | Enforced by |
 |---|---|---|
-| **Core vs. platform.** Contracts carry no platform fields; adapters carry nothing but platform fields. | one source of truth per role; a second platform needs no change to the core | validator: `PLATFORM_TOKENS` must not appear under the core directories; Pi adapter checks (`name` = `id`, `description` = `summary`, `tools`/`acceptanceRole` from `access`) |
+| **Core vs. platform.** Contracts carry no platform fields; adapters carry nothing but platform fields. | one source of truth per role; a second platform needs no change to the core | validator: platform-specific tokens and frontmatter keys must not appear in the core or integrations; Pi adapter checks (`name` = `id`, `description` = `summary`, `tools`/`acceptanceRole` from `access`) |
 | **Agent vs. gate vs. workflow.** Who does the work, what proves it acceptable, and in which order with which human checkpoints are three different documents. | gates and scenarios can be added or changed without touching a contract | the models: a gate is referenced by a step; a contract only describes checks in prose |
 | **Core vs. integration.** Contracts never name an artifact-keeping tool; integrations use the tool's own config and schema mechanisms. | the team works in repositories with or without such a tool; other tools can be integrated later | integration files live only under `integrations/`; `setup.sh` installs them only if absent |
 
@@ -98,8 +99,8 @@ Three separations are deliberate and enforced:
 - **Minimalism.** Markdown plus flat YAML frontmatter; deterministic concatenation instead
   of generators; no external dependencies in scripts or tests; no scaffolding for entities
   that do not exist yet.
-- **Verifiability of the repository itself.** `bash tests/run.sh` checks every rule that a
-  script can check; missing entity types are reported as `N/A`, never silently passed.
+- **Verifiability of the repository itself.** `bash tests/run.sh` checks the definitions
+  and installer. Deferred entity checks report `N/A`, not a pass.
 
 ## From definition to installed agent
 
@@ -129,13 +130,16 @@ agents/<id>.md                              platforms/pi/agents/<id>.md
 3. Alongside the agents, `setup.sh` installs reference copies of the contracts, the model
    READMEs and the platform READMEs into `docs/agentcraft/`, the OpenSpec config and schema
    into `openspec/` (only
-   if absent), a neutral `AGENTS.md` (only if absent), and — when skills exist — skill
+   if absent), a neutral `AGENTS.md` (only if absent), and skill
    directories into `.pi/skills/`.
 4. A sha256 manifest (`.pi/agentcraft-manifest`) records every managed file, including
    assembled agents; `--update` replaces a file only if its hash still equals the recorded
-   one, so user modifications and foreign files are never overwritten. `setup.sh` never
-   deletes, never writes through symlinks in the user's tree, and refuses to install into
-   its own source directory.
+   one. Identical content alone does not establish ownership. `setup.sh` refuses symlinks
+   on install paths and does not delete user files or install into its own source directory.
+   Writes are atomic per file, not a transaction for the whole tree. If a run is
+   interrupted between publishing a managed asset and recording its new hash, a retry
+   preserves the asset without adopting it based solely on a content match. The installer
+   assumes no concurrent changes to the target tree; run one install or update at a time.
 5. `install.sh` wraps this for a one-command install: it downloads a revision (or uses
    `AGENTCRAFT_SOURCE`), runs `setup.sh`, and removes its temporary directory. It is the only
    script that touches the network.
@@ -147,7 +151,7 @@ The exact mapping tables, field rules and the source of run metrics on Pi are in
 
 | Not provided | Meaning | Where the boundary is stated |
 |---|---|---|
-| **Agent runtime** | AgentCraft does not execute agents, call models or spawn processes; running an agent is a direct call to the platform | README *What it is not*; platform contract |
+| **Agent runtime** | AgentCraft does not execute agents or call models; running an agent is a direct call to the platform | README *What it is not*; platform contract |
 | **Orchestration** | no chaining, routing or scheduling of agents; a workflow is read by a human or a platform session that invokes agents one at a time | `workflows/README.md` *What a workflow is not*; platform contract *must not* list |
 | **State** | no state files, status banners or progress trackers; progress is visible from artifacts and gate verdicts | `workflows/README.md`; validator rejects the v1 state-file identifier |
 | **Telemetry** | agents do not collect metrics; the platform reports them per run and the caller copies them into the `Completion report` | `workflows/README.md`; `platforms/pi/README.md` *Metrics* |
@@ -172,8 +176,9 @@ cannot return by accident.
   and the integration maps them to OpenSpec's artifact chain through a custom schema.
   Another tool would get its own `integrations/<tool>/` with no change to the core.
 
-Both rules are checked: the validator fails on platform tokens anywhere in the core, and the
-Pi layer check fails if an adapter drifts from its contract.
+The validator checks for platform tokens in the core and integrations, and checks that
+Pi adapters agree with their contracts. Independence from methodology tools also requires
+review of contract wording.
 
 ## Extensibility
 
@@ -182,9 +187,9 @@ Pi layer check fails if an adapter drifts from its contract.
 | a **platform** | `platforms/<name>/README.md` (install, `access` mapping, metrics source, limitations) + one adapter per agent + the platform's part of `setup.sh` + validator and setup tests | **no** |
 | an **integration** | `integrations/<tool>/` with the tool's native config/schema files and a README; `setup.sh` copies them only if absent | **no** |
 | an **agent** | `agents/<id>.md` + one adapter per supported platform + table entries | yes — this *is* a core change, and it never requires changing another contract except `Inputs` of roles that consume the new outputs |
-| a **skill** (when the catalogue opens) | `skills/<group>/<name>/SKILL.md`; assign by name in adapters | no contract change; adapter only |
-| a **quality gate** (when entities open) | `quality-gates/QG-<NAME>.md`; reference it from workflow steps | no contract change beyond naming the id in `Quality Gates` |
-| a **workflow** (when scenarios open) | `workflows/<id>.md` following the scenario contract | **no** |
+| a **skill** | `skills/<group>/<name>/SKILL.md`; assign by name in adapters | yes — a skill is a core asset; no role rewrite is needed |
+| a **quality gate** (when entities open) | `quality-gates/QG-<NAME>.md`; reference it from workflow steps | yes — a gate is a core asset; name it in applicable `Quality Gates` sections |
+| a **workflow** (when scenarios open) | `workflows/<id>.md` following the scenario contract | yes — a scenario is a core asset; contracts need no change |
 
 Step-by-step procedures are in [`maintainers-guide.md`](maintainers-guide.md); the tests
 that guard each addition are described in [`tests.md`](tests.md).

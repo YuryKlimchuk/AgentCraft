@@ -12,11 +12,12 @@ evidence or skipped.
 
 Statuses are `PASSED`, `FAILED`, `BLOCKED`, and `NOT_APPLICABLE`:
 
-- `NOT_APPLICABLE` is allowed only when the specific QG rules permit it.
-- The absence of a check is not `PASSED`.
-- A mandatory QG cannot be skipped or declared passed without evidence.
-- The only exception is an explicit human decision recorded in the artifact as
-  `WAIVED-BY-HUMAN: <who/why>` (the gate itself stays `FAILED`).
+- A mandatory gate is satisfied by `PASSED` or by `NOT_APPLICABLE` when the gate permits
+  it, its conditions are met, and the reason is recorded.
+- The absence of a check is not `PASSED`. A mandatory gate cannot be omitted or declared
+  passed without evidence.
+- Only an authorised human can permit progression despite a failed mandatory gate,
+  recording `WAIVED-BY-HUMAN: <who> — <why>` (the gate itself stays `FAILED`).
 
 ## Consequences
 

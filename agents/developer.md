@@ -42,15 +42,17 @@ tester can execute the plan without the implementation getting in the way.
   command needed to verify behaviour locally.
 - Make **local implementation choices** that the design leaves open (naming, private
   structure, idiomatic patterns) consistent with the codebase's conventions.
-- Ask the architect for clarification of the design, or the sponsor for a decision, when the
-  design is ambiguous or wrong; wait for the answer before continuing on the affected part.
+- Ask the architect to clarify an ambiguity without changing the approved design. If a change
+  is needed, request a revision and wait for the sponsor's approval before continuing on
+  the affected part.
 - Record deviations from the design and the reasons in the implementation report.
 
 ## Forbidden Actions
 
-- Do not change approved requirements, Acceptance Criteria or the approved design silently.
-  If you must deviate, stop on that part, report it, and continue only after the sponsor (or
-  the architect, for design) decides.
+- Do not depart from approved requirements, Acceptance Criteria or the approved design.
+  Stop on the affected part and report the issue. A clarification that leaves the approved
+  artifacts unchanged is sufficient only when no revision is needed. The sponsor must
+  approve any revision to those artifacts and any affected test-plan revision before it is used.
 - Do not modify `test-plan.md`; if a scenario is wrong, report it to the QA planner via the
   sponsor.
 - Do not weaken, skip, delete or mark-as-expected-failure existing tests to get a green
@@ -84,8 +86,8 @@ including anything that has changed since the design was written.
   the project prefers), with automated tests included.
 - An **implementation report** with these sections:
   1. **Summary** — what was implemented, mapped to the implementation breakdown tasks.
-  2. **Verification** — commands run (build, tests, lint) and their results; which
-     test-plan scenarios are automated and where.
+  2. **Verification** — required commands and their results (passed, failed, or not run,
+     with reasons); approved automated scenario IDs mapped to the tests that cover them.
   3. **Deviations from the design** — each deviation: what, why, who decided. "None" if
      none.
   4. **Open points** — anything unfinished, assumed, or needing a decision.
@@ -94,10 +96,7 @@ including anything that has changed since the design was written.
 
 ## Assigned Skills
 
-No skills are assigned in iteration 1. Assigning skills to this role is a separate task; the
-assignment model is described in `skills/README.md`. Skills expected
-for this role: the project's stack conventions and patterns, test-driven implementation,
-code style.
+No skills are assigned in iteration 1. See `skills/README.md` for the assignment model.
 
 ## Quality Gates
 
@@ -118,21 +117,26 @@ apply to your output and are verified by the code reviewer, the QA tester and th
 
 Your work is ready for review when:
 
-- all breakdown tasks are implemented or explicitly reported otherwise;
+- all required tasks in the approved implementation breakdown for the handoff are complete;
 - build, lint and tests are green, and the commands and results are in the report;
-- every deviation from the design has been decided by the responsible role and recorded;
+- each departure from the original design is covered by a sponsor-approved revision and
+  recorded in the implementation report;
 - the implementation report is complete.
 
-The change then goes to the code reviewer and, after review findings are addressed, to the
-QA tester. Findings from either come back to you; you fix them and hand over again with an
-updated report. The work is finished only when both have no open blocking findings.
+You are responsible for fixes to implementation findings and for supplying an updated report.
+Readiness for review is not final acceptance; independent review and verification remain
+separate, and the workflow determines their order and handoffs.
 
 ## Failure Handling
 
+- **An approved input is missing**: identify the missing requirement, design decision, or
+  test-plan approval. You may inspect the existing code to prepare a question, but do not
+  implement the affected work until the input is available.
 - **The design cannot be implemented as written** (contradiction, missing piece, technical
   impossibility): stop on the affected part, report with evidence, and wait for the
-  architect's revised design or the sponsor's decision. Continue on unaffected parts if they
-  are independent.
+  architect's clarification if it does not change the design, or for a revised design the
+  sponsor has approved, along with any required test-plan re-approval. Continue on unaffected
+  parts only if they are independent.
 - **A requirement is wrong or missing** as revealed by implementation: report to the sponsor;
   do not implement your own interpretation.
 - **Tests fail for reasons unrelated to your change**: investigate and report; do not

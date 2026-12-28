@@ -5,10 +5,7 @@ a technique, a convention, a checklist, or stack-specific know-how. Skills are t
 layer of an agent's behaviour, on top of its [contract](../agents/README.md): the contract
 says *what the role is responsible for*, skills say *how to do specific kinds of work well*.
 
-> **Status in iteration 1: model only.** This directory contains no skills. The layout, the
-> file format, the installation rule and the assignment rule below are the architecture that
-> future skills must follow. Writing skills (including the review of the v1 catalogue) is a
-> separate task — see [What is deferred](#what-is-deferred).
+**Status: model only.** This iteration ships no skills.
 
 ## Layout
 
@@ -59,7 +56,7 @@ Frontmatter fields:
 
 No other fields are required. Keep the frontmatter flat (scalars and lists only — see the
 storage rule in `ADR-0008`, `docs/decisions/ADR-0008-markdown-flat-yaml-frontmatter.md`);
-nested YAML is not supported by the validator or by the Pi frontmatter parser.
+nested YAML is not supported by the validator.
 
 The body is written for the agent, in English, and should be actionable: steps, rules,
 examples, anti-patterns. A skill must not redefine a role's responsibilities or boundaries —
@@ -70,19 +67,15 @@ the contract.
 ## Installation
 
 `setup.sh` copies skill directories from `skills/**` into the target repository's skills
-location for the chosen platform, preserving the directory structure. Pi discovers `SKILL.md`
-files recursively at any depth, so the free-form grouping is transparent to it; the exact
-destination path and discovery behaviour are documented in
-[`platforms/pi/README.md`](../platforms/pi/README.md).
-
-While `skills/` holds no skills, `setup.sh` installs nothing for this component.
+location for the chosen platform, preserving the directory structure. See the
+[platform documentation](../platforms/README.md) for each implementation's destination
+and discovery behaviour.
 
 ## Assignment to agents
 
-A skill is assigned to an agent **by name only**, and only in the **platform adapter** layer
-(for Pi: the skill list in the agent's frontmatter in `platforms/pi/agents/<id>.md`). The
-core contract in `agents/<id>.md` does not list skills in its frontmatter in iteration 1;
-its `Assigned Skills` section states that no skills are assigned yet and points here.
+A skill is assigned to an agent **by name only**, and only in the **platform adapter** layer.
+The core contract's `Assigned Skills` section explains the intent of each assignment or
+states that the role has none. It does not configure assignments in frontmatter.
 
 Assignment is **explicit and exclusive**: every platform adapter disables inheritance of the
 host project's skills, so an agent receives *exactly* the skills listed for it — nothing from
@@ -95,7 +88,7 @@ Consequences:
 - Adding a skill to an agent is a one-line change in the platform adapter, plus a review of
   whether the contract's `Assigned Skills` section still describes the intent.
 - Removing or renaming a skill directory requires updating every adapter that names it; the
-  validator catches dangling references (see below).
+  validator rejects references to missing skills.
 - The same skill may be assigned to several agents (e.g. a review checklist shared by
   `code-reviewer` and `qa-tester`).
 
@@ -111,26 +104,21 @@ as the first skill is added, the following checks become mandatory and must pass
 2. `name` equals the directory that contains `SKILL.md`, and is `kebab-case`.
 3. `description` is non-empty.
 4. No two skills share the same `name` anywhere in the tree.
-5. Every skill named in an agent's skill list — in a core contract or in a platform adapter —
-   resolves to an existing skill directory, and no agent lists the same skill twice.
 
+The validator also checks that each explicit adapter skill list is non-empty, references
+known skills, and contains no duplicates. Omit the list for an unassigned role.
 Run the checks with `bash tests/run.sh`.
 
-## How to add a skill (when the catalogue opens)
+## How to add a skill
 
 1. Choose or create a group directory under `skills/`.
 2. Create `skills/<group>/<skill-name>/SKILL.md` with `name: <skill-name>` and a specific
    `description`.
 3. Write the instructions; add `examples/` or `templates/` next to `SKILL.md` if useful.
-4. Assign the skill by name in the platform adapter of each agent that should use it.
+4. Assign the skill by name in each relevant platform adapter and document the intent in
+   the agent's `Assigned Skills` section.
 5. Run `bash tests/run.sh`; fix any `FAIL` lines.
 
 ## What is deferred
 
-- **All skills.** The 16 skills of AgentCraft v1 (Java/Spring and general-purpose) were
-  intentionally not carried over. They are the input for a separate "Skills review" task:
-  clean-up, de-duplication, regrouping under this layout, and assignment to the seven roles.
-- New skills identified by the role contracts (for example test planning for `qa-planner`,
-  product and market analysis for `product-owner`) are part of the same task.
-- Enabling the per-agent skill lists in the platform adapters happens together with the
-  skills, never before — an adapter must never name a skill that does not exist.
+- Skills are deferred pending a recorded decision, including review of the prior catalogue.

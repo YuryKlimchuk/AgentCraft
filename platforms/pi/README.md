@@ -24,8 +24,8 @@ Or in one command without cloning (downloads AgentCraft, runs `setup.sh`, remove
 temporary files):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/YuryKlimchuk/AgentCraft/master/install.sh \
-  | bash -s -- [--update] /path/to/target-repo
+curl -fsSL https://raw.githubusercontent.com/YuryKlimchuk/AgentCraft/refactor/v2/install.sh \
+  | bash -s -- --ref refactor/v2 /path/to/target-repo
 ```
 
 > The one-command download runs a script fetched over HTTPS without verifying a signature;
@@ -37,21 +37,20 @@ What lands in the target repository:
 | Target path | Content | Overwrite policy |
 |---|---|---|
 | `.pi/agents/<id>.md` | assembled Pi agents (see *Assembly*) | managed: updated by `--update` if unchanged since install |
-| `.pi/skills/**` | skill directories from `skills/**` — **nothing in iteration 1** | managed |
+| `.pi/skills/**` | skill directories from `skills/**` — none in iteration 1 | managed |
 | `docs/agentcraft/**` | reference copies of the agent contracts, the model READMEs and the platform READMEs | managed |
 | `openspec/config.yaml`, `openspec/schemas/agentcraft/**` | OpenSpec integration files | only if absent; never overwritten |
 | `AGENTS.md` | neutral template | only if absent; never overwritten |
 | `.pi/agentcraft-manifest`, `.pi/agentcraft-version` | SHA-256 manifest of managed files and a version stamp | installer metadata |
 
-Mechanics preserved from v1: the manifest records a hash of every managed file; `--update`
-replaces a file only if its current hash equals the hash recorded at install (i.e. you did
-not touch it) — modified or foreign files are skipped with a warning; `setup.sh` refuses to
-write through symlinks in the user's tree and refuses to install into its own source
-directory; it never deletes anything. Repeated runs are idempotent **for managed assets**:
-`.pi/agentcraft-version` is an exception — it is rewritten on every run so its
-`installed-at` timestamp always reflects the most recent install.
+`--update` replaces an installed file only if its hash still matches the manifest. Modified
+or foreign files are left untouched, even if a foreign file happens to match the source.
+`setup.sh` refuses symlinks on install paths without removing them, and refuses to install
+into its own source directory. Repeated runs preserve unchanged assets. The version stamp
+records the most recent successful install time and a source commit when known (`unknown`
+for sources such as tarballs that have no Git checkout metadata).
 
-Pi picks up `.pi/agents/*.md` automatically; agents appear under their `name` and can be
+With `pi-subagents` enabled, Pi loads `.pi/agents/*.md`; agents appear under their `name` and can be
 invoked directly (e.g. by asking the session to run the `architect` agent on a task).
 
 ## `access` → Pi mapping
@@ -86,10 +85,10 @@ Notes on the mapping:
 - **`read-only` and `bash`.** Pi has no read-only shell. `bash` is granted to read-only
   agents because inspection (running the test suite, `git log`, static analysis) is part
   of their job, and it can technically modify files. The restriction is therefore
-  **contractual**: the `Forbidden Actions` section of `code-reviewer` and `qa-tester`
-  forbids any mutating command, and `acceptanceRole: read-only` tells `pi-subagents` to
-  reject a result that reports file changes. This is the gap described in responsibility
-  (3) of the platform contract.
+  **contractual**: `code-reviewer` and `qa-tester` must obey their `Forbidden Actions`.
+  They may run verification with the contract's restrictions on disposable outputs and
+  test data. `acceptanceRole: read-only` configures automatic acceptance inference; it is
+  not a filesystem sandbox or a change to tool access.
 
 ## Adapter file format
 
@@ -118,7 +117,7 @@ inheritSkills: false
 | `systemPromptMode` | `replace` — the contract body **is** the system prompt; Pi's default agent prompt is not prepended (responsibility 1) |
 | `inheritProjectContext` | `true` — the agent sees the target repository's `AGENTS.md` and project context |
 | `inheritSkills` | `false` — the agent gets only skills listed in `skills:` (responsibility 2) |
-| `skills` | **absent in iteration 1** (no skills exist). When the catalogue opens, a comma-separated list of skill names, each resolving to a directory under `.pi/skills/` |
+| `skills` | optional; one name or a comma-separated list of distinct names, each resolving to a skill under `.pi/skills/`; omit for unassigned roles |
 
 Not used: `advertise` (removed from `pi-subagents`); `contact_supervisor` in `tools` (see
 *Escalation*).
@@ -134,10 +133,11 @@ deterministic concatenation — no templating, no generation:
 <body of agents/<id>.md>                       # everything after the core frontmatter
 ```
 
-The core frontmatter (`id`, `title`, `summary`, `access`) is dropped; it has already been
-expressed as Pi fields. The body — the ten contract sections — reaches the agent unchanged.
-The manifest hash is computed over the assembled file, so `--update` behaves the same for
-assembled agents as for copied files.
+The core frontmatter (`id`, `title`, `summary`, `access`) is dropped. The ten sections are
+copied without rewriting their content, with a single blank separator before the body.
+Logical references in these bodies, such as `skills/README.md` and `quality-gates/README.md`,
+refer to their original source paths or to the same paths under `docs/agentcraft/` in the
+installed target. The manifest hashes the assembled file, so the usual `--update` rules apply.
 
 Because `systemPromptMode: replace` is set, the agent's system prompt is exactly the contract
 body plus whatever `pi-subagents` injects at run time (project context, skill instructions,
@@ -148,31 +148,33 @@ and the escalation bridge described next).
 The contracts say, neutrally, "escalate to the sponsor through the platform's channel". On
 Pi this channel is the `contact_supervisor` tool. It is **not listed in `tools`** in the
 adapters: `pi-subagents` injects the escalation instructions into the agent's prompt and
-adds `contact_supervisor` to the agent's allowlist itself through its runtime bridge
-(`intercomBridge`, the default mode). Listing it manually would duplicate the injection and
-tie the adapter to a bridge implementation detail. If a future `pi-subagents` version stops
-injecting it, add it to `tools` in every adapter and to the validator's mapping.
+adds `contact_supervisor` to the agent's allowlist when its runtime bridge is active
+(`intercomBridge`). If the bridge is unavailable, the agent should stop and report the
+blocker in its final response rather than guess or silently proceed.
 
 ## Metrics: where the `Completion report` numbers come from
 
-Responsibility (7) of the platform contract requires six measurements per agent run. On
-Pi, they are read from the **result object** that `pi-subagents` returns to the calling
-session for each subagent run:
+Responsibility (7) of the platform contract calls for per-agent-run measurements. In
+`pi-subagents` 0.91, for a single-agent asynchronous launch, read the finished run's
+`status.json` under `details.asyncDir` (see the extension's
+[observability documentation](https://github.com/nicobailon/pi-subagents/blob/main/docs/observability.md)).
+For a single-agent run, read `steps[0]`, not the top-level aggregate:
 
-| `Completion report` column | `pi-subagents` result field | Unit / note |
+| `Completion report` column | Field in `steps[0]` | Unit / note |
 |---|---|---|
-| Duration | `durationMs` | milliseconds; the report shows it as `mm:ss` |
-| Tokens | `totalTokens` | input + output tokens for the run (cache-read tokens are reported separately by the model provider when available) |
-| Cost | `totalCost` | monetary cost as computed by Pi from the provider's pricing; currency as configured in Pi (USD by default) |
+| Duration | `durationMs` | milliseconds; convert to `mm:ss` |
+| Tokens | `tokens.total` | input + output; `tokens.input` and `tokens.output` provide the split |
+| Cost | `totalCost.costUsd` | USD as reported by the extension, not a provider invoice |
 | Tool calls | `toolCount` | number of tool invocations |
 | Turns | `turnCount` | number of assistant turns |
-| Model | `model` | the model id actually used |
+| Model | `model` | resolved model; do not substitute `requestedModel` |
 
-The calling session (human or main agent) copies these values into the workflow's
-`Completion report` table after each step; agents do not collect metrics themselves. When
-a run is interrupted and no result object is produced, the row is filled with `n/a` and the
-*Notes* section of the report states that the run was interrupted. If a Pi version renames
-these fields, update this table — the core requirement does not change.
+Foreground tool results use a different shape: each `details.results` entry has `model`
+and `usage` (`input`, `output`, `cacheRead`, `cacheWrite`, `cost`, `turns`). Do not treat
+foreground `details.totalCost` as a child-level figure. Use the async source when all six
+metrics are needed. For any field missing in the available per-agent record (for example,
+a run interrupted before metrics are available), record `n/a` and explain the gap in the
+report's *Notes*. The calling session records these values; agents do not collect metrics.
 
 ## Skills on Pi
 
@@ -184,8 +186,7 @@ these fields, update this table — the core requirement does not change.
 - Skill names must be unique across **all** of `.pi/skills/` — including skills the target
   repository already had. A name clash resolves unpredictably; this is why the v1 clean-up
   below matters.
-- Iteration 1 ships no skills; the mechanism is documented so that the Skills review task
-  can enable it without touching this layer's design.
+- This iteration ships no skills, so none of the adapters lists skills.
 
 ## Upgrading from v1
 
@@ -196,12 +197,12 @@ why it matters.
 | Remove | Why |
 |---|---|
 | `.pi/agents/dev-*.md` — the two v1 agent files whose names start with `dev-` (the v1 implementer and reviewer roles) | they are replaced by `developer` and `code-reviewer`; left in place they appear as extra agents with the v1 prompts and v1 process instructions |
-| any other `.pi/agents/*.md` installed by v1 that is **not** one of the seven current ids (`analyst`, `architect`, `product-owner`, `qa-planner`, `developer`, `code-reviewer`, `qa-tester`) | same reason; v2 agents with the same id (`analyst`, `architect`, `qa-planner`, `qa-tester`) are overwritten by `--update` only if you never modified them — check the warnings in the `setup.sh` output |
-| `.pi/skills/<name>/` for every one of the 16 v1 skills (`code-review`, `codebase-design`, `diagnosing-bugs`, `domain-driven-design`, `domain-modeling`, `grill-me`, `hexagonal-architecture`, `java-code-style`, `openspec`, `rest-api-conventions`, `spring-data-jpa`, `spring-explore`, `spring-modulith-module`, `tdd`, `testing-pyramid`, `transactional-patterns`) — unless your repository uses them independently of AgentCraft | v2 ships no skills; when the reviewed catalogue arrives it will reuse some of these **names** under new group directories, and Pi skill names must be unique across `.pi/skills/`. Leftover v1 copies would clash with the new ones |
-| `docs/agentcraft/*.md` files that v2 does not install — v2 installs only `README.md` and the seven `<id>.md` from `agents/`, plus `skills/README.md`, `quality-gates/README.md`, `workflows/README.md`, `integrations/openspec/README.md`, `platforms/README.md` and `platforms/pi/README.md` (under their directory names). Everything else in `docs/agentcraft/` is v1 (the stage workflow, the findings protocol, the stage gates, the old OpenSpec note and the two v1 process notes) | they describe a fixed multi-stage process, a state file and stage-numbered gates that no longer exist; agents with `inheritProjectContext: true` may read them and follow obsolete rules |
+| other obsolete `.pi/agents/*.md` that you can identify as v1-installed | `--update` refreshes a file only with a matching manifest record and unchanged content. If no record exists, use a fresh target or manually reconcile the old file before installing |
+| `.pi/skills/<name>/` for every one of the 16 v1 skills (`code-review`, `codebase-design`, `diagnosing-bugs`, `domain-driven-design`, `domain-modeling`, `grill-me`, `hexagonal-architecture`, `java-code-style`, `openspec`, `rest-api-conventions`, `spring-data-jpa`, `spring-explore`, `spring-modulith-module`, `tdd`, `testing-pyramid`, `transactional-patterns`) — unless your repository uses them independently of AgentCraft | not shipped in this iteration; check for name conflicts when introducing new skills |
+| `docs/agentcraft/*.md` files that v2 does not install — v2 installs only `README.md` and the seven `<id>.md` from `agents/`, plus `skills/README.md`, `quality-gates/README.md`, `workflows/README.md`, `integrations/openspec/README.md`, `platforms/README.md` and `platforms/pi/README.md` (under their directory names). Identify obsolete v1 files before removing anything; other files may be user-owned | they describe a fixed multi-stage process, a state file and stage-numbered gates that no longer exist; agents with `inheritProjectContext: true` may read them and follow obsolete rules |
 | the v1 workflow state file in the repository root, if present | v2 has no state file; a stale one misleads anyone reading it |
 | your `AGENTS.md` **if** it is the unmodified v1 template | the v1 template prescribed the stage process and gate table; v2 ships a neutral template that `setup.sh` installs only when `AGENTS.md` is absent. If you customised `AGENTS.md`, keep it and delete the v1 process sections by hand |
 | `openspec/config.yaml` **if** it is the unmodified v1 file | the v1 config carried process rules; the v2 integration uses `schema: agentcraft`. `setup.sh` never overwrites this file, so replace it manually, then re-run `setup.sh` to install the schema |
 
-After clean-up, run `./setup.sh --update <target>` once more and check that
-`.pi/agentcraft-manifest` lists only current paths.
+After clean-up, run `./setup.sh --update /path/to/target-repo` once more and check the
+installed agents and any skip messages. The installer does not prune old files.

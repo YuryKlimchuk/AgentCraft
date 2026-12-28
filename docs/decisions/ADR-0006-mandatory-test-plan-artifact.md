@@ -12,12 +12,13 @@ approach has to be fixed up front rather than discovered afterwards.
 
 `test-plan.md` is a mandatory artifact:
 
-- Created by `qa-planner` before implementation and approved by the user.
+- Created by `qa-planner` before implementation and approved by the sponsor.
 - Immutable after approval; any change requires re-approval.
 - Its structure is defined in the `qa-planner` contract (`Outputs` section).
 - In OpenSpec projects it is an artifact of the custom `agentcraft` schema, using
   the standard OpenSpec mechanism: `openspec schema fork` plus a `test-plan`
-  artifact, where `tasks` requires `test-plan`.
+  artifact, where `tasks` requires `test-plan`. This dependency checks for the artifact,
+  not the sponsor's decision. Approval is an independent contract requirement.
 
 ## Consequences
 

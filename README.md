@@ -5,8 +5,8 @@
 > AgentCraft defines how they behave.**
 
 **Status: foundation release (v2, iteration 1).** Seven role contracts and the Pi
-implementation are complete and installable. Skills, quality-gate entities and workflow
-scenarios exist as documented models only — see [Status and roadmap](#status-and-roadmap).
+implementation are complete and installable. Skills, quality gates and workflows are
+models only — see [Status and roadmap](#status-and-roadmap).
 
 ## What AgentCraft is
 
@@ -34,8 +34,8 @@ keep the artifacts.**
 
 ## What it is not
 
-- **Not a runtime.** Nothing in this repository executes agents, calls models or spawns
-  processes. Installation copies files; running an agent is a direct call to your platform.
+- **Not a runtime.** Nothing in this repository executes agents or calls models.
+  Installation prepares files; running an agent is a direct call to your platform.
 - **Not an orchestrator.** AgentCraft does not chain agents, route work between them, or
   decide who runs next. A workflow is a document a human (or a platform session) reads.
 - **Not a workflow engine.** There are no state files, status banners, schedulers or
@@ -52,21 +52,20 @@ Install into a target repository with one command (downloads AgentCraft, runs `s
 removes its temporary files):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/YuryKlimchuk/AgentCraft/master/install.sh \
-  | bash -s -- /path/to/target-repo
+curl -fsSL https://raw.githubusercontent.com/YuryKlimchuk/AgentCraft/refactor/v2/install.sh \
+  | bash -s -- --ref refactor/v2 /path/to/target-repo
 ```
 
-Options: `--update` refreshes files AgentCraft installed earlier and you did not modify;
-`--ref <tag|branch|sha>` selects the AgentCraft revision (default `master`).
-
-> The default URL and `--ref master` install the **released `master`** branch. Until v2 is
-> merged into `master`, use `--ref refactor/v2` for this branch — or install from a local
-> clone of the `refactor/v2` branch.
+Options: `--update` refreshes files AgentCraft installed earlier and you did not modify.
+The example explicitly selects the v2 branch. `--ref` accepts a tag, branch or commit;
+if omitted, `install.sh` selects `master`. The bootstrap URL chooses the script itself,
+independently of the asset revision. Review the script or use a trusted local checkout
+before installing.
 
 From a local clone (offline; `setup.sh` never touches the network):
 
 ```bash
-git clone https://github.com/YuryKlimchuk/AgentCraft.git
+git clone --branch refactor/v2 https://github.com/YuryKlimchuk/AgentCraft.git
 AgentCraft/setup.sh /path/to/target-repo            # first install: additive, never overwrites
 AgentCraft/setup.sh --update /path/to/target-repo   # update unchanged AgentCraft-managed files
 ```
@@ -76,16 +75,18 @@ What appears in the target repository:
 | Path | Content | Overwrite policy |
 |---|---|---|
 | `.pi/agents/<id>.md` | the seven assembled Pi agents | managed: refreshed by `--update` if unchanged since install |
-| `.pi/skills/` | installed skills — **empty in this release** | managed |
+| `.pi/skills/` | no skill files ship in this iteration | managed |
 | `docs/agentcraft/**` | reference copies of the agent contracts, the model READMEs and the platform READMEs | managed |
 | `openspec/config.yaml`, `openspec/schemas/agentcraft/**` | OpenSpec integration (config + `agentcraft` schema) | only if absent |
 | `AGENTS.md` | a neutral template stating that AgentCraft is installed and how to invoke agents | only if absent |
 | `.pi/agentcraft-manifest`, `.pi/agentcraft-version` | SHA-256 manifest of managed files and a version stamp (commit or `unknown`, plus install timestamp) | installer metadata |
 
-`setup.sh` never deletes files, never writes through symlinks in your tree, refuses to
-install into its own source directory, and is safe to run repeatedly. Pi picks up
-`.pi/agents/*.md` automatically; ask your session to run the `architect` (or any other
-role) on a task.
+`setup.sh` never deletes user files or writes through symlinks on install paths, refuses to
+install into its own source directory, and is safe to run repeatedly. A successful rerun
+can refresh the version stamp even when installed assets are unchanged. Run one installer
+at a time and do not modify target paths during installation. A failure can leave completed
+copies installed. With `pi-subagents` enabled, Pi loads `.pi/agents/*.md`; ask your session
+to run the `architect` (or any other role) on a task.
 
 ## How it works
 
@@ -114,7 +115,7 @@ contract: id, title, summary, access     Pi frontmatter only: name, description,
 
 - **Skills are assigned by name**, only in the platform adapter, with inheritance disabled —
   an agent gets exactly the skills listed for it and nothing from the target repository.
-  No skills ship in this release, so every agent currently receives none.
+  No skills ship in this iteration.
 - **Escalation is neutral in the core** ("escalate to the sponsor through the platform's
   channel"); the platform README says how the channel is provided.
 
@@ -123,7 +124,7 @@ contract: id, title, summary, access     Pi frontmatter only: name, description,
 | Component | Responsibility | Where | Status in this release |
 |---|---|---|---|
 | **Agents** | the platform-independent contract of each role | [`agents/`](agents/README.md) | **ready** — 7 contracts |
-| **Skills** | reusable instruction packages attached to roles by name | [`skills/`](skills/README.md) | **model only** — layout, format and assignment rule; no skills shipped |
+| **Skills** | reusable instruction packages attached to roles by name | [`skills/`](skills/README.md) | **model only** — no skills shipped |
 | **Quality Gates** | named, evidence-based checks that close a workflow step | [`quality-gates/`](quality-gates/README.md) | **model only** — fields, statuses, system rules, findings format; no gate entities |
 | **Workflows** | written scenarios: which roles, in which order, with which gates and human checkpoints | [`workflows/`](workflows/README.md) | **model only** — scenario contract and `Completion report`; no scenario files |
 | **Integrations** | optional hooks into the tools that keep a project's change artifacts, using those tools' native mechanisms | [`integrations/openspec/`](integrations/openspec/README.md) | **OpenSpec ready** — config + custom `agentcraft` schema with `test-plan`; not verified against a running `openspec` CLI |
@@ -141,7 +142,7 @@ and `Forbidden Actions` are in its file.
 | [`product-owner`](agents/product-owner.md) | product framing, market view, MVP scope, prioritisation with reasoning, business acceptance | make technical decisions, touch code, write technical requirements, change agreed goals silently, accept on the sponsor's behalf | `write-docs` |
 | [`qa-planner`](agents/qa-planner.md) | independent assessment of requirements and design, `test-plan.md` with full traceability, stability of the approved plan | design the solution, write code or test code, approve on the sponsor's behalf, change an approved plan in place, weaken coverage | `write-docs` |
 | [`developer`](agents/developer.md) | implementation per the approved design, automated tests from `test-plan.md`, green build, truthful implementation report | change requirements or design silently, modify `test-plan.md`, weaken or skip tests, declare ready while checks fail, expand scope | `write-code` |
-| [`code-reviewer`](agents/code-reviewer.md) | review verdict, located and classified findings, conformance to design and scope, truthfulness of the implementation report | create or modify any file, run mutating commands, execute the test plan, re-design, approve an unseen-green build | `read-only` |
+| [`code-reviewer`](agents/code-reviewer.md) | review verdict, located and classified findings, conformance to design and scope, truthfulness of the implementation report | edit project files, write outside disposable build outputs and caches, execute the test plan, redesign, approve a build without evidence | `read-only` |
 | [`qa-tester`](agents/qa-tester.md) | execution of every scenario in `test-plan.md`, per-scenario report with evidence, reproducible defects, verdict, traceability closure | modify production or test code, modify `test-plan.md`, skip scenarios, reinterpret expected results, decide a failure is acceptable | `read-only` |
 
 `test-plan.md` is a mandatory artifact: the QA planner writes it before implementation, the
@@ -153,7 +154,8 @@ structure is defined in the [`qa-planner`](agents/qa-planner.md) contract.
 Principles fixed by the models:
 
 - **Gates block.** A workflow step is complete only when every mandatory gate attached to it
-  is `PASSED`. Producing the output is necessary, not sufficient.
+  is satisfied or has an explicit human waiver. `PASSED` and a permitted, justified
+  `NOT_APPLICABLE` satisfy a gate. Producing the output is necessary, not sufficient.
 - **Four statuses**: `PASSED`, `FAILED`, `BLOCKED`, `NOT_APPLICABLE` — the last only where
   the gate explicitly allows it and the reason is recorded. Absence of a check is not
   success; a verdict without evidence is `FAILED`.
@@ -180,9 +182,9 @@ tool and work with or without one.
 **OpenSpec** ([`integrations/openspec/`](integrations/openspec/README.md)) ships a
 `config.yaml` selecting a custom schema, and the schema itself: `agentcraft`, a fork of
 OpenSpec's `spec-driven` schema that adds a `test-plan` artifact between `design` and
-`tasks`. Because `tasks` requires `test-plan`, OpenSpec enforces the same order the
-`qa-planner` contract prescribes — plan verification before implementation. `setup.sh`
-installs the config and schema only when they are absent and never overwrites them.
+`tasks`. The schema requires the plan artifact before `tasks`; it does not verify sponsor
+approval. Approval before implementation remains a requirement of the `qa-planner`
+contract. `setup.sh` installs the config and schema files only where absent.
 
 Status: implemented, **not verified against a running `openspec` CLI** in this environment
 — the config and schema were written against the upstream documentation.
@@ -209,7 +211,7 @@ core is never touched. Steps: [`platforms/README.md`](platforms/README.md#how-to
 
 ```
 agents/                  core: 7 role contracts + contract format (README)
-skills/                  model: layout, SKILL.md format, assignment by name (no skills yet)
+skills/                  skill format and assignment model
 quality-gates/           model: gate fields, statuses, system rules, findings format
 workflows/               model: scenario contract, Completion report with metrics
 integrations/openspec/   README, config.yaml, schemas/agentcraft/ (schema + 5 templates)
@@ -220,7 +222,7 @@ templates/AGENTS.md      neutral AGENTS.md installed into target repositories wh
 docs/                    maintainer documentation (not installed into targets)
 setup.sh                 assembles agents and installs assets into a target (offline)
 install.sh               one-command bootstrap: download, run setup.sh, clean up
-tests/                   run.sh (entry point), validate.mjs (validator), setup/run.sh (setup regression)
+tests/                   test entry point, asset validation, installer regressions
 AGENTS.md                instructions for working on this repository
 ```
 
@@ -241,7 +243,7 @@ No external dependencies: Node.js (built-in modules only) and bash. Missing enti
 
 ## Status and roadmap
 
-**Iteration 1 (this release) — foundation:**
+**Already shipped:**
 
 - 7 role contracts with the mandatory `test-plan.md` artifact;
 - Pi implementation: adapters, assembly, `access` mapping, metrics source, upgrade notes;
@@ -251,8 +253,7 @@ No external dependencies: Node.js (built-in modules only) and bash. Missing enti
 
 **Next, in order of dependency:**
 
-1. **Skills review** — curate the skill catalogue under `skills/`, assign skills to roles by
-   name, switch on the validator's skill checks.
+1. **Open the skills catalogue** — review candidate techniques and assign skills to roles.
 2. **Quality-gate entities** — gate files with pass criteria, verifiers and evidence rules,
    referenced from workflow steps and named in the contracts' `Quality Gates` sections.
 3. **Workflow scenarios** — the first scenario files (new project, change in an existing
@@ -266,8 +267,8 @@ No external dependencies: Node.js (built-in modules only) and bash. Missing enti
   readable from its definition, never discovered at run time or inherited by accident.
 - **Platform independence.** The core carries no platform fields; the validator rejects
   them. Platforms adapt to the core, not the other way round.
-- **Verifiability.** Every rule that can be checked by a script is checked by
-  `tests/run.sh`; every gate requires evidence; every run is accounted for in time and money.
+- **Verifiability.** `tests/run.sh` checks asset consistency and installer behaviour;
+  the models require evidence for gate verdicts and per-run metrics in workflow reports.
 - **Minimalism.** Markdown and flat YAML frontmatter; deterministic concatenation instead of
   generators; no external dependencies; no scaffolding for features that do not exist yet.
 - **Separation of concerns.** Who does the work (agent), what proves it acceptable (gate),

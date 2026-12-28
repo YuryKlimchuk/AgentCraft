@@ -14,6 +14,6 @@ rules:
   design:
     - Every significant decision records alternatives and a reason.
   test-plan:
-    - The test plan is written and approved before implementation tasks begin.
+    - Obtain explicit sponsor approval of the test plan before implementation; artifact presence does not establish approval.
   tasks:
     - Every task is a checkable checklist item and traces to a requirement or decision.

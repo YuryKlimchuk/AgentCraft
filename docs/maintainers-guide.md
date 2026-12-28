@@ -8,7 +8,7 @@ Contents:
 
 1. [Prerequisites](#1-prerequisites)
 2. [Agent contract: format and how to create an agent](#2-agent-contract-format-and-how-to-create-an-agent)
-3. [Skills: how they will arrive](#3-skills-how-they-will-arrive)
+3. [Skills: how to add and assign them](#3-skills-how-to-add-and-assign-them)
 4. [Quality gates: the model and how a gate will be created and assigned](#4-quality-gates-the-model-and-how-a-gate-will-be-created-and-assigned)
 5. [Workflows: the model and how a scenario will be created](#5-workflows-the-model-and-how-a-scenario-will-be-created)
 6. [OpenSpec integration: applying and updating the schema](#6-openspec-integration-applying-and-updating-the-schema)
@@ -23,7 +23,7 @@ Contents:
 - A clone of the repository and a green test run before you start:
 
 ```bash
-git clone https://github.com/YuryKlimchuk/AgentCraft.git
+git clone --branch refactor/v2 https://github.com/YuryKlimchuk/AgentCraft.git
 cd AgentCraft
 bash tests/run.sh          # expect: exit 0, "failed: 0" in both suites
 ```
@@ -76,19 +76,19 @@ access: <read-only | write-docs | write-code>
 4. Choose `access` by the role's outputs — reports only → `read-only`; documents →
    `write-docs`; code → `write-code` — and pick the least permissive level that still lets
    the role deliver.
-5. Write the two iteration-1 sections as required:
-   - `Assigned Skills`: state that no skills are assigned in iteration 1, link to
-     [`skills/README.md`](../skills/README.md), optionally name the kinds of skills intended.
-   - `Quality Gates`: state that gate ids come from the gate library when entities exist,
-     link to [`quality-gates/README.md`](../quality-gates/README.md), **and** list in prose the
-     checks that apply to the role's result today.
+5. Write both sections as required:
+   - `Assigned Skills`: state which skills are assigned and their purpose, or state that
+     none are assigned. Use the logical reference `skills/README.md`.
+   - `Quality Gates`: state that gate ids come from the gate library when entities exist, use
+     the logical reference `quality-gates/README.md`, **and** list the checks that apply to
+     the role's result today.
+   Keep both references in backticks rather than Markdown links: the same body is installed
+   in locations with different relative paths.
 6. Word escalation neutrally in `Failure Handling` ("escalate to the sponsor through the
    platform's channel"). Never name a platform tool, call syntax, package or path — the
-   validator's `PLATFORM_TOKENS` list in `tests/validate.mjs` is enforced on the whole core.
-7. Keep `summary` to one sentence. Commas are literal in a scalar field: the validator's
-   and Pi's flat parsers split only the list fields (`tools`, `skills`, `gates`, `agents`,
-   `human-checkpoints`, `integrations`) on commas, so a comma inside `summary` is kept
-   verbatim.
+   validator checks platform-specific tokens and frontmatter keys in the core and integrations.
+7. Keep `summary` to one sentence. Commas are literal in scalars; the validator splits
+   only list fields on commas. The adapter `description` preserves the scalar text.
 
 ### 2.2 Create the Pi adapter
 
@@ -116,8 +116,8 @@ inheritSkills: false
 ---
 ```
 
-   Do not add `advertise` (removed from `pi-subagents`), do not add `skills` while no
-   skills exist, and do not list the escalation tool in `tools` — `pi-subagents` injects it
+   Omit `advertise` and omit `skills` unless the role has assigned skills. Do not list
+   the escalation tool in `tools` — `pi-subagents` injects it
    (see *Escalation* in the Pi README).
 
 ### 2.3 Register, verify, assemble
@@ -146,11 +146,9 @@ Edit the body of `agents/<id>.md` freely within the ten sections. If you change 
 copy the new text into the adapter's `description`; if you change `access`, update `tools`
 and `acceptanceRole` from the table and the *Current assignment* row. Run `bash tests/run.sh`.
 
-## 3. Skills: how they will arrive
+## 3. Skills: how to add and assign them
 
-Reference: [`skills/README.md`](../skills/README.md). **No skills exist in this release**; the
-steps below are the procedure the model fixes for when the catalogue opens (the "Skills
-review" task).
+Reference: [`skills/README.md`](../skills/README.md). The catalogue contains only its model. Record a decision before adding or assigning skills.
 
 ### 3.1 Layout
 
@@ -188,17 +186,17 @@ recursively, so grouping is transparent.
 
 ### 3.4 Assign skills to agents
 
-1. In `platforms/pi/agents/<id>.md` add the skill names as a comma-separated list:
+1. In `platforms/pi/agents/<id>.md` add the skill names as a comma-separated list (or one
+   bare name for a single skill):
 
 ```yaml
 skills: <skill-a>, <skill-b>
 ```
 
    `inheritSkills: false` stays; the agent then receives exactly these skills.
-2. Re-read the contract's `Assigned Skills` section and adjust its prose if the intent changed.
-3. Run `bash tests/run.sh`. As soon as the first `SKILL.md` exists the validator's skill checks
-   switch from `N/A` to mandatory: `name` equals the directory, `description` is non-empty, no
-   duplicate names, every `skills:` entry in any adapter resolves, no duplicates per agent.
+2. Update the contract's `Assigned Skills` section to record the intent.
+3. Run `bash tests/run.sh`. The validator checks skill-file names and descriptions and
+   rejects unknown or duplicate assignments.
 
 ## 4. Quality gates: the model and how a gate will be created and assigned
 
@@ -208,7 +206,8 @@ in this release**; the model fixes the procedure.
 ### 4.1 The model in brief
 
 - A gate is attached to a **workflow step**; the step is complete only when every mandatory
-  gate listed for it is `PASSED` (or `NOT_APPLICABLE` where explicitly allowed).
+  gate is satisfied (`PASSED` or a permitted, justified `NOT_APPLICABLE`) or explicitly
+  waived by an authorised human. A waiver leaves the gate `FAILED`.
 - Statuses: `PASSED`, `FAILED`, `BLOCKED`, `NOT_APPLICABLE`. Absence of a check is not
   success; a verdict without evidence is `FAILED`; `BLOCKED` on a mandatory gate escalates to
   a human; only a human may waive, recorded as `WAIVED-BY-HUMAN: <who> — <why>` while the
@@ -224,6 +223,7 @@ in this release**; the model fixes the procedure.
 ---
 id: QG-<NAME>                       # upper-case name, equals the file name
 title: <title>
+category: <agent-specific | shared>
 scope: <what object is inspected>
 owner: <agent id>                   # agent-specific gates only; omit for shared gates
 verification: <descriptive | checklist | agent | automated | executable>
@@ -263,13 +263,16 @@ this release.** A workflow is a document; nothing executes it.
 ---
 id: <id>
 title: <title>
-agents: <agent ids in order of first appearance>
-gates: <gate ids referenced by any step>
-human-checkpoints: <step numbers or labels>
-integrations: <optional integration names, or empty>
+agents:
+  - <first agent id>
+gates: []
+human-checkpoints: []
+integrations: []
 ---
 ```
 
+   List agents in order of first appearance. Replace each `[]` with its list when the
+   scenario has gate references, human checkpoints or integrations.
 3. Write the body sections in order: `Purpose`, `When to use / When not to use`, `Inputs`,
    `Steps`, `Human decision points`, `Required artifacts`, `Completion criteria`,
    `Blockers and escalation`, `Completion report`.
@@ -290,8 +293,8 @@ implemented, **not verified against a running `openspec` CLI** in this environme
 
 ### 6.1 Apply in a target repository
 
-1. Prerequisites in the target: the `openspec` CLI installed and an `openspec/` root. Without
-   them the integration is simply unused; nothing breaks.
+1. Install the `openspec` CLI to use the integration. A missing `openspec/` directory does
+   not prevent AgentCraft installation; `setup.sh` creates it when needed.
 2. Run `setup.sh` (or `install.sh`). It copies, **only if absent**:
    - `integrations/openspec/config.yaml` → `openspec/config.yaml` (`schema: agentcraft`);
    - `integrations/openspec/schemas/agentcraft/schema.yaml` and `templates/*.md` →
@@ -302,7 +305,8 @@ implemented, **not verified against a running `openspec` CLI** in this environme
    directory.
 4. From then on OpenSpec's artifact chain is `proposal → {specs, design} → test-plan → tasks`
    (`specs` and `design` both require `proposal`); because `tasks` requires `test-plan`, the
-   plan must exist before implementation tasks.
+   plan artifact is a prerequisite for `tasks`. This dependency does not check sponsor
+   approval. Obtain approval separately under the role contracts before implementation.
 
 ### 6.2 Update the schema from upstream
 
@@ -312,8 +316,8 @@ implemented, **not verified against a running `openspec` CLI** in this environme
    artifact (`id: test-plan`, `generates: test-plan.md`, required by `tasks`) — it is the only
    AgentCraft addition. Keep `templates/test-plan.md` aligned with the seven sections defined
    in the `qa-planner` contract.
-3. Run `bash tests/run.sh`; the `openspec schema` check verifies the id, the generated file
-   and the `tasks → test-plan` requirement by regex (the flat parser does not read nested YAML).
+3. Run `bash tests/run.sh` to verify schema selection, the artifact graph, generated paths,
+   template references and `apply` settings in the checked-in OpenSpec assets.
 4. Verify in a scratch target that a fresh `setup.sh` run installs the new files. Already
    installed repositories are never overwritten — tell their owners to update
    `openspec/schemas/agentcraft/` by hand.
@@ -327,12 +331,13 @@ Reference: [`platforms/pi/README.md`](../platforms/pi/README.md).
 One command, no clone (downloads the chosen revision, runs `setup.sh`, deletes the download):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/YuryKlimchuk/AgentCraft/master/install.sh \
-  | bash -s -- [--ref <tag|branch|sha>] /path/to/target-repo
+curl -fsSL https://raw.githubusercontent.com/YuryKlimchuk/AgentCraft/refactor/v2/install.sh \
+  | bash -s -- --ref refactor/v2 /path/to/target-repo
 ```
 
 The one-command download runs a script fetched over HTTPS without verifying a signature;
-prefer a local clone or `AGENTCRAFT_SOURCE` when integrity matters.
+prefer a trusted, inspected local checkout. The `--ref` option selects the asset revision;
+if omitted it defaults to `master`.
 
 From a local clone (offline):
 
@@ -357,40 +362,40 @@ head -12 /path/to/target-repo/.pi/agents/architect.md
 Also present: `docs/agentcraft/**` (reference copies of the contracts, the model READMEs and
 the platform READMEs), `openspec/config.yaml` and
 `openspec/schemas/agentcraft/**` (if they were absent), `AGENTS.md` (if it was absent),
-`.pi/agentcraft-manifest`. `.pi/skills/` exists and is empty in this release.
+`.pi/agentcraft-manifest`. The installer creates `.pi/skills/`; this iteration ships no skill files.
+The version stamp can report `unknown` when the source has no Git checkout metadata.
 
 ### 7.3 Use an agent
 
-Pi discovers `.pi/agents/*.md` automatically. In a Pi session in the target repository ask
+With `pi-subagents` enabled, Pi discovers `.pi/agents/*.md`. In a Pi session in the target repository ask
 it to run a role by name on a task — `analyst`, `architect`, `product-owner`, `qa-planner`,
 `developer`, `code-reviewer`, `qa-tester`. The agent's system prompt is the contract body;
-its tools follow the `access` mapping; it has no skills yet; escalation to you goes through
+its tools follow the `access` mapping; no roles have assigned skills; escalation goes through
 the channel `pi-subagents` injects (`contact_supervisor`). Read-only roles have `bash` for
-inspection but are contractually forbidden to mutate anything, and `acceptanceRole:
-read-only` makes `pi-subagents` reject a result that reports file changes.
+inspection but must follow the contract's restrictions on writes. `acceptanceRole:
+read-only` informs automatic acceptance, not OS-level enforcement.
 
 ### 7.4 Read run metrics
 
-After each run, `pi-subagents` returns a result object; copy `durationMs`, `totalTokens`,
-`totalCost`, `toolCount`, `turnCount` and `model` into the `Completion report` table of the
-workflow you are following (one row per step). If a run is interrupted, write `n/a` and
-explain it in the report's *Notes*.
+Use the per-run sources listed in [Metrics](../platforms/pi/README.md#metrics-where-the-completion-report-numbers-come-from),
+not aggregate session totals. Record one row per execution; mark any unavailable field
+`n/a` and explain the gap in the report's *Notes*.
 
 ### 7.5 Update
 
 ```bash
 ./setup.sh --update /path/to/target-repo
 # or
-curl -fsSL https://raw.githubusercontent.com/YuryKlimchuk/AgentCraft/master/install.sh \
-  | bash -s -- --update /path/to/target-repo
+curl -fsSL https://raw.githubusercontent.com/YuryKlimchuk/AgentCraft/refactor/v2/install.sh \
+  | bash -s -- --ref refactor/v2 --update /path/to/target-repo
 ```
 
 `--update` overwrites a managed file only if its current sha256 equals the one recorded in
-`.pi/agentcraft-manifest` at the previous install. Files you edited, foreign files with the
-same name, `AGENTS.md`, `openspec/config.yaml` and the schema files are left alone; skipped
-files are listed as `skip (locally modified or foreign)`. Nothing is ever deleted — if the
-target had a v1 installation, follow *Upgrading from v1* in the Pi README to remove the old
-agents, skills and docs by hand, then run `--update` once more.
+`.pi/agentcraft-manifest`. Files you edited, foreign files with the same name, `AGENTS.md`,
+`openspec/config.yaml` and the schema files are left alone. Differing managed-path files
+without a matching manifest hash are reported as `skip (locally modified or foreign)`.
+There is no pruning — for an existing v1 installation, see *Upgrading from v1* in the Pi
+README before removing outdated AgentCraft files by hand.
 
 ## 8. Adding a new platform
 
@@ -412,14 +417,14 @@ or the platform cannot run it (document the limitation).
 3. Extend `setup.sh`: add an assembly step mirroring `assemble_agents` (adapter + newline +
    `core_body`) and an `install_tree` call for the platform's target path. Keep every
    protection: manifest hashing of assembled files, additive default, `--update` only for
-   unchanged managed files, `refuse_symlink` / `ensure_real_dir`, self-install rejection, no
-   deletions. Do not break the Pi paths.
+   unchanged managed files, checked path components, self-install rejection, and no removal
+   of user files or symlinks. Do not break the Pi paths.
 4. Extend `tests/validate.mjs`: add the platform's `access` mapping next to `ACCESS_TO_PI` and
    a layer check mirroring `checkPiLayer` (one adapter per core agent, name and description
    consistency, permissions consistent with `access`, skill references resolvable, fixed
    fields present).
 5. Extend `tests/setup/run.sh` with the new install paths: fresh install, assembly equality,
-   idempotency, `--update`, symlink refusal for any new top-level directory.
+   repeatability, `--update`, and symlink refusal at both leaf and intermediate paths.
 6. Add the platform to the table in `platforms/README.md`, to the *Platforms* section and
    *Components* table of the root `README.md`, and to the directory map in `AGENTS.md`.
 7. Run `bash tests/run.sh`.
@@ -453,7 +458,7 @@ Not part of this release, by decision; each item is picked up as its own task:
 
 | Item | Where the model already is | What the task adds |
 |---|---|---|
-| **Skills review** — curate the v1 catalogue, write new skills (test planning, product and market analysis), assign to roles | `skills/README.md`, `skills:` field in adapters, `setup.sh` skill installation, validator checks (`N/A` today) | the `skills/` content and the adapter lists |
+| **Skills catalogue** | skill model, installation and assignment validation | skill content and explicit assignment |
 | **Quality-gate entities** | `quality-gates/README.md`, frontmatter check in the validator | `QG-*.md` files, ids in workflow steps and contract `Quality Gates` sections, validator body checks |
 | **Workflow scenarios and prompt templates** | `workflows/README.md`, frontmatter check in the validator | scenario files for the four directions, entry prompt templates, cross-reference checks |
 | **`market-analyst` role** | — | only if product and market work diverge in practice |

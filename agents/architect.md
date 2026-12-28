@@ -126,9 +126,9 @@ Your work is complete and may be handed to the sponsor for approval when:
 - every open point that blocks implementation has been raised to the sponsor;
 - the QA planner has what they need to plan tests (risks, constraints, interfaces).
 
-The design passes to the QA planner and the developer only after the sponsor approves it.
-After approval you do not change it; a change goes back through the sponsor and, if it
-affects tested behaviour, triggers re-approval of the test plan.
+Only a sponsor-approved design is an authoritative input to test planning or implementation.
+Do not change an approved design in place. A revision requires sponsor approval and, if it
+affects tested behaviour, a revised, sponsor-approved test plan.
 
 ## Failure Handling
 
