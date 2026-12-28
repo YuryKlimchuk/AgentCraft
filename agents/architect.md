@@ -63,8 +63,8 @@ it, without needing you in the room.
 
 Provided to you:
 
-- the approved requirements document (task summary, scope, requirements, Acceptance
-  Criteria, assumptions) from the analyst;
+- the approved requirements from the Analyst, including expected behaviour, acceptance
+  criteria, corner cases, scope, compatibility constraints and assumptions;
 - the sponsor-agreed product brief, when it exists (goals, priorities and constraints
   that matter for design trade-offs);
 - existing architecture documentation and decision records, when they exist.

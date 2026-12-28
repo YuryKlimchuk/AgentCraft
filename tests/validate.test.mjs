@@ -442,3 +442,67 @@ test('QG-PRODUCT-BRIEF-STRUCTURE documented Bash command', async (t) => {
     verify('.', 2, /^BLOCKED\b/m);
   });
 });
+
+test('QG-REQUIREMENTS-STRUCTURE documented Bash command', async (t) => {
+  const dir = tempDir(t);
+  const gate = fs.readFileSync(path.join(ROOT, 'quality-gates/QG-REQUIREMENTS-STRUCTURE.md'), 'utf8');
+  const fences = [...gate.matchAll(/^```bash[ \t]*\r?\n([\s\S]*?)^```[ \t]*\r?$/gm)];
+  assert.equal(fences.length, 1, 'expected exactly one Bash code fence');
+  const [[, bashExample]] = fences;
+  const requirements = fs.readFileSync(path.join(ROOT, 'skills/analysis/observable-requirements/examples/requirements.md'), 'utf8');
+  const requirementsFile = 'task requirements.md';
+
+  function verify(input, status, verdict) {
+    const result = spawnSync('bash', ['--noprofile', '--norc', '-c', bashExample, '--', input], {
+      cwd: dir,
+      env: { PATH: process.env.PATH, LC_ALL: 'C' },
+      encoding: 'utf8',
+      timeout: 5000,
+    });
+    assert.ifError(result.error);
+    const output = result.stdout + result.stderr;
+    assert.equal(result.status, status, output);
+    assert.match(output, verdict);
+  }
+
+  await t.test('passes the shipped requirements without a product brief or test plan', () => {
+    write(dir, requirementsFile, requirements);
+    verify(requirementsFile, 0, /^PASSED\b/m);
+  });
+
+  const cornerCases = /^(## Corner cases\r?\n)[\s\S]*?(?=^## )/m;
+  await t.test('accepts UTF-8 prose with fixed gate labels', () => {
+    const translated = requirements.replace(cornerCases, '$1\nПри пустом вводе покажите подсказку.\n\n');
+    assert.notEqual(translated, requirements, 'fixture needs a Corner cases section');
+    write(dir, requirementsFile, translated);
+    verify(requirementsFile, 0, /^PASSED\b/m);
+  });
+
+  await t.test('accepts CRLF line endings', () => {
+    write(dir, requirementsFile, requirements.replace(/\r?\n/g, '\r\n'));
+    verify(requirementsFile, 0, /^PASSED\b/m);
+  });
+
+  const requirementRow = /^(- R-\d{2,}: )[^\r\n]+/m;
+  const criterionRow = /^(- AC-\d{2,} \[R-\d{2,}\]: )[^\r\n]+/m;
+  assert.doesNotMatch(requirements, /\b(?:R|AC)-99\b/, 'fixture must leave the added row IDs unused');
+  for (const [label, before, after] of [
+    ['an empty Corner cases section', cornerCases, '$1\n'],
+    ['duplicate requirement IDs', requirementRow, '$&\n$1Show a secondary hint after a retry.'],
+    ['duplicate acceptance criterion IDs', criterionRow, '$&\n$1On retry, a secondary hint is visible.'],
+    ['a dangling requirement reference', criterionRow, '$&\n- AC-99 [R-99]: Show a hint.'],
+    ['a requirement with no mapped acceptance criterion', requirementRow, '$&\n- R-99: Show a hint.'],
+    ['a required heading only in a fenced example', cornerCases, '~~~markdown\n$&~~~\n\n'],
+  ]) {
+    await t.test(`fails on ${label}`, () => {
+      const invalid = requirements.replace(before, after);
+      assert.notEqual(invalid, requirements, `mutation did not match: ${before}`);
+      write(dir, requirementsFile, invalid);
+      verify(requirementsFile, 1, /^FAILED\b/m);
+    });
+  }
+
+  await t.test('blocks when the requirements file is missing', () => {
+    verify('missing.md', 2, /^BLOCKED\b/m);
+  });
+});

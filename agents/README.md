@@ -18,7 +18,7 @@ the fields a specific platform needs and reuse the contract body verbatim.
 
 | id | Title | Access | One line |
 |---|---|---|---|
-| [`analyst`](analyst.md) | Analyst | `write-docs` | turns a task into verifiable requirements and Acceptance Criteria |
+| [`analyst`](analyst.md) | Analyst | `write-docs` | starts bounded tasks directly or details an agreed brief, including corner cases and acceptance criteria |
 | [`architect`](architect.md) | Architect | `write-docs` | designs the technical solution for approved requirements |
 | [`product-owner`](product-owner.md) | Product Owner | `write-docs` | writes the product brief and recommends business acceptance to the sponsor |
 | [`qa-planner`](qa-planner.md) | QA Planner | `write-docs` | independently assesses the solution and writes `test-plan.md` before implementation |

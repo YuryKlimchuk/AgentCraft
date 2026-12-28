@@ -23,6 +23,9 @@ directions planned for the first scenarios are:
 | **Bug fix** | reproduce & scope → root-cause analysis → test plan (regression first) → fix → review → verification |
 | **Work outside code** (product or market research, positioning, documentation) | product framing → analysis → review of the artifact against its goals; no developer, no code review |
 
+A bounded bug or small feature can begin with the Analyst and the sponsor's task; a
+Product Owner brief is needed only if product framing is part of the work.
+
 Any new scenario is added as a file under `workflows/` that follows the contract below. The
 agents it references already exist; the gates it references come from the gate library.
 Adding a scenario **never** requires modifying an agent contract, a gate, or the platform

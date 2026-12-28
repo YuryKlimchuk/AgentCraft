@@ -13,6 +13,14 @@ This mandatory check covers the brief's sections, scope and success-criteria tab
 requires no test plan. The sponsor judges the proposal; passing the check neither approves
 the scope nor establishes that any business outcome has been achieved.
 
+## Requirements
+
+When a requirements document is expected, the [Analyst](../agents/analyst.md) reports
+[QG-REQUIREMENTS-STRUCTURE](QG-REQUIREMENTS-STRUCTURE.md) **before sponsor approval**.
+This mandatory check covers the sections, scope boundaries and links from acceptance
+criteria to requirements. It needs no product brief, design or test plan. It cannot
+establish that the requirements are correct or that all corner cases are covered.
+
 ## Implementation handoff
 
 Use these shared checks on the same complete candidate **before independent code review

@@ -37,7 +37,7 @@ What lands in the target repository:
 | Target path | Content | Overwrite policy |
 |---|---|---|
 | `.pi/agents/<id>.md` | assembled Pi agents (see *Assembly*) | managed: updated by `--update` if unchanged since install |
-| `.pi/skills/**` | skill directories from `skills/**` — Developer and Product Owner skills | managed |
+| `.pi/skills/**` | skill directories from `skills/**` — Developer, Product Owner and Analyst skills | managed |
 | `docs/agentcraft/**` | agent contracts, machine gate definitions, model and platform READMEs | managed |
 | `openspec/config.yaml`, `openspec/schemas/agentcraft/**` | OpenSpec integration files | only if absent; never overwritten |
 | `AGENTS.md` | neutral template | only if absent; never overwritten |
@@ -180,8 +180,9 @@ report's *Notes*. The calling session records these values; agents do not collec
 
 `setup.sh` installs the gate definitions under `docs/agentcraft/quality-gates/` as
 managed reference documents. Pi does not execute them. Apply the project's regular tools
-or existing CI to the candidate. Validate the product brief before sponsor review and the
-implementation before independent review and QA. Workflow scenario files are not shipped.
+or existing CI to the candidate. Validate the product brief and requirements before each
+is submitted to the sponsor, and implementation before independent review and QA. Workflow
+scenario files are not shipped.
 
 ## Skills on Pi
 
@@ -193,8 +194,8 @@ implementation before independent review and QA. Workflow scenario files are not
 - Skill names must be unique across **all** of `.pi/skills/` — including skills the target
   repository already had. A name clash resolves unpredictably; this is why the v1 clean-up
   below matters.
-- The Developer and Product Owner adapters list skills; the other adapters omit them.
-  See the [skill catalogue](../../skills/README.md) for both profiles.
+- The Developer, Product Owner and Analyst adapters list skills; the other adapters omit
+  them. See the [skill catalogue](../../skills/README.md) for the profiles.
 
 ## Upgrading from v1
 

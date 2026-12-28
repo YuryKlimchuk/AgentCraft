@@ -4,8 +4,8 @@
 > gates and workflows you install into a repository. Your agent platform runs the agents;
 > your project tools verify the machine gates.**
 
-**Status: v2, Developer and Product Owner profiles.** Seven role contracts, the Pi
-implementation, skills for both profiles, and six machine gate definitions are installable.
+**Status: v2, Developer, Product Owner and Analyst profiles.** Seven role contracts, the Pi
+implementation, skills for these three profiles, and seven machine gate definitions are installable.
 Workflow scenarios remain model-only — see [Status and roadmap](#status-and-roadmap).
 
 ## What AgentCraft is
@@ -75,7 +75,7 @@ What appears in the target repository:
 | Path | Content | Overwrite policy |
 |---|---|---|
 | `.pi/agents/<id>.md` | the seven assembled Pi agents | managed: refreshed by `--update` if unchanged since install |
-| `.pi/skills/` | installed skills for Developer (core, Java/Spring Boot, DDD) and Product Owner | managed |
+| `.pi/skills/` | installed skills for Developer, Product Owner and Analyst | managed |
 | `docs/agentcraft/**` | agent contracts, machine gate definitions, model and platform READMEs | managed |
 | `openspec/config.yaml`, `openspec/schemas/agentcraft/**` | OpenSpec integration (config + `agentcraft` schema) | only if absent |
 | `AGENTS.md` | a neutral template stating that AgentCraft is installed and how to invoke agents | only if absent |
@@ -116,7 +116,8 @@ contract: id, title, summary, access     Pi frontmatter only: name, description,
 - **Skills are assigned by name**, only in the platform adapter, with inheritance disabled —
   an agent gets exactly the skills listed for it and nothing from the target repository.
   `developer` has core, Java/Spring Boot and domain-driven design skills; `product-owner`
-  has product discovery, markets, MVP scoping and measurement skills.
+  has product discovery, markets, MVP scoping and measurement skills; `analyst` has
+  current-behaviour, clarification, corner-case and traceability skills.
 - **Escalation is neutral in the core** ("escalate to the sponsor through the platform's
   channel"); the platform README says how the channel is provided.
 
@@ -125,8 +126,8 @@ contract: id, title, summary, access     Pi frontmatter only: name, description,
 | Component | Responsibility | Where | Status in this release |
 |---|---|---|---|
 | **Agents** | the platform-independent contract of each role | [`agents/`](agents/README.md) | **ready** — 7 contracts |
-| **Skills** | reusable instruction packages attached to roles by name | [`skills/`](skills/README.md) | **two profiles** — Developer and Product Owner; other roles unassigned |
-| **Quality Gates** | machine checks of an artifact or candidate revision | [`quality-gates/`](quality-gates/README.md) | **ready as definitions** — implementation checks and product brief structure |
+| **Skills** | reusable instruction packages attached to roles by name | [`skills/`](skills/README.md) | **three profiles** — Developer, Product Owner and Analyst; other roles unassigned |
+| **Quality Gates** | machine checks of an artifact or candidate revision | [`quality-gates/`](quality-gates/README.md) | **ready as definitions** — implementation checks, product brief and requirements structure |
 | **Workflows** | written scenarios: which roles, in which order, with which gates and human checkpoints | [`workflows/`](workflows/README.md) | **model only** — scenario contract and `Completion report`; no scenario files |
 | **Integrations** | optional hooks into the tools that keep a project's change artifacts, using those tools' native mechanisms | [`integrations/openspec/`](integrations/openspec/README.md) | **OpenSpec ready** — config + custom `agentcraft` schema with `test-plan`; not verified against a running `openspec` CLI |
 | **Platforms** | the adapter and installer for a specific agent platform | [`platforms/`](platforms/README.md) · [`platforms/pi/`](platforms/pi/README.md) | **Pi ready** — 7 adapters, assembly, `access` mapping, metrics source |
@@ -138,7 +139,7 @@ and `Forbidden Actions` are in its file.
 
 | Role | Responsible for | Does not | `access` |
 |---|---|---|---|
-| [`analyst`](agents/analyst.md) | task summary, verifiable requirements, yes/no Acceptance Criteria, explicit assumptions and open questions | design the solution, touch code, write the test plan, invent requirements, resolve scope questions by assumption | `write-docs` |
+| [`analyst`](agents/analyst.md) | direct intake of bounded tasks, detailed requirements, corner cases and yes/no acceptance criteria | design the solution, touch code, write the test plan, invent requirements, resolve scope questions by assumption | `write-docs` |
 | [`architect`](agents/architect.md) | technical design traced to requirements, decisions with alternatives, implementation breakdown, technical risks | change approved requirements, touch code, write the test plan, approve its own design, leave architectural choices to the developer | `write-docs` |
 | [`product-owner`](agents/product-owner.md) | a concise product brief, alternatives, MVP scope, priorities, and a business acceptance recommendation | make technical decisions, touch code, write technical requirements, change agreed goals silently, accept on the sponsor's behalf | `write-docs` |
 | [`qa-planner`](agents/qa-planner.md) | independent assessment of requirements and design, `test-plan.md` with full traceability, stability of the approved plan | design the solution, write code or test code, approve on the sponsor's behalf, change an approved plan in place, weaken coverage | `write-docs` |
@@ -154,8 +155,8 @@ structure is defined in the [`qa-planner`](agents/qa-planner.md) contract.
 
 Quality Gates are machine checks, not agent or human assessments. A project's build tools,
 local commands or existing CI evaluate them against a specific candidate. Evaluate
-implementation checks before independent review and QA; check the product brief's structure
-before submitting it to the sponsor. AgentCraft installs definitions; it does not run them.
+implementation checks before independent review and QA; check the product brief and
+requirements structure before submitting the respective artifact to the sponsor. AgentCraft installs definitions; it does not run them.
 
 The first gate set covers build, tests, configured style checks, and an implementation diff
 budget of 300 added plus deleted lines by default. A separate non-blocking check flags
@@ -166,6 +167,10 @@ warning decides whether a test edit is relevant.
 required sections, explicit MVP boundaries and the measurement table. It does not judge
 product value or substitute for sponsor approval. See the
 [hypothetical English Tutor brief](skills/product/business-outcomes/examples/product-brief.md).
+[`QG-REQUIREMENTS-STRUCTURE`](quality-gates/QG-REQUIREMENTS-STRUCTURE.md) checks scope,
+section presence and references between requirements and acceptance criteria. The
+[example requirements](skills/analysis/observable-requirements/examples/requirements.md)
+show a bounded bug that needs neither a product brief nor a test plan at Analyst handoff.
 
 Principles:
 
@@ -227,7 +232,7 @@ core is never touched. Steps: [`platforms/README.md`](platforms/README.md#how-to
 ```
 agents/                  core: 7 role contracts + contract format (README)
 skills/                  skill format, assignment model and role profiles
-quality-gates/           machine-gate model, implementation checks and product brief check
+quality-gates/           implementation, product brief and requirements checks
 workflows/               model: scenario contract, Completion report with metrics
 integrations/openspec/   README, config.yaml, schemas/agentcraft/ (schema + 5 templates)
 platforms/
@@ -265,7 +270,8 @@ No external dependencies: Node.js (built-in modules only) and bash. Missing enti
 - Developer skills for core implementation, [Java/Spring Boot](docs/decisions/ADR-0014-developer-java-spring-profile.md)
   and [DDD](docs/decisions/ADR-0015-developer-ddd-practices.md);
 - Product Owner skills and the [brief definition](docs/decisions/ADR-0017-product-owner-brief.md);
-- six machine gate definitions and the workflow model;
+- Analyst skills and the [requirements definition](docs/decisions/ADR-0018-analyst-requirements.md);
+- seven machine gate definitions and the workflow model;
 - OpenSpec integration with the `agentcraft` schema;
 - `setup.sh`, `install.sh`, validator and regression tests.
 

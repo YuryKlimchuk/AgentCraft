@@ -42,6 +42,21 @@ These skills are assigned to [`product-owner`](../agents/product-owner.md):
 The `business-outcomes` skill includes a short hypothetical English Tutor brief. See
 `docs/decisions/ADR-0017-product-owner-brief.md` in the source repository.
 
+## Analyst profile
+
+These skills are assigned to [`analyst`](../agents/analyst.md) for bounded tasks and for
+detailed analysis of agreed product briefs:
+
+| Skill | Technique |
+|---|---|
+| `current-behaviour-analysis` | Establish observed versus expected behaviour and regression boundaries. |
+| `requirements-clarification` | Resolve behavioural ambiguities and raise decisions to the sponsor. |
+| `observable-requirements` | Specify normal behaviour and relevant corner cases without turning them into a design. |
+| `requirement-traceability` | Keep stable references from the task to requirements and acceptance criteria. |
+
+The `observable-requirements` skill includes a hypothetical English Tutor bug example. See
+`docs/decisions/ADR-0018-analyst-requirements.md` in the source repository.
+
 ## Layout
 
 ```
@@ -157,5 +172,5 @@ Run the checks with `bash tests/run.sh`.
 
 ## What is deferred
 
-- Skills for the other five roles.
+- Skills for the other four roles.
 - Review of remaining prior skills before deciding whether to migrate them.
