@@ -1,0 +1,20 @@
+# AgentCraft OpenSpec configuration.
+# Selects the AgentCraft fork of the spec-driven schema, which adds a mandatory
+# `test-plan` artifact between design and implementation tasks.
+schema: agentcraft
+
+context: |
+  The AgentCraft team works from role contracts; keep change artifacts in the openspec/ directory.
+
+rules:
+  proposal:
+    - The Architect frames the change from the already agreed task, scope and requirements.
+  specs:
+    - The Architect represents the approved Analyst requirements and their acceptance criteria without changing behaviour. Preserve their identifiers.
+  design:
+    - The Architect records the selected solution, rationale, traceability and implementation breakdown before test planning.
+  test-plan:
+    - The QA Planner writes the plan against approved requirements and design. Map technical criteria and any pre-release business criteria to numbered scenarios and record their test levels and modes. The final implementation checklist is not an input.
+    - Check the plan structure separately from scenario quality. Obtain explicit sponsor approval; artifact presence does not establish approval.
+  tasks:
+    - After plan approval, the Architect converts the design breakdown into checkable tasks and references approved automated scenarios without editing the test plan.

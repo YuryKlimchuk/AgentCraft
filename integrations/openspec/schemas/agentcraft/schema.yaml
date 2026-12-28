@@ -1,0 +1,43 @@
+name: agentcraft
+version: 1
+description: "AgentCraft change workflow — a fork of the OpenSpec spec-driven schema that adds a mandatory test-plan artifact before implementation tasks."
+
+apply:
+  requires: [tasks]
+  tracks: tasks.md
+
+artifacts:
+  - id: proposal
+    generates: proposal.md
+    description: "Why the change is needed and what it changes at a high level."
+    template: proposal.md
+    instruction: "Architect: frame the approved task, scope, capabilities, impact and non-goals without changing the product decision."
+    requires: []
+
+  - id: specs
+    generates: "specs/**/*.md"
+    description: "Requirements written as SHALL/MUST statements with WHEN/THEN scenarios."
+    template: spec.md
+    instruction: "Architect: represent approved Analyst requirements as SHALL/MUST statements with observable WHEN/THEN cases. Retain the approved requirement and criterion IDs."
+    requires: [proposal]
+
+  - id: design
+    generates: design.md
+    description: "The technical design, requirement coverage, decisions and implementation breakdown."
+    template: design.md
+    instruction: "Architect: document the chosen implementation, trace it to requirements, and include the proposed breakdown before test planning."
+    requires: [proposal]
+
+  - id: test-plan
+    generates: test-plan.md
+    description: "The agreed definition of what will be verified, written before implementation."
+    template: test-plan.md
+    instruction: "QA Planner: write the test plan from approved requirements and design. Give each scenario a stable ID, kind, level, mode, precondition, stimulus and observable result. Map approved technical and applicable pre-release business criteria to scenarios."
+    requires: [specs, design]
+
+  - id: tasks
+    generates: tasks.md
+    description: "The ordered implementation checklist derived from the design and test plan."
+    template: tasks.md
+    instruction: "Architect: after sponsor approval of the test plan, convert the design breakdown into checkable items and reference approved automated scenarios. Do not edit the plan."
+    requires: [specs, design, test-plan]

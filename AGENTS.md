@@ -1,140 +1,133 @@
-# AgentCraft — Project Instructions
+# Working on AgentCraft
 
-## 1. Project Overview
+Instructions for people and agents who change **this repository**. They are not the
+instructions a target repository receives — that file is [`templates/AGENTS.md`](templates/AGENTS.md).
 
-AgentCraft is an engineering methodology for AI-assisted software development.
+## What this repository is
 
-It provides reusable engineering assets for AI coding agents:
-- Development workflow and engineering principles.
-- Agent and subagent definitions.
-- Engineering Skills.
-- Quality gates and verification rules.
-- Platform configuration and templates.
+AgentCraft is a set of **definitions** of an AI agent team: role contracts, a thin adapter
+per agent platform, the models for skills, quality gates and workflows, an optional OpenSpec
+integration, and the scripts that install all of it into a target repository.
 
-AgentCraft is distributed into target repositories using a lightweight setup/update script.
+It is **not** a runtime and **not** an orchestrator. Nothing here runs agents, chains them,
+keeps state between runs, collects telemetry or manages tasks, issues or pull requests. Do
+not add code or text that does. If a change seems to need any of that, stop and raise it —
+see [`docs/architecture.md`](docs/architecture.md) for the boundaries and the reasons.
 
-Its goal is to make AI-assisted software development structured, predictable, and aligned with established engineering practices.
+## Directory map
 
-## 2. Technology Stack
+| Path | Owns | Rules |
+|---|---|---|
+| `agents/` | the platform-independent **core**: one contract per role (`<id>.md`) and the contract format (`README.md`) | no platform fields or identifiers; ten mandatory sections; see [`agents/README.md`](agents/README.md) |
+| `skills/` | the catalogue and its model: layout, `SKILL.md` format, installation, assignment by name | assigned to [Developer](docs/decisions/ADR-0014-developer-java-spring-profile.md), [Product Owner](docs/decisions/ADR-0017-product-owner-brief.md), [Analyst](docs/decisions/ADR-0018-analyst-requirements.md), [Architect](docs/decisions/ADR-0019-architect-design-profile.md), [QA Planner](docs/decisions/ADR-0020-qa-planner-test-plan.md), [QA Tester](docs/decisions/ADR-0021-qa-tester-evidence.md) and [Code Reviewer](docs/decisions/ADR-0022-code-reviewer-maintainability.md) |
+| `quality-gates/` | machine definitions for implementation, product brief, requirements, design, test-plan and QA report checks | no runner; see [`quality-gates/README.md`](quality-gates/README.md) |
+| `workflows/` | the scenario model, `Completion report` and the four scenarios approved in [ADR-0023](docs/decisions/ADR-0023-manual-workflow-library.md) | Markdown definitions only; add scenarios only after a recorded decision |
+| `integrations/openspec/` | the optional OpenSpec integration: `README.md`, `config.yaml`, `schemas/agentcraft/` | uses OpenSpec's own mechanisms; the core never references it |
+| `platforms/README.md` | the contract every platform implementation must satisfy | — |
+| `platforms/pi/` | the Pi implementation: `README.md` (install, `access` mapping, assembly, metrics) and `agents/<id>.md` (frontmatter-only adapters) | one adapter per core agent; `description` equals the core `summary` verbatim |
+| `templates/AGENTS.md` | the neutral `AGENTS.md` installed into a target repository when it has none | must not prescribe a process |
+| `setup.sh` | assembles agents (Pi frontmatter + contract body) and installs assets into a target | offline; additive; manifest-driven `--update`; symlink-safe; never deletes |
+| `install.sh` | one-command bootstrap: download (or `AGENTCRAFT_SOURCE`), run `setup.sh`, clean up | the only script that touches the network |
+| `tests/` | `run.sh` (entry point), asset validation and regression checks, `setup/run.sh` (setup and install regression) | no external dependencies |
+| `docs/` | maintainer documentation; not installed into targets | [`architecture.md`](docs/architecture.md), [`maintainers-guide.md`](docs/maintainers-guide.md), [`tests.md`](docs/tests.md), [`decisions/`](docs/decisions/) |
+| `README.md` | positioning, quick start, components, team, status | every statement must be true for the current commit |
 
-AgentCraft is built primarily around the following tools.
+`agents/`, `skills/`, `quality-gates/` and `workflows/` together are the **core**;
+`platforms/` adapts it. `integrations/` is separate and optional. Both the core and
+integrations are independent of any agent platform.
 
-### Pi Coding Agent
+## Language
 
-Primary AI coding platform.
+All documentation, contracts, scripts and comments are in **English**. Architectural
+decisions are recorded as ADRs under [`docs/decisions/`](docs/decisions/).
 
-https://pi.dev/
+## Before every commit
 
-### pi-subagents
+```bash
+bash tests/run.sh
+```
 
-Pi extension used to provide specialized subagents.
+The run must exit `0` with `failed: 0` in both suites. `N/A` lines are expected for entity
+types that do not exist in a fixture; `FAIL` lines are not. Do not commit
+with a failing run, and do not weaken a check to make it pass — fix the asset or raise the
+disagreement.
 
-https://pi.dev/packages/pi-subagents
+The validator checks, among other things: frontmatter and required fields; the ten contract
+sections; `access` values; consistency of every Pi adapter with its core contract; relative
+Markdown links; platform tokens in the core; obsolete v1 identifiers anywhere; the OpenSpec
+schema. The setup suite installs into temporary directories and checks assembly,
+idempotency, non-destructiveness, symlink handling, `--update` and `install.sh`.
 
-AgentCraft defines agent roles, responsibilities, instructions, and capabilities. The extension provides the subagent execution and delegation mechanism.
+## How to add or change an agent
 
-Do not implement a custom subagent runtime.
+An agent is two files that must stay consistent. The full procedure, with templates, is in
+[`docs/maintainers-guide.md`](docs/maintainers-guide.md); the short version:
 
-### OpenSpec
+1. **Core contract** `agents/<id>.md`: flat frontmatter `id`, `title`, `summary`, `access`;
+   the ten `##` sections in the fixed order, each non-empty; no platform-specific tokens;
+   escalation worded neutrally. `summary` is one sentence; commas are literal in scalar
+   fields (only the list fields `tools`, `skills`, `gates`, `agents`,
+   `human-checkpoints`, `integrations` are split on commas).
+2. **Pi adapter** `platforms/pi/agents/<id>.md`: frontmatter only. `name` = `id`;
+   `description` = `summary` character for character; `tools` and `acceptanceRole` from the
+   `access` mapping table in [`platforms/pi/README.md`](platforms/pi/README.md);
+   `thinking: high`, `systemPromptMode: replace`, `inheritProjectContext: true`,
+   `inheritSkills: false`; no `advertise`; omit `skills` unless there are explicit, valid
+   assignments.
+3. Update the team tables: [`agents/README.md`](agents/README.md), the *Current assignment*
+   table in [`platforms/pi/README.md`](platforms/pi/README.md), and the *The agent team*
+   section of [`README.md`](README.md).
+4. If the role's outputs are inputs of other roles, update their `Inputs` sections.
+5. Run `bash tests/run.sh`.
 
-An integral part of the AgentCraft development workflow.
+Changing an existing contract follows the same rules; if `summary` changes, the adapter's
+`description` changes with it.
 
-https://github.com/Fission-AI/OpenSpec
+## Rules
 
-https://openspec.dev/docs
+- **The core and integrations are platform-independent.** Nothing under `agents/`, `skills/`,
+  `quality-gates/`, `workflows/` or `integrations/` may name a platform's tools, fields,
+  escalation mechanism, package, install path or metric fields. The enforced tokens and frontmatter keys
+  are defined in `tests/validate.mjs`. Platform specifics go into `platforms/<name>/`.
+- **No execution machinery anywhere.** No agent runtime, no orchestration, no workflow
+  engine, no state files, no telemetry collection, no task or pull-request management, no
+  own replacement for Pi or OpenSpec — not in scripts, not in prose that instructs agents.
+- **No external dependencies.** Scripts are bash; the validator is Node with built-in
+  modules only. No npm packages, no `yq`, no Python libraries.
+- **Storage format is Markdown plus flat YAML frontmatter** (scalars and simple lists).
+  No nested frontmatter, no DSLs, no JSON schemas, no generators; assembly is concatenation.
+- **No obsolete identifiers from v1** (its state file, process documents, stage-numbered gate
+  ids, old role names). The validator fails on them everywhere except the historical
+  documents it lists.
+- **Deferred stays deferred** until a recorded decision changes it: skills beyond the
+  seven current profiles, gates beyond the existing checks,
+  additional scenarios, prompt templates, a `market-analyst` role, `LICENSE`, CI, a `--stack`
+  option, pruning on `--update`. Do not add empty directories or scaffolding "for later".
+- **Installers stay safe.** `setup.sh` must remain additive by default, update only
+  unchanged managed files via the manifest, refuse symlinks in the user's tree, refuse
+  self-install, and never delete. New install paths need setup regression tests.
+- **Every statement in documentation is true for the current commit.** Future work is
+  described only in status and roadmap sections.
+- **Use relative links for local targets** and keep them resolvable. The validator checks
+  the documented Markdown subset. Verbatim role bodies can use the logical references
+  defined in [`agents/README.md`](agents/README.md).
 
-OpenSpec is used to manage change specifications and engineering artifacts, including Proposals, Specs, Design, and Tasks.
+Design reasoning lives in [`docs/architecture.md`](docs/architecture.md) and the decision
+records in [`docs/decisions/`](docs/decisions/). Procedures live in
+[`docs/maintainers-guide.md`](docs/maintainers-guide.md).
 
-AgentCraft defines how these artifacts are created, reviewed, and approved within the development workflow.
+## Commits
 
-## 3. Project Structure
+One logical change per commit, message in the repository's style:
 
-AgentCraft consists of:
+```
+feat: add qa-planner contract and Pi adapter
+fix: treat commas as literal in scalar frontmatter fields
+docs: describe metrics source in platforms/pi/README.md
+test: cover install.sh with a local AGENTCRAFT_SOURCE
+refactor: split install_docs out of setup.sh main flow
+chore: untrack .idea files
+```
 
-- **Methodology** — workflow, engineering principles, responsibilities, and quality gates.
-- **Agents** — specialized agent and subagent definitions.
-- **Skills** — reusable engineering knowledge and practical guidance.
-- **Platform configuration** — Pi and extension configuration.
-- **OpenSpec configuration** — instructions and templates.
-- **Setup script** — installation and updating of assets in target repositories.
-- **Templates** — generic assets distributed into target repositories (e.g., `templates/AGENTS.md`).
-- **Documentation** — project and workflow documentation.
-
-Use the established Agent Skills specification. Do not invent a custom Skills format.
-
-Keep the setup script lightweight and focused exclusively on distributing AgentCraft assets.
-
-## 4. Development Workflow
-
-The agreed workflow consists of eight stages:
-
-1. **Preparation** — task and working environment preparation.
-2. **Analyst** — requirements analysis and user approval.
-3. **Architect** — solution design and OpenSpec artifacts preparation.
-4. **QA Planning** — independent solution assessment and QA plan preparation.
-5. **Developer** — implementation and primary development checks.
-6. **Reviewer** — independent code review.
-7. **QA Testing** — actual verification of the implementation.
-8. **Finalization and Pull Request** — final checks, reporting, and PR creation.
-
-The workflow includes feedback loops for corrections and requires user approval at defined checkpoints.
-
-Detailed workflow rules and stage transitions are maintained in `docs/workflow.md`.
-
-The Orchestrator role (the leading Pi agent that coordinates the stages) and stage-by-stage delegation rules are defined in `docs/orchestrator.md`.
-
-## 5. Quality Assurance
-
-Prefer deterministic, programmatic verification over relying on AI agents to evaluate their own work.
-
-Use automated tests, static analysis, linters, schema validation, and other executable checks wherever practical.
-
-AI-based engineering judgment and human approval are used where properties cannot be reliably verified by code.
-
-Keep implementation, code review, and QA testing as separate responsibilities.
-
-Quality Gates must define explicit, verifiable conditions for workflow transitions. An agent's declaration that its work is complete is not sufficient proof of quality.
-
-## 6. Working Principles
-
-- **User approval:** Significant methodology and architecture decisions require explicit approval.
-- **Simplicity:** Prefer the simplest solution that meets the requirements.
-- **Incremental development:** Make changes in small, reviewable steps.
-- **Clear responsibilities:** Every agent must have a defined scope and expected output.
-- **Traceability:** Maintain consistency between requirements, design, implementation, and verification.
-- **Independent verification:** Separate implementation from review and testing.
-- **No premature complexity:** Do not introduce abstractions or infrastructure without a demonstrated need.
-- **Consistent documentation:** Keep related instructions and configuration aligned.
-
-## 7. Scope Boundaries
-
-AgentCraft is a methodology and a collection of reusable configuration assets, not a standalone software platform.
-
-Do not introduce:
-- Backend applications or services.
-- Databases.
-- Workflow orchestration engines.
-- Custom agent execution or delegation runtimes.
-- Heavy executable infrastructure.
-- Premature abstractions for supporting other AI coding platforms.
-
-Pi and its extensions provide agent execution capabilities. OpenSpec provides specification management.
-
-The only planned executable component is the lightweight setup/update script.
-
-Pi is the primary target platform. Supporting other platforms is not an initial goal.
-
-## 8. Collaboration and Development
-
-The user owns the methodology and makes final decisions about its direction.
-
-Before implementing significant changes:
-- Review the existing documentation and repository structure.
-- Discuss unresolved methodological decisions.
-- Explain relevant trade-offs.
-- Do not silently change agreed responsibilities or workflow stages.
-- Do not implement speculative features without approval.
-
-Prefer updating existing assets over creating duplicate instructions.
-
-Keep all changes consistent with the agreed scope and principles of AgentCraft.
+Prefixes: `feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`; an optional scope in
+parentheses (`fix(test): …`) is fine. Run `bash tests/run.sh` before committing.

@@ -1,44 +1,28 @@
-<!-- AgentCraft workflow (installed by setup.sh) -->
-# Project Instructions
+# Agent instructions
 
-This repository follows the **AgentCraft** development workflow for AI-assisted software development.
+AgentCraft is installed in this repository: a portable set of AI agent role definitions
+that your agent platform runs.
 
-## Workflow
+## Where AgentCraft lives
 
-Development follows eight stages coordinated by the Orchestrator (the leading coding agent):
+- `.pi/agents/` — the installed agent definitions (one file per role).
+- `.pi/skills/` — installed skills for all seven roles.
+- `docs/agentcraft/` — reference copies of the role contracts and of the quality-gate,
+  workflow scenarios, skills and OpenSpec integration documentation, including the machine gate
+  definitions under `docs/agentcraft/quality-gates/`.
 
-1. Preparation
-2. Analyst
-3. Architect
-4. QA Planning
-5. Developer
-6. Reviewer
-7. QA Testing
-8. Finalization and Pull Request
+## Invoking an agent
 
-- Stage details and transitions: `docs/agentcraft/workflow.md`
-- Orchestrator role and delegation rules: `docs/agentcraft/orchestrator.md`
-- Quality-gate pass conditions: `docs/agentcraft/quality-gates.md`
-- Current workflow position: `.pi/agentcraft-state.md` (maintained by the Orchestrator)
+Invoke an agent by its role name: `analyst`, `architect`, `product-owner`, `qa-planner`,
+`developer`, `code-reviewer`, `qa-tester`. The platform exposes them under those names; ask
+the session to run the role you need on a task.
 
-## Quality gates
+## Contracts
 
-| Gate | What it checks |
-|------|----------------|
-| G1 | Repository, task, and environment are ready |
-| G2 | Requirements and Acceptance Criteria are approved |
-| G3 | OpenSpec artifacts are prepared |
-| G4 | Test plan and technical solution are approved |
-| G5 | Build and primary development checks pass |
-| G6 | Independent code review passes |
-| G7 | QA passes (or user-confirmed manual verification) |
-| G8 | All stages complete, Pull Request ready |
+The full text of each role's contract is in `docs/agentcraft/agents/<id>.md`. Read the
+contract before delegating work to an agent so you know what the role is responsible for,
+what it may not do, what it produces, and how its result is checked.
 
-## Working principles
+## Project instructions
 
-- User approval at defined checkpoints; no implementation before requirements, design, and Test plan are approved.
-- Prefer deterministic, programmatic verification over self-reported "done".
-- Keep implementation, code review, and QA testing as separate responsibilities.
-- Simplicity: no premature abstractions.
-
-<!-- Add project-specific instructions below this line. -->
+Add project-specific instructions below this line.
