@@ -88,6 +88,21 @@ The `test-plan-traceability` skill includes the hypothetical English Tutor test 
 the Analyst and Architect examples. See `docs/decisions/ADR-0020-qa-planner-test-plan.md`
 in the source repository.
 
+## QA Tester profile
+
+These skills are assigned to [`qa-tester`](../agents/qa-tester.md):
+
+| Skill | Technique |
+|---|---|
+| `qa-scenario-execution` | Independently run the approved cases and report actual responses and state. |
+| `qa-test-data-and-evidence` | Use isolated, identifiable fixtures and retain concrete before/after observations. |
+| `qa-visual-verification` | Capture the actual UI state under controlled conditions, with relevant non-visual evidence. |
+| `qa-defect-reporting` | Provide reproducible expected-versus-actual findings and close the acceptance mapping. |
+
+The `qa-test-data-and-evidence` skill includes an illustrative English Tutor final report
+with synthetic inputs and visible per-scenario results. It is not evidence of a real run.
+See `docs/decisions/ADR-0021-qa-tester-evidence.md` in the source repository.
+
 ## Layout
 
 ```
@@ -203,5 +218,5 @@ Run the checks with `bash tests/run.sh`.
 
 ## What is deferred
 
-- Skills for QA Tester and Code Reviewer.
+- Skills for Code Reviewer.
 - Review of remaining prior skills before deciding whether to migrate them.

@@ -868,3 +868,195 @@ Use an in-person pilot before release.
     }
   });
 });
+
+test('QG-TEST-REPORT-STRUCTURE documented Bash command', async (t) => {
+  const dir = tempDir(t);
+  const gate = fs.readFileSync(path.join(ROOT, 'quality-gates/QG-TEST-REPORT-STRUCTURE.md'), 'utf8');
+  const fences = [...gate.matchAll(/^```bash[ \t]*\r?\n([\s\S]*?)^```[ \t]*\r?$/gm)];
+  assert.equal(fences.length, 1, 'expected exactly one Bash code fence');
+  const [[, bashExample]] = fences;
+  const planPath = path.join(ROOT, 'skills/qa-planning/test-plan-traceability/examples/test-plan.md');
+  const reportPath = path.join(ROOT, 'skills/qa-execution/qa-test-data-and-evidence/examples/lesson-reentry-report.md');
+  const plan = fs.readFileSync(planPath, 'utf8');
+  const report = fs.readFileSync(reportPath, 'utf8');
+  const inputs = ['-plan=approved.md', 'QA report.md'];
+  const passed = /^PASSED: report structure only; total=4 passed=3 failed=1 blocked=0 not-executed=0\n$/;
+  const row = (id) => new RegExp(`^\\| ${id} \\|[^\\n]*\\n`, 'm');
+  const evidence = /^- E-01: .*\n/m;
+  const finding = /^- F-01: .*\n/m;
+  const tableColumns = ['Scenario', 'Status', 'Fixture', 'Expected', 'Actual', 'Evidence', 'Finding'];
+
+  function withCell(text, id, column, value) {
+    assert.match(text, row(id));
+    const index = tableColumns.indexOf(column);
+    assert.notEqual(index, -1);
+    return text.replace(row(id), (line) => {
+      const cells = line.split('|');
+      cells[index + 1] = ` ${value} `;
+      return cells.join('|');
+    });
+  }
+
+  function verify(args, status, verdict, prelude = '') {
+    const result = spawnSync('bash', ['--noprofile', '--norc', '-c', prelude + bashExample, '--', ...args], {
+      cwd: dir,
+      env: { PATH: process.env.PATH, LC_ALL: 'C' },
+      encoding: 'utf8',
+      timeout: 5000,
+    });
+    assert.ifError(result.error);
+    const output = result.stdout + result.stderr;
+    assert.equal(result.status, status, output);
+    assert.match(output, verdict);
+  }
+
+  function verifyFiles(status, verdict, reportText = report, planText = plan) {
+    write(dir, inputs[0], planText);
+    write(dir, inputs[1], reportText);
+    verify(inputs, status, verdict);
+  }
+
+  await t.test('checks only structure even though the illustrative report records a failure and NOT MET', () => {
+    assert.match(report, /No application was run or screenshot taken/);
+    assert.match(report, /^\| S-02 \| FAIL \|.*\| E-02 \| F-01 \|$/m);
+    assert.match(report, /^\*\*NOT MET\./m);
+    verify([planPath, reportPath], 0, passed);
+    // Pinning the candidate, checking approval and assessing the verdict are external.
+    verifyFiles(0, passed, report.replace(/^Plan: .*$/m, 'Plan: v1').replace('NOT MET.', 'EXIT CRITERIA MET.'));
+  });
+
+  await t.test('the synthetic fixtures, readouts and diagram match the planned execution boundaries', () => {
+    const diagram = fs.readFileSync(path.join(path.dirname(reportPath), 'lesson-reentry-quality-data.svg'), 'utf8');
+    assert.match(diagram, /not a screenshot or real run/);
+    const fixtures = [...plan.matchAll(/^### (S-\d+): [^#]*?^Precondition: .*?(U\d+).*?(L\d+)/gm)];
+    assert.equal(fixtures.length, 4);
+    for (const [, id, learner, lesson] of fixtures) {
+      const digits = id.slice(2);
+      const result = report.match(row(id))[0];
+      assert.match(result, new RegExp(`FX-${digits}: ${learner}, ${lesson}.*\\| E-${digits} `));
+      const mapping = plan.match(new RegExp(`^- ((?:AC|RISK)-\\d+) -> ${id}$`, 'm'))[1];
+      const status = result.split('|')[2].trim();
+      assert.match(report, new RegExp(`^- ${mapping}: .*${id} ${status}`, 'm'));
+      assert.match(report, new RegExp(`^- E-${digits}: FX-${digits}\\. Before: .* After: .+`, 'm'));
+    }
+    assert.match(report, /^- E-02: .*P2, exercise 1, no answers.*After: .*P2 and P9, both exercise 1, no answers/m);
+    assert.match(report, /^- E-03: .*P3, exercise 2, answer 1 = “apple”.*After: .*P3, exercise 2, answer 1 = “apple” only/m);
+    assert.match(report, /^- E-04: .*save count 0.*After: .*LookupError, no view, save count 0/m);
+    assert.match(report, /returned view, not a rendered screen/);
+    assert.match(diagram, /After: P2 \+ P9 \(2 active rows\)/);
+    assert.match(diagram, /After: P3 \(1 active row\)/);
+  });
+
+  await t.test('accepts inline observations and external references without requiring local records', () => {
+    for (const value of ['After commit: P1 at exercise 1', '[Case 1 readout](https://example.org/run/1)',
+      '[**E\\-99**](https://example.org/run/1)']) {
+      verifyFiles(0, passed, withCell(report.replace(evidence, ''), 'S-01', 'Evidence', value));
+    }
+  });
+
+  await t.test('counts each outcome and permits explicit absence of evidence only for non-execution', () => {
+    let mixed = report;
+    for (const [id, status, fixture, actual] of [
+      ['S-03', 'BLOCKED', 'The database fixture was unavailable', 'No observation because the database was unavailable'],
+      ['S-04', 'NOT EXECUTED', 'The repository double was unavailable', 'Not attempted because the harness was withdrawn'],
+    ]) {
+      for (const [column, value] of [['Status', status], ['Fixture', fixture], ['Actual', actual], ['Evidence', 'none']]) {
+        mixed = withCell(mixed, id, column, value);
+      }
+    }
+    verifyFiles(0, /^PASSED: report structure only; total=4 passed=1 failed=1 blocked=1 not-executed=1\n$/, mixed);
+  });
+
+  await t.test('accepts UTF-8 CRLF input, no H1, and ignores fenced examples and logs', () => {
+    const crlf = (text) => text.replaceAll('\n', '\r\n');
+    const withLog = report.replace(/^# .*\n/, '')
+      .replace('## Entry criteria', '## Entry criteria\n\n````text\n## Fake heading\n```\n| S-99 | PASS |\n````')
+      .replace(/^Environment: .*$/m, 'Environment: 環境 de test isolé.');
+    verifyFiles(0, passed, crlf(withLog), crlf(plan));
+    verifyFiles(0, passed, withCell(report, 'S-01', 'Actual', 'Observed `x<y`'));
+  });
+
+  await t.test('rejects nested blocks, hidden links and encoded placeholders as narrative or observations', () => {
+    for (const value of ['1. - [a\\]b]: https://example.org', '-     Looks like exit criteria.', '-\tIndented',
+      '1) * > Quote', '- ### Unexpected', '- ~~~md', '- [ ] - [x]', '[TODO](https://example.org)',
+      '[**T**BD](https://example.org/run/1)', '<br />', '<!-- hidden -->', '<span class="note">x</span>',
+      '[](/logs)', '[readout]()', '&nbsp;', '&#160;', '&#x200B;', '&ZeroWidthSpace;', '&#84;BD', '\u2003\u2060']) {
+      verifyFiles(1, /unsupported Markdown/, report.replace(/## Exit criteria[\s\S]*/, `## Exit criteria\n\n${value}\n`));
+      const diagnostic = value.startsWith('<') ? /unsupported Markdown/ : /invalid Evidence/;
+      verifyFiles(1, diagnostic, withCell(report, 'S-01', 'Evidence', value));
+    }
+  });
+
+  for (const [label, invalid, diagnostic] of [
+    ['a missing scenario', report.replace(row('S-01'), ''), /missing scenario S-01/],
+    ['a duplicate scenario', report.replace(row('S-01'), '$&$&'), /duplicate scenario S-01/],
+    ['an unknown scenario', withCell(report, 'S-01', 'Scenario', 'S-99'), /unknown scenario S-99/],
+    ['an invalid status', withCell(report, 'S-01', 'Status', 'SKIP'), /invalid status for S-01/],
+    ['a row outside the table', report + report.match(row('S-01'))[0], /unsupported Markdown/],
+    ['a malformed table', report.replace('| Expected | Actual |', '| Actual | Expected |'), /expected column Expected/],
+    ['an embedded pipe', withCell(report, 'S-01', 'Expected', 'one \\| two'), /contiguous seven-column/],
+    ['no fixture', withCell(report, 'S-01', 'Fixture', ''), /missing or placeholder Fixture for S-01/],
+    ['no expected result', withCell(report, 'S-01', 'Expected', '- [ref]: https://example.org'), /missing or placeholder Expected/],
+    ['no actual result', withCell(report, 'S-01', 'Actual', '- [ ]'), /missing or placeholder Actual for S-01/],
+    ['no evidence', withCell(report, 'S-01', 'Evidence', ''), /missing or invalid Evidence for S-01/],
+    ['none as evidence for PASS', withCell(report, 'S-01', 'Evidence', 'none'), /missing or invalid Evidence for S-01/],
+    ['none as evidence for FAIL', withCell(report, 'S-02', 'Evidence', 'none'), /missing or invalid Evidence for S-02/],
+    ['none hidden in a link', withCell(report, 'S-01', 'Evidence', '[none](https://example.org)'), /invalid Evidence/],
+    ['a short evidence ID', withCell(report, 'S-01', 'Evidence', 'E-1'), /invalid evidence ID/],
+    ['a formatted evidence ID', withCell(report, 'S-01', 'Evidence', '`E-99`'), /invalid evidence ID/],
+    ['an escaped evidence ID', withCell(report, 'S-01', 'Evidence', '**E\\-99**'), /invalid evidence ID/],
+    ['an invisible mark in an evidence ID', withCell(report, 'S-01', 'Evidence', 'E-\u200b99'), /invalid evidence ID/],
+    ['a dangling evidence ID', withCell(report, 'S-01', 'Evidence', 'E-99'), /unknown evidence E-99 for S-01/],
+    ['a duplicate evidence record', report.replace(evidence, '$&$&'), /duplicate evidence E-01/],
+    ['evidence declared only in a fence', report.replace(evidence, '~~~md\n$&~~~\n'), /unknown evidence E-01/],
+    ['evidence in Findings', report.replace(evidence, '').replace('## Findings', '## Findings\n- E-01: Sample'), /invalid evidence/],
+    ['an empty evidence record', report.replace(evidence, '- E-01: - [x] &#160;\n'), /invalid evidence/],
+    ['no finding for FAIL', withCell(report, 'S-02', 'Finding', 'none'), /missing or invalid Finding for S-02/],
+    ['an unresolved optional finding', withCell(report, 'S-01', 'Finding', 'F-02'), /unknown finding F-02 for S-01/],
+    ['a finding with no body', report.replace(finding, '- F-01: none\n'), /invalid evidence or finding/],
+    ['a nested link definition as a finding', report.replace(finding, '- F-01: - [a\\]b]: /ref\n'), /invalid evidence or finding/],
+    ['a dangling finding', withCell(report, 'S-02', 'Finding', 'F-99'), /unknown finding F-99 for S-02/],
+    ['a duplicate finding', report.replace(finding, '$&$&'), /duplicate finding F-01/],
+    ['a finding declared only inside a fence', report.replace(finding, 'Illustrative log only.\n~~~md\n$&~~~\n'), /unknown finding F-01/],
+    ['metadata in the wrong order', report.replace(/^Candidate: /m, 'Plan: '), /invalid or missing Candidate:/],
+    ['placeholder environment metadata', report.replace(/^Environment: .*$/m, 'Environment: TBD'), /invalid or missing Environment:/],
+    ['narrative interleaved with metadata', report.replace(/^Plan: /m, 'Notes about this plan.\nPlan: '), /invalid or missing Plan:/],
+    ['an empty narrative section', report.replace(/^## Acceptance closure\n[\s\S]*?(?=^## Findings)/m,
+      '## Acceptance closure\n\n~~~md\nThis log does not count as closure.\n~~~\n\n'), /empty ## Acceptance closure/],
+    ['a fence nested under a list', report + '\n- Example log:\n  ~~~\n  log\n  ~~~\n', /unsupported Markdown/],
+    ['an indented closing fence', report + '\n~~~\nlog\n  ~~~\n', /unclosed code fence/],
+    ['an interstitial table fence', report.replace(row('S-01'), '$&~~~\nA log splits the table.\n~~~\n'), /contiguous seven-column/],
+  ]) {
+    await t.test(`fails on ${label}`, () => {
+      assert.notEqual(invalid, report, 'mutation did not match');
+      verifyFiles(1, diagnostic, invalid);
+    });
+  }
+
+  await t.test('reads IDs only from unfenced headings inside the official scenario section', () => {
+    const unknownScenario = withCell(report, 'S-01', 'Scenario', 'S-99');
+    const elsewhere = plan.replace('## Acceptance mapping', '## Acceptance mapping\n\n### S-99: Example outside scenarios');
+    const fencedScenario = plan.replace('## Acceptance mapping', '~~~md\n### S-99: Example in a fence\n~~~\n\n## Acceptance mapping');
+    for (const invalid of [elsewhere, fencedScenario]) {
+      verifyFiles(1, /unknown scenario S-99/, unknownScenario, invalid);
+    }
+  });
+
+  await t.test('blocks bad source records, invalid input bytes and missing arguments, inputs or AWK', () => {
+    verifyFiles(2, /duplicate scenario ID S-01/, report, plan.replace('### S-02:', '### S-01:'));
+    verifyFiles(2, /invalid scenario heading/, report, plan.replace('### S-02:', '### S-2:'));
+    verifyFiles(2, /duplicate Test scenarios/, report, plan.replace('## Test scenarios', '$&\n$&'));
+    verifyFiles(2, /missing Test scenarios records/, report, '');
+    verifyFiles(1, /incomplete report sections/, '');
+    verifyFiles(2, /missing Test scenarios records/, report, plan.replace('## Test scenarios', '## Examples'));
+    verifyFiles(2, /report line 1: invalid UTF-8/, Buffer.from([0xff]));
+    verifyFiles(2, /binary input/, report, Buffer.from([0]));
+    verifyFiles(0, passed);
+    fs.symlinkSync(inputs[1], path.join(dir, 'linked-report.md'));
+    for (const args of [[], [inputs[0]], ['missing.md', inputs[1]], [inputs[0], 'missing.md'],
+      [inputs[0], '.'], [inputs[0], 'linked-report.md'], [...inputs, 'extra.md']]) {
+      verify(args, 2, /^BLOCKED:/m);
+    }
+    verify(inputs, 2, /BLOCKED: unable to read or check inputs/, 'PATH=/nonexistent\n');
+  });
+});

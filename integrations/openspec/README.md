@@ -94,6 +94,11 @@ the plan, or require `tasks.md`. Supply the approved requirements and, when appl
 the approved product brief; native spec files can only substitute with equivalent machine
 evidence on the same agreed inputs. Product Owner does not author or consume the test plan.
 
+The QA Tester reports scenario outcomes and evidence separately from the OpenSpec package.
+The [QA report check](../../quality-gates/QG-TEST-REPORT-STRUCTURE.md) can check a copy of
+that report against the approved plan after execution. It does not add a schema artifact,
+modify the plan, or turn a failing scenario into a passing one.
+
 ## How to update
 
 This schema is a fork of OpenSpec's `spec-driven` schema. When OpenSpec releases a new

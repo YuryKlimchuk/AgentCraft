@@ -95,7 +95,10 @@ message** carries the verdict and evidence. Disposable verification outputs and 
 data may be written only as permitted by the role's contract. The `Required
 artifacts` section must not require a read-only agent to write a file; where the scenario
 needs their report kept, the session copies it into the step result or the `Completion
-report`.
+report`. For the QA report structure check, the caller may check a temporary copy of the
+final message against the approved plan; this does not add a tracked report artifact.
+A complete report may record failed tests. The structure check does not change scenario
+verdicts or count a visual capture as proof of non-visual behaviour.
 
 The `Completion report` summarises each machine gate's verdict and its evidence for the
 candidate. It records review and QA conclusions separately. An existing-test change warning

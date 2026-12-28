@@ -18,8 +18,8 @@ if a required suite is missing or any check fails:
 
 1. The [asset validator](../tests/validate.mjs) and its [regression fixtures](../tests/validate.test.mjs).
    The fixtures also run the documented Bash examples for the product brief, requirements,
-   design and test-plan gates against temporary inputs. They do not evaluate target project
-   documents or execute tests described by a plan.
+   design, test-plan and QA report gates against temporary inputs. They do not evaluate
+   target project documents, execute tests described by a plan, or judge visual evidence.
 2. The [setup and bootstrap regression suite](../tests/setup/run.sh).
 
 A green run exits 0: look for `failed: 0` in the validator and setup summaries and no

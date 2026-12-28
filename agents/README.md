@@ -24,7 +24,7 @@ the fields a specific platform needs and reuse the contract body verbatim.
 | [`qa-planner`](qa-planner.md) | QA Planner | `write-docs` | independently assesses risk and writes traceable scenarios in `test-plan.md` before implementation |
 | [`developer`](developer.md) | Developer | `write-code` | the only role that writes production and test code |
 | [`code-reviewer`](code-reviewer.md) | Code Reviewer | `read-only` | independent review of the implementation |
-| [`qa-tester`](qa-tester.md) | QA Tester | `read-only` | executes `test-plan.md` against the implementation and reports |
+| [`qa-tester`](qa-tester.md) | QA Tester | `read-only` | independently executes `test-plan.md` and reports fixtures, actual results and evidence |
 
 ## File format
 

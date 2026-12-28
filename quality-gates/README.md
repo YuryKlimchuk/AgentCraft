@@ -62,6 +62,15 @@ it does not define or own a private copy. [Agent contracts](../agents/README.md)
 responsibility for the work, not the order of steps. No scenario file is needed to use
 these checks.
 
+## Independent QA report
+
+After independent QA, when a [QA Tester](../agents/qa-tester.md) final report is expected,
+[QG-TEST-REPORT-STRUCTURE](QG-TEST-REPORT-STRUCTURE.md) is mandatory. The caller may check an
+unchanged temporary Markdown copy of that message against the exact approved plan. The
+check covers the report's sections, scenario rows, and local evidence and finding
+references. It is not an implementation handoff check and does not validate test quality
+or evidence, judge the outcomes, or approve the candidate.
+
 ## Inputs and evidence common to all gates
 
 - **Pin the candidate.** Identify the exact revision or reproducible snapshot including all

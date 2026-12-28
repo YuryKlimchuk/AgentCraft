@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="360" viewBox="0 0 800 360" role="img" aria-labelledby="title desc">
+  <title id="title">English Tutor: the same view can hide a duplicate</title>
+  <desc id="desc">Illustrative data only. S-02, FX-02 (U2, L2): repeat Start returns exercise 1 but changes one unanswered active row P2 to two, P2 and P9, both at exercise 1. S-03, FX-03 (U3, L3): repeat Start returns exercise 2 and keeps one active row P3 at exercise 2 with answer 1 still apple.</desc>
+  <rect width="800" height="360" rx="16" fill="#eff3f8"/>
+  <g font-family="system-ui, sans-serif" fill="#192637">
+    <text x="24" y="42" font-size="25" font-weight="700">Lesson re-entry: view vs. stored state</text>
+    <text x="24" y="72" font-size="16" fill="#42556c">Synthetic QA data · explanatory diagram, not a screenshot or real run</text>
+    <rect x="24" y="93" width="366" height="243" rx="12" fill="#fff" stroke="#d7dee8"/>
+    <rect x="410" y="93" width="366" height="243" rx="12" fill="#fff" stroke="#d7dee8"/>
+    <text x="44" y="128" font-size="19" font-weight="700" fill="#a32331">S-02 FAIL · before first answer</text>
+    <text x="430" y="128" font-size="19" font-weight="700" fill="#146046">S-03 PASS · after first answer</text>
+    <g font-size="16">
+      <text x="44" y="155" fill="#42556c">E-02 · FX-02 · Start again for U2, L2</text>
+      <text x="44" y="187">Before: P2 at exercise 1, no answers</text>
+      <text x="44" y="214">Returned view: exercise 1</text>
+      <text x="44" y="241">After: P2 + P9 (2 active rows)</text>
+      <text x="44" y="268">Both at exercise 1, no answers</text>
+      <text x="44" y="308" font-weight="700">Expected: P2 only, unchanged</text>
+      <text x="430" y="155" fill="#42556c">E-03 · FX-03 · Start again for U3, L3</text>
+      <text x="430" y="187">Before: P3 at exercise 2, “apple”</text>
+      <text x="430" y="214">Returned view: exercise 2</text>
+      <text x="430" y="241">After: P3 (1 active row)</text>
+      <text x="430" y="268">At exercise 2, answer 1 still “apple”</text>
+      <text x="430" y="308" font-weight="700">Expected: P3 only, unchanged</text>
+    </g>
+  </g>
+</svg>

@@ -4,9 +4,9 @@
 > gates and workflows you install into a repository. Your agent platform runs the agents;
 > your project tools verify the machine gates.**
 
-**Status: v2, five role profiles.** Seven role contracts, the Pi implementation, skills for
-Developer, Product Owner, Analyst, Architect and QA Planner, and nine machine gate
-definitions are installable.
+**Status: v2, six role profiles.** Seven role contracts, the Pi implementation, skills for
+Developer, Product Owner, Analyst, Architect, QA Planner and QA Tester, and ten machine
+check definitions are installable.
 Workflow scenarios remain model-only — see [Status and roadmap](#status-and-roadmap).
 
 ## What AgentCraft is
@@ -76,7 +76,7 @@ What appears in the target repository:
 | Path | Content | Overwrite policy |
 |---|---|---|
 | `.pi/agents/<id>.md` | the seven assembled Pi agents | managed: refreshed by `--update` if unchanged since install |
-| `.pi/skills/` | installed skills for Developer, Product Owner, Analyst, Architect and QA Planner | managed |
+| `.pi/skills/` | installed skills for Developer, Product Owner, Analyst, Architect, QA Planner and QA Tester | managed |
 | `docs/agentcraft/**` | agent contracts, machine gate definitions, model and platform READMEs | managed |
 | `openspec/config.yaml`, `openspec/schemas/agentcraft/**` | OpenSpec integration (config + `agentcraft` schema) | only if absent |
 | `AGENTS.md` | a neutral template stating that AgentCraft is installed and how to invoke agents | only if absent |
@@ -121,6 +121,7 @@ contract: id, title, summary, access     Pi frontmatter only: name, description,
   current-behaviour, clarification, corner-case and traceability skills; `architect` has
   design, dependency and implementation-breakdown skills. `qa-planner` has risk-based
   planning, observable scenarios, test-level selection and traceability skills.
+  `qa-tester` has scenario execution, test data, visual evidence and defect reporting skills.
 - **Escalation is neutral in the core** ("escalate to the sponsor through the platform's
   channel"); the platform README says how the channel is provided.
 
@@ -129,8 +130,8 @@ contract: id, title, summary, access     Pi frontmatter only: name, description,
 | Component | Responsibility | Where | Status in this release |
 |---|---|---|---|
 | **Agents** | the platform-independent contract of each role | [`agents/`](agents/README.md) | **ready** — 7 contracts |
-| **Skills** | reusable instruction packages attached to roles by name | [`skills/`](skills/README.md) | **five profiles** — Developer, Product Owner, Analyst, Architect and QA Planner; other roles unassigned |
-| **Quality Gates** | machine checks of an artifact or candidate revision | [`quality-gates/`](quality-gates/README.md) | **ready as definitions** — implementation checks and structure checks for the brief, requirements, design and test plan |
+| **Skills** | reusable instruction packages attached to roles by name | [`skills/`](skills/README.md) | **six profiles** — only Code Reviewer is unassigned |
+| **Quality Gates** | machine checks of an artifact or candidate revision | [`quality-gates/`](quality-gates/README.md) | **ready as definitions** — implementation checks and structure checks for the brief, requirements, design, test plan and QA report |
 | **Workflows** | written scenarios: which roles, in which order, with which gates and human checkpoints | [`workflows/`](workflows/README.md) | **model only** — scenario contract and `Completion report`; no scenario files |
 | **Integrations** | optional hooks into the tools that keep a project's change artifacts, using those tools' native mechanisms | [`integrations/openspec/`](integrations/openspec/README.md) | **OpenSpec ready** — config + custom `agentcraft` schema with `test-plan`; not verified against a running `openspec` CLI |
 | **Platforms** | the adapter and installer for a specific agent platform | [`platforms/`](platforms/README.md) · [`platforms/pi/`](platforms/pi/README.md) | **Pi ready** — 7 adapters, assembly, `access` mapping, metrics source |
@@ -148,7 +149,7 @@ and `Forbidden Actions` are in its file.
 | [`qa-planner`](agents/qa-planner.md) | risk and testability assessment, scenario design, coverage and ownership of `test-plan.md` | design the solution, write code or test code, approve on the sponsor's behalf, change an approved plan in place, weaken coverage | `write-docs` |
 | [`developer`](agents/developer.md) | implementation per the approved design, automated tests from `test-plan.md`, green build, truthful implementation report | change requirements or design silently, modify `test-plan.md`, weaken or skip tests, declare ready while checks fail, expand scope | `write-code` |
 | [`code-reviewer`](agents/code-reviewer.md) | review verdict, located and classified findings, conformance to design and scope, truthfulness of the implementation report | edit project files, write outside disposable build outputs and caches, execute the test plan, redesign, approve a build without evidence | `read-only` |
-| [`qa-tester`](agents/qa-tester.md) | execution of every scenario in `test-plan.md`, per-scenario report with evidence, reproducible defects, verdict, traceability closure | modify production or test code, modify `test-plan.md`, skip scenarios, reinterpret expected results, decide a failure is acceptable | `read-only` |
+| [`qa-tester`](agents/qa-tester.md) | independent execution of the approved plan, concrete input data and visible evidence, reproducible defects, and acceptance closure | modify production or test code, modify `test-plan.md`, skip scenarios, reinterpret expected results, decide a failure is acceptable | `read-only` |
 
 `test-plan.md` is a mandatory artifact: the QA planner writes it before implementation, the
 sponsor approves it, and after approval it changes only through a new approved version. Its
@@ -181,6 +182,13 @@ the handoff for that same task without a test plan. The
 [`QG-TEST-PLAN-STRUCTURE`](quality-gates/QG-TEST-PLAN-STRUCTURE.md) checks scenario IDs and
 coverage against approved criteria, not whether the tests have been executed. See the
 [matching test-plan example](skills/qa-planning/test-plan-traceability/examples/test-plan.md).
+After QA execution, [`QG-TEST-REPORT-STRUCTURE`](quality-gates/QG-TEST-REPORT-STRUCTURE.md)
+checks the report's scenario rows against the approved plan and resolves local evidence
+and finding IDs. A structural pass is not a QA verdict. The
+[example QA report](skills/qa-execution/qa-test-data-and-evidence/examples/lesson-reentry-report.md)
+and [before/after diagram](skills/qa-execution/qa-test-data-and-evidence/examples/lesson-reentry-quality-data.svg)
+show how a correct exercise number can hide duplicate progress. Both are illustrative,
+not evidence of a real run.
 
 Principles:
 
@@ -242,7 +250,7 @@ core is never touched. Steps: [`platforms/README.md`](platforms/README.md#how-to
 ```
 agents/                  core: 7 role contracts + contract format (README)
 skills/                  skill format, assignment model and role profiles
-quality-gates/           implementation, product brief, requirements, design and test-plan checks
+quality-gates/           implementation and document checks, including independent QA report structure
 workflows/               model: scenario contract, Completion report with metrics
 integrations/openspec/   README, config.yaml, schemas/agentcraft/ (schema + 5 templates)
 platforms/
@@ -283,7 +291,8 @@ No external dependencies: Node.js (built-in modules only) and bash. Missing enti
 - Analyst skills and the [requirements definition](docs/decisions/ADR-0018-analyst-requirements.md);
 - Architect skills and the [design profile](docs/decisions/ADR-0019-architect-design-profile.md);
 - QA Planner skills and the [test-plan profile](docs/decisions/ADR-0020-qa-planner-test-plan.md);
-- nine machine gate definitions and the workflow model;
+- QA Tester skills and the [QA evidence profile](docs/decisions/ADR-0021-qa-tester-evidence.md);
+- ten machine gate definitions and the workflow model;
 - OpenSpec integration with the `agentcraft` schema;
 - `setup.sh`, `install.sh`, validator and regression tests.
 
