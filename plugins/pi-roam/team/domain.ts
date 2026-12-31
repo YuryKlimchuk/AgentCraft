@@ -15,9 +15,10 @@ export type Instance = {
   agentInstanceId:string;roleId:string;teamId:string;sessionId:string;conversationId:string;
   revision:string;owner:number;config:Effective;phase:"pending"|"ready"|"closing"|"archived";
   submission:number|null;request:string|null;
+  history?:{action:string;at:number}[];
   deliveries?:{key:string;digest:string;submission:number|null}[];
 };
-export type Team = {schemaVersion:1;teamId:string;sessionId:string;machine:string;folder:string;members:Instance[]};
+export type Team = {schemaVersion:1|2;teamId:string;sessionId:string;machine:string;folder:string;members:Instance[]};
 export function ensure(value:unknown,reason:string):asserts value {
   if(!value) throw Error(reason);
 }

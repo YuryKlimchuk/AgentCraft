@@ -1,3 +1,4 @@
+import {parseFrontmatter} from "../../tests/frontmatter.mjs";
 import { readFileSync, readdirSync, lstatSync, realpathSync, mkdirSync, copyFileSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,15 +24,17 @@ export function compile(root: string): (Profile & {title?:string;summary?:string
     const p = path(...parts);
     check(lstatSync(p).isFile(), p);
     const raw = readFileSync(p, "utf8").replaceAll("\r\n","\n");
-    const match = /^---\n([\s\S]*?)\n---(?:\n|$)([\s\S]*)$/.exec(raw);
-    check(match, "Missing frontmatter: " + p);
-    const meta = new Map<string,string>();
-    for (const line of match[1].split("\n")) {
-      const pair = /^([\w-]+):\s*(.*)$/.exec(line);
-      check(pair && !meta.has(pair[1]), "Invalid or duplicate field: " + p);
-      meta.set(pair[1], pair[2].trim());
+    const parsed=parseFrontmatter(raw);
+    check(parsed, "Missing or malformed frontmatter: "+p);
+    const meta=new Map<string,string>();
+    for(const [key,value] of Object.entries(parsed.data)){
+      if(typeof value==="string") meta.set(key,value);
+      else if(Array.isArray(value)){
+        check(value.every(item=>typeof item==="string" && !item.includes(",")),"Invalid list item: "+p);
+        meta.set(key,value.join(","));
+      }
     }
-    return { meta, body: match[2].trim() };
+    return {meta,body:parsed.body.trim()};
   }
   const skills = new Map<string,Skill>();
   const valid = /^[a-z][a-z0-9-]*$/;

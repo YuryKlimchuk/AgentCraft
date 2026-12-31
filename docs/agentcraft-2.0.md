@@ -242,3 +242,38 @@ Workflow Engine, gate execution, GitHub Issues and PRs, Telegram, OpenSpec
 orchestration, observability infrastructure, standalone databases, separate
 web applications and other platforms are outside this phase. Keep the existing
 manual workflows and integrations independent.
+
+## Phase 2 scope
+
+[ADR-0026](decisions/ADR-0026-project-execution.md) extends the Phase 1 exclusions above for Team only. Delivery proceeds from team selection through durable task identity, decisions and gates, sequential publishing and versioned distribution. See [verification](phase-2-verification.md) for implemented scope.
+
+### Execution preview
+
+AgentCraft Team retains one active team per session. A main-conversation tool
+can propose a draft. An authenticated editor starts the task. The first
+claim binds the immediate parent workspace ID to a person and session.
+The worker publishes a new immutable revision with a no-replace filesystem
+link. Only the two latest full snapshots remain. Older generation markers
+prevent stale writers from publishing over a newer revision. These files are
+local to a single server account. Roam still stores the conversation ownership
+and native submissions.
+
+| From | Initiator and guard | Action and result |
+|---|---|---|
+| QUEUED or REWORK | Owner advances the current revision, dependencies done | PREPARING reserves a fresh role or a verified binding starts RUNNING |
+| RUNNING | Worker observes the pinned submission | Ask a question or enter VERIFYING with the exact artifact |
+| WAITING_FOR_HUMAN | Owner answers the open revision or main answers within a matching predeclared grant | Resume that conversation, return for REWORK, advance an approved revision or cancel |
+| VERIFYING | Worker runs applicable gates | REWORK on a mandatory failure, BLOCKED on missing prerequisites, proceed on success or advisory warnings |
+| BLOCKED | Owner answers a personal question | Resume only that task. Other blockers need investigation |
+| PAUSED | Owner resumes the matching revision | Restore previous status and update the open request revision |
+| Any nonterminal | Owner pauses or cancels | Record the change and stop the managed team. CANCELLED is terminal |
+| Final approval | Owner accepts the current artifact | DONE. Publishing and closing an issue remain separate |
+
+Feature and bug fix use requirements, design, test plan, implementation,
+review and QA. A separate checklist adds Architect after planning. Product
+features add the brief and evaluation. Documentation stops for human
+authorship and independent reading after Analyst discovery. Market research
+uses Product Owner discovery and an optional brief, then hands off to humans.
+See [ADR-0023](decisions/ADR-0023-manual-workflow-library.md) for all remaining
+manual obligations. A local adapter can run the packaged gate examples and
+an explicitly provisioned verifier. A generic bundle carries no runner.

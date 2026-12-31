@@ -1,4 +1,4 @@
-import { readFileSync,writeFileSync,mkdirSync,copyFileSync,lstatSync,realpathSync } from "node:fs";
+import { readdirSync,readFileSync,writeFileSync,mkdirSync,copyFileSync,lstatSync,realpathSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
@@ -54,16 +54,24 @@ export function registry(root:string,input:unknown){
     return role;
   });
 }
-export function packTeam(out:string,root=join(import.meta.dirname,"../..")){
+export function packTeam(out:string,root=join(import.meta.dirname,"../.."),runner?:import("./team/runner.ts").Runner){
   const roles=registry(root,JSON.parse(read("config.json")));
   mkdirSync(out,{mode:0o700});
   const save=(file:string,obj:unknown)=>writeFileSync(join(out,file),JSON.stringify(obj,null,2)+"\n");
-  for(const file of ["domain.ts","state.ts","schema.ts","plugin.ts","worker.ts","roam.ts","web.tsx","plugin.json","README.md"])
+  for(const file of ["batch.ts","runner.ts","repository.ts","github.ts","tasks.ts","execution.ts","gates.ts","domain.ts","state.ts","schema.ts","plugin.ts","worker.ts","roam.ts","web.tsx","plugin.json","README.md"])
     copyFileSync(join(source,file),join(out,file));
   for(const file of ["package.json","tsconfig.json"]) copyFileSync(join(import.meta.dirname,file),join(out,file));
   const pkg=JSON.parse(readFileSync(join(out,"package.json"),"utf8"));
   delete pkg.scripts;
-  save("package.json",{...pkg,name:"agentcraft-team",version:"1.0.0",description:JSON.parse(read("plugin.json")).description});
+  save("package.json",{...pkg,name:"agentcraft-team",version:JSON.parse(read("plugin.json")).version,description:JSON.parse(read("plugin.json")).description});
+  if(runner) writeFileSync(join(out,"runner.ts"),"export const runner="+JSON.stringify(runner)+";\n");
+  const gates=join(root,"quality-gates");
+  const definitions=Object.fromEntries(readdirSync(gates).filter(f=>/^QG-[A-Z-]+\.md$/.test(f)).map(f=>{
+    const path=join(gates,f);
+    ensure(lstatSync(path).isFile(),"Unsafe gate resource");
+    return [f.slice(0,-3),readFileSync(path,"utf8")];
+  }));
+  writeFileSync(join(out,"definitions.ts"),"export const definitions:Record<string,string>="+JSON.stringify(definitions)+";\n");
   save("config-v1.schema.json",Config);
   save("override-v1.schema.json",Override);
   writeFileSync(join(out,"catalog.ts"),'import type { Definition } from "./domain.ts";\nexport const roles:Definition[]='+JSON.stringify(roles)+';\n');

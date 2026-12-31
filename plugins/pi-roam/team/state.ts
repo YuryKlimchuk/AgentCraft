@@ -9,7 +9,7 @@ export function decode(json:string,session:string,roles:Definition[]):Team|null{
   let team:Team|null;
   try{team=JSON.parse(json)}catch{throw Error("Invalid bindings JSON")}
   if(team===null) return null;
-  ensure(team.schemaVersion===1,"Unsupported bindings version");
+  ensure(team.schemaVersion===1 || team.schemaVersion===2,"Unsupported bindings version");
   ensure(team.sessionId===session && text(team.teamId) && text(team.machine) && text(team.folder),"Invalid session or location");
   const rows=team.members;
   ensure(Array.isArray(rows),"Missing members");
@@ -22,13 +22,15 @@ export function decode(json:string,session:string,roles:Definition[]):Team|null{
       validId(m.owner),"Invalid member identity");
     ensure(["pending","ready","closing","archived"].includes(m.phase),"Invalid phase");
     const role=roles.find(r=>r.id===m.roleId);
-    ensure(role && text(m.revision),"Invalid role or revision");
+    ensure(text(m.roleId) && (role || m.phase==="archived") && text(m.revision),"Invalid role or revision");
     // A changed definition is never trusted for dispatch. Keep verified retirement available.
     const c=m.config;
     const change=override(c);
     ensure(text(c.provider) && text(c.model) && text(c.thinking) && c.communication &&
       c.tools && c.skills && c.mandatorySkills,"Incomplete policy");
-    if(role.revision===m.revision) resolve(role,c,change);
+    if(role && role.revision===m.revision) resolve(role,c,change);
+    if(m.history!==undefined) ensure(Array.isArray(m.history) && m.history.length<=32 &&
+      m.history.every(item=>text(item.action) && validId(item.at)),"Invalid member history");
     const deliveries=m.deliveries===undefined?[]:m.deliveries;
     ensure(Array.isArray(deliveries),"Invalid deliveries");
     unique(deliveries.map(d=>d.key),"request");

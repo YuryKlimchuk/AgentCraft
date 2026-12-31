@@ -8,7 +8,7 @@ instructions a target repository receives — that file is [`templates/AGENTS.md
 AgentCraft combines portable team definitions with a Pi Roam add-on. Read the
 [product plan](docs/agentcraft-2.0.md) and [ADR-0025](docs/decisions/ADR-0025-team-management.md)
 before working on the add-on. Keep the Worker PoC as a regression fixture. Team Management
-implementation is approved for the scope of ADR-0025. Keep the shared definitions independent
+implementation is approved for ADR-0025 and [ADR-0026](docs/decisions/ADR-0026-project-execution.md). Keep the shared definitions independent
 of Roam and derive packaged resources from the repository.
 
 ## Directory map
@@ -98,7 +98,7 @@ Changing an existing contract follows the same rules; if `summary` changes, the 
   are defined in `tests/validate.mjs`. Platform specifics go into `platforms/<name>/`.
 - **Runtime boundary.** Place team orchestration in `plugins/pi-roam/`. Use native
   Roam services and isolate SDK imports in adapter and facet code. Keep lifecycle
-  code out of the declarative core and installers. Phase 1 excludes workflow execution.
+  code out of the declarative core and installers. Keep Phase 2 execution inside Team. Exercise publishing only against disposable remotes and simulated APIs.
 - **Identity.** The current PoC is trusted-parent only. Phase 1 must bind profiles
   by runtime session and conversation before dispatch. Never infer permissions
   from names, model arguments or a conversation copied from another session.

@@ -1,3 +1,7 @@
+import {execFileSync} from "node:child_process";
+import {repository} from "../team/repository.ts";
+import type {Command} from "../team/tasks.ts";
+import type {Project} from "../team/execution.ts";
 // One installed package through the full lifecycle, using only scripted responses.
 import { SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
 import assert from "node:assert/strict";
@@ -36,9 +40,21 @@ test("Team Management on a disposable installed worker",async t=>{
     try{for(const fn of close.reverse()) await fn()}
     finally{rmSync(tmp,{recursive:true,force:true})}
   });
-  const folder=mkdirSync(join(tmp,"shared"),{recursive:true}) as FolderPath;
+  const folder=join(tmp,"shared") as FolderPath;
+  const root=mkdirSync(join(tmp,"repo"),{recursive:true})!;
+  const git=(...args:string[])=>execFileSync("git",args,{cwd:root,encoding:"utf8",stdio:["ignore","pipe","pipe"]}).trim();
+  git("init","-b","main");
+  git("config","user.name","Fixture");git("config","user.email","fixture@example.org");
+  writeFileSync(join(root,".gitignore"),"developertrue\ndeveloperfalse\n");
+  git("add",".gitignore");git("commit","-m","fixture");
+  const remote=join(tmp,"remote.git");
+  git("clone","--bare",root,remote);git("remote","add","origin",remote);
+  const repo={root,remote,base:git("rev-parse","HEAD"),baseBranch:"main",branch:"agentcraft/12",folder,paths:["result.txt"]};
+  repository(repo).prepare();
+  const verifier=join(tmp,"verify");
+  writeFileSync(verifier,'#!/bin/bash\nset -e\ncase "$1" in\nQG-BUILD) test -f result.txt;;\nQG-TESTS) grep -qx implemented result.txt;;\nQG-STYLE) git diff --check "$2" "$3";;\n*) exit 2;;\nesac\n',{mode:0o700});
   const dir=join(tmp,"package");
-  const roles=packTeam(dir);
+  const roles=packTeam(dir,undefined,{repo,verifier});
   let server=await testServer({plugins:[TEST_MODEL_PROVIDER]},ctx);
   close.push(()=>server.close(BACKGROUND_CONTEXT));
   const installed=join(server.userRoot,"agentcraft-team");
@@ -285,6 +301,14 @@ test("Team Management on a disposable installed worker",async t=>{
   const fresh=(await invoke("create")).members.filter(m=>m.phase==="ready");
   assert.equal(fresh.length,2);
   assert.ok(fresh.every(m=>m.conversationId!==a.conversationId));
+  const next=fresh.find(m=>m.roleId==="analyst")!;
+  await run(next,[input=>{
+    const messages=JSON.stringify(input.messages);
+    assert.ok(messages.includes(marker) && !messages.includes("First analyst"));
+    for(const skill of priority[0].catalog)
+      assert.equal(messages.includes(JSON.stringify(skill.body).slice(1,-1)),next.config.mandatorySkills.includes(skill.id));
+    return answer("independent");
+  }]);
   assert.ok((await invoke("archive")).members.every(m=>m.phase==="archived"));
   const bad=await invoke("create","","",{model:"agentcraft-unavailable-model"});
   assert.ok(bad.outcomes.length===2 && bad.outcomes.every(o=>o.state==="error"));
@@ -321,4 +345,115 @@ test("Team Management on a disposable installed worker",async t=>{
     assert.equal((await other.ask("ordinary session",ctx)).status,"done");
   }finally{await other.close(BACKGROUND_CONTEXT)}
   t.diagnostic("19–20 other session and missing skill switches verified");
+  h.respond([call("agentcraft_propose_task",{goal:"Estimate bot 12",criteria:"Round correctly",flow:"feature"}),answer("Draft only")]);
+  assert.equal((await h.ask("Draft the estimate task",ctx)).status,"done");
+  const proposed=await invoke("status") as View & {proposal:{goal:string}};
+  assert.equal(proposed.proposal.goal,"Estimate bot 12");
+  const execute=(cmd:Command):Promise<Project>=>h.host.root(async c=>{
+    const api=withTicks(await c.get(Management,{session:h.session}),"configure")!;
+    return JSON.parse(await api.execution(cmd,c));
+  },ctx,{principal:by});
+  h.respond([input=>{
+    const text=JSON.stringify(input.messages);
+    assert.ok(text.includes(marker) && !text.includes("First analyst"));
+    return answer(JSON.stringify({question:"Round lines or total?",options:["lines","total"],consequences:"Totals may differ"}));
+  }]);
+  let project=await execute({action:"start",version:0,goal:proposed.proposal.goal,criteria:"Round correctly",flow:"feature"});
+  const task=project.tasks[0].id;
+  const waitTask=async()=>{
+    const sub=project.tasks[0].request!.submission as SubmissionId;
+    await (await (await h.harness(ctx)).durable.submission(sub,ctx))!.wait(ctx);
+    project=await execute({action:"advance",task,version:project.revision});
+  };
+  await waitTask();
+  assert.equal(project.tasks[0].status,"WAITING_FOR_HUMAN");
+  const question=project.tasks[0].questions[0].id;
+  await h.restart(ctx);
+  assert.deepEqual(await execute({action:"inspect",version:0}),project);
+  h.respond([input=>{
+    assert.ok(JSON.stringify(input.messages).includes("total"));
+    return answer("Missing sections");
+  }]);
+  const decision:Command={action:"answer",question,task,version:project.revision,answer:"total",grounds:"Pilot"};
+  project=await execute(decision);
+  await assert.rejects(execute(decision));
+  await waitTask();
+  assert.equal(project.tasks[0].status,"REWORK",JSON.stringify(project.tasks[0].reason));
+  t.diagnostic("P03 decision persisted across restart and incomplete requirements returned");
+  const example=(path:string)=>readFileSync(join(import.meta.dirname,"../../../skills",path),"utf8");
+  const outputs=[
+    example("analysis/observable-requirements/examples/requirements.md"),
+    example("architecture/design-to-implementation/examples/design.md"),
+    example("qa-planning/test-plan-traceability/examples/test-plan.md"),
+    "Implemented fixture","APPROVE",
+    example("qa-execution/qa-test-data-and-evidence/examples/lesson-reentry-report.md")
+      .replace("| S-02 | FAIL |","| S-02 | PASS |").replace("E-02 | F-01","E-02 | none")
+      .replace(/- F-01: .*/,"No findings").replace(/## Exit criteria[\s\S]*/,"## Exit criteria\nEXIT CRITERIA MET")
+  ];
+  for(const [index,body] of outputs.entries()){
+    const item=project.tasks[0];
+    assert.equal(item.index,index,item.reason);
+    h.respond([...(index===3?[call("write",{path:"result.txt",content:"implemented"})]:[]),answer(body)]);
+    project=await execute({action:"advance",task,version:project.revision});
+    await waitTask();
+    const current=project.tasks[0];
+    assert.ok(["WAITING_FOR_HUMAN","QUEUED"].includes(current.status),JSON.stringify([index,current.status,current.reason,current.artifacts.at(-1)?.gates]));
+    if(current.status==="WAITING_FOR_HUMAN"){
+      project=await execute({action:"answer",task,question:current.questions.at(-1)!.id,version:project.revision,answer:"Approve",grounds:"Fixture review"});
+    }
+  }
+  assert.equal(project.tasks[0].status,"DONE");
+  assert.equal(project.tasks[0].bindings.length,6);
+  assert.equal(git("branch","--show-current"),"main");
+  t.diagnostic("P05 six scripted roles, document checks, candidate and sponsor decisions");
+  const firstTask=project.tasks[0];
+  const delegation={question:"Round lines or total?",options:["lines","total"],grounds:"Pilot prefers stable totals"};
+  h.respond([input=>{
+    const messages=JSON.stringify(input.messages);
+    assert.ok(messages.includes(marker) && !messages.includes("Estimate bot 12") && !messages.includes("Pilot review"));
+    return answer(JSON.stringify({...delegation,consequences:"Totals differ"}));
+  }]);
+  project=await execute({action:"start",mode:"AUTONOMOUS",version:project.revision,goal:"Estimate bot B",criteria:"Stable totals",flow:"feature",delegation});
+  const second=project.tasks[1];
+  assert.notEqual(firstTask.bindings[0].conversationId,second.bindings[0].conversationId);
+  const waitSubmission=async(id:number)=>await (await (await h.harness(ctx)).durable.submission(id as SubmissionId,ctx))!.wait(ctx);
+  await waitSubmission(second.request!.submission!);
+  h.respond([input=>{
+    assert.ok(JSON.stringify(input.messages).includes(delegation.grounds));
+    return answer(JSON.stringify({value:"total",grounds:"Avoid cumulative rounding"}));
+  },input=>{
+    assert.ok(JSON.stringify(input.messages).includes("total"));
+    return answer(JSON.stringify({question:"Change the budget?",options:["yes","no"],consequences:"Cost"}));
+  }]);
+  project=await execute({action:"advance",version:project.revision,task:second.id});
+  assert.equal(project.tasks[1].questions[0].answer?.author,"main/"+h.session);
+  await waitSubmission(project.tasks[1].request!.submission!);
+  project=await execute({action:"advance",version:project.revision,task:second.id});
+  assert.equal(project.tasks[1].status,"BLOCKED");
+  t.diagnostic("P02 P04 fresh task, main conversation answered once, further delegation denied");
+  await execute({action:"cancel",task:second.id,version:project.revision});
+  generation=(await invoke("status")).teamId;
+  await invoke("archive");
+  for(const count of [6,1]){
+    const requested=firstTask.bindings.slice(0,count).map(b=>({roleId:b.roleId}));
+    const start=performance.now();
+    let calls=0;
+    h.respond([()=>{calls++;return answer("Requirements question")}]);
+    const created:View=await h.host.root(async c=>{
+      const api=withTicks(await c.get(Management,{session:h.session}),"configure")!;
+      return JSON.parse(await api.create({roles:requested},c));
+    },ctx,{principal:by});
+    generation=created.teamId;
+    const active=created.members.filter(m=>m.phase==="ready");
+    assert.equal(active.length,count);
+    assert.equal(calls,0);
+    const sub=await submit(active[0],"Ask one requirements question");
+    await sub.wait(ctx);
+    const ms=Math.round(performance.now()-start);
+    assert.equal(calls,1);
+    await h.restart(ctx);
+    assert.deepEqual((await invoke("status")).members.map(m=>m.conversationId),active.map(m=>m.conversationId));
+    t.diagnostic("Q47 roles="+count+" firstAnswerMs="+ms+" requests="+calls+" cost=unknown");
+    await invoke("archive");
+  }
 });

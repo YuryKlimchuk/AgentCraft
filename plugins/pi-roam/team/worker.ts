@@ -1,4 +1,6 @@
-import { contribute,defineFacet,obj,str,bool,type Context } from "@earendil-works/pi-roam/v1";
+import {checkContent} from "./execution.ts";
+import {execute} from "./tasks.ts";
+import { contribute,defineFacet,obj,str,bool,oneOf,type Context } from "@earendil-works/pi-roam/v1";
 import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
   defineExtension,section,WorkerRuntime,admitBySessionAccess,hook,GenerationTask,ToolTask
@@ -9,7 +11,7 @@ import {
 import { roles } from "./catalog.ts";
 import { loader,load,prompt,ensure,member } from "./domain.ts";
 import { Management,teamPlugin } from "./plugin.ts";
-import { ownerTask,manager,readTeam,trusted,matches } from "./roam.ts";
+import { draft,ownerTask,manager,readTeam,trusted,matches } from "./roam.ts";
 
 export default defineFacet(host=>{
   let queue=Promise.resolve();
@@ -25,9 +27,10 @@ export default defineFacet(host=>{
       return job;
     };
     return {
+      execution:(cmd,c)=>run(c,ops=>execute(ops,cmd,principal,session,roles)),
       status:(_,c)=>run(c,ops=>ops.status()),
-      preflight:({roles},c)=>run(c,ops=>ops.preflight(roles)),
-      create:({roles},c)=>run(c,ops=>ops.create(roles)),
+      preflight:({roles,expected},c)=>run(c,ops=>ops.preflight(roles,expected)),
+      create:({roles,expected},c)=>run(c,ops=>ops.create(roles,expected)),
       send:({agentInstanceId,text,requestId},c)=>run(c,ops=>{
         ensure(principal.kind==="person","Person required");
         return ops.send(agentInstanceId,text,requestId,principal);
@@ -51,8 +54,22 @@ export default defineFacet(host=>{
         return answered(load(binding && matches(await api.agent(c),binding.agent.config)?binding:undefined,name));
       }
     });
+    const propose=defineTool({
+      name:"agentcraft_propose_task",direct:true,replay:"safe",
+      description:"Main conversation only. Draft a workflow and goal for owner review in Manage team. This never approves, starts or publishes work.",
+      parameters:obj({goal:str({min:1,max:8000}),criteria:str({min:1,max:4000}),
+        flow:oneOf("feature","bug-fix","documentation-only","market-research")}),
+      structuredOutputSchema:obj({saved:bool()}),
+      execute:async(input,api,c)=>{
+        const state=settings.value;
+        if(!state?.known || state.ended || state.main!==conversationKey(api.conversationId)) return answered({saved:false});
+        checkContent(JSON.stringify(input));
+        await api.commit(async tx=>{(await tx.doc(draft)).json=JSON.stringify(input)},c);
+        return answered({saved:true});
+      }
+    });
     part.contribute(HarnessPlugins,[defineExtension({
-      name:teamPlugin.id("roles"),tools:[tool],tasks:[ownerTask],
+      name:teamPlugin.id("roles"),tools:[tool,propose],tasks:[ownerTask],
       sections:[section("agentcraft_profile",async(input,c)=>{
         const binding=current(await readTeam(input.read,c,runtime.value.session,roles),conversationKey(input.conversationId));
         if(binding && matches(input.agent,binding.agent.config)) return prompt(binding);

@@ -481,6 +481,28 @@ SH
 expect_failure "archive extraction errors are reported" "could not extract" \
   env PATH="$empty_path" TMPDIR="$bootstrap_tmp" AGENTCRAFT_SOURCE= /bin/bash "$INSTALL" "$t"
 if [ -z "$(ls -A "$bootstrap_tmp")" ]; then ok "  failed extraction staging cleaned"; else bad "  extraction staging remains"; fi
+# Exercise the successful archive path with an offline tarball and real tar.
+archive_bin="$(new_target archive-bin)"
+archive_src="$(new_target archive-src)"
+cat > "$archive_src/setup.sh" <<'SH'
+#!/bin/bash
+printf '%s' archive > "$1/marker"
+SH
+chmod +x "$archive_src/setup.sh"
+tar -czf "$WORK/source.tar.gz" -C "$(dirname "$archive_src")" "$(basename "$archive_src")"
+cat > "$archive_bin/curl" <<'SH'
+#!/bin/bash
+cp "$FIXTURE_ARCHIVE" "$3"
+SH
+chmod +x "$archive_bin/curl"
+archive_target="$(new_target archive-target)"
+expect_success "archive bootstrap extracts and runs setup offline" env PATH="$archive_bin:$PATH" \
+  FIXTURE_ARCHIVE="$WORK/source.tar.gz" TMPDIR="$bootstrap_tmp" AGENTCRAFT_SOURCE= "$INSTALL" "$archive_target"
+if [ "$(cat "$archive_target/marker")" = archive ] && [ -z "$(ls -A "$bootstrap_tmp")" ]; then
+  ok "  successful archive staging cleaned"
+else
+  bad "  archive marker missing or staging remains"
+fi
 expect_failure "empty --ref is rejected before resolving the source" "--ref requires a revision" \
   env AGENTCRAFT_SOURCE="$SRC" "$INSTALL" --ref= "$t"
 
@@ -500,9 +522,16 @@ SH
   sha="$(git -C "$src_repo" rev-parse HEAD)"
   bare_repo="$(new_target git-bare)"
   git clone -q --bare "$src_repo" "$bare_repo"
+  # Apple's git shim writes xcrun_db to TMPDIR. Exercise the selected Git
+  # executable directly so staging must still be completely empty.
+  bootstrap_path="$PATH"
+  if [ "$(uname -s)" = Darwin ] && [ "$(command -v git)" = /usr/bin/git ]; then
+    actual_git="$(xcrun --find git)"
+    bootstrap_path="$(dirname "$actual_git"):$PATH"
+  fi
   t="$(new_target sha)"
   expect_success "install.sh clones a Git URL at a SHA ref" \
-    env TMPDIR="$bootstrap_tmp" AGENTCRAFT_SOURCE="file://$bare_repo" "$INSTALL" --ref "$sha" "$t"
+    env PATH="$bootstrap_path" TMPDIR="$bootstrap_tmp" AGENTCRAFT_SOURCE="file://$bare_repo" "$INSTALL" --ref "$sha" "$t"
   if [ -f "$t/marker" ] && [ -z "$(ls -A "$bootstrap_tmp")" ]; then
     ok "  SHA bootstrap ran setup and cleaned its staging"
   else

@@ -149,3 +149,13 @@ node tests/validate.mjs
 node --test tests/validate.test.mjs
 bash tests/setup/run.sh
 ```
+
+### Phase 2 checks
+
+The [validator and compiler parser](../tests/frontmatter.mjs) is shared.
+Setup now includes successful offline archive extraction. On macOS the
+SHA bootstrap fixture resolves Apple's Git launcher through xcrun before
+assigning a private TMPDIR, keeping the empty staging assertion intact.
+The [Team execution tests](../plugins/pi-roam/test/team.execution.test.ts)
+exercise both diff definitions in temporary repositories. See the
+[Phase 2 report](phase-2-verification.md) for evidence boundaries.

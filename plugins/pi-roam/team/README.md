@@ -10,7 +10,7 @@ Do not install the historic Profiles demo alongside the team plugin.
 
 1. Open a session and choose **AgentCraft: Manage team** or the **Manage team**
    header button. Refresh to load the catalog and any saved instances.
-2. Keep all seven roles selected or choose a subset. Creating the team disables
+2. Start with an empty selection under **Available Agents**. Choose only the missing roles. Creating the team disables
    Home and Project skill discovery in this session, including its main agent.
    The server validates selections before the dialog changes Skills and again
    on create. After a failure, refresh first. When nobody remains active and
@@ -18,7 +18,7 @@ Do not install the historic Profiles demo alongside the team plugin.
    instructions. Remove a new session override to resume inheritance, or
    restore the previous local values. Keep both switches off on partial success.
    After ordinary archive, restore settings manually. Check for other edits first.
-3. Choose **Create or add selected roles**. Check the runtime section for the
+3. Choose **Add selected** or confirm **Add all**. Check the runtime section for the
    actual folder, model, thinking, tools and additional callable tools. An
    existing compatible selection reuses its conversations. Deselecting a role
    leaves existing instances active. Archive to remove one.
@@ -34,7 +34,7 @@ Do not install the historic Profiles demo alongside the team plugin.
 
 ## Overrides
 
-Use an object keyed by selected role IDs. An empty object uses the packaged
+Expand Configure for each role. For Advanced, use an object keyed by selected role IDs. An empty object uses the packaged
 defaults. Provider and model strings must refer to a real configured Roam
 provider and model. Keep credentials in Roam. This example uses inherited models.
 
@@ -66,8 +66,12 @@ with a trusted runner and no secrets. No shell filtering is claimed here.
 
 ## Recovery and limits
 
-The management RPC is version 2. Install matching web and worker facets.
-Use fresh test sessions. The bindings document requires JSON schema version 1.
+The management RPC is version 3. Install matching web and worker facets.
+Use fresh test sessions. Version 2 bindings are written on the first mutation. A valid version 1
+document is copied to the session bindings-backup document in the same transaction.
+Unknown archived profiles stay inert. Each member keeps up to 64 recent delivery
+keys after new sends. Older keys are checked against native request history.
+Do not prune native submissions while a binding is live.
 Earlier unversioned documents and ambiguous identities block management.
 Preserve the document and review it with the original plugin version.
 
@@ -88,3 +92,57 @@ Team omits source examples for observable-requirements, design-to-implementation
 business-outcomes, test-plan-traceability, qa-test-data-and-evidence (report
 and diagram) and actionable-review-findings. The skill text marks each omitted
 resource. These examples have no location in the shared project.
+
+## Installing 1.1.0 in a disposable profile
+
+1. Stop outstanding work. Save the previous bundle and a consistent offline
+   copy of the disposable server and worker data, including the private
+   .agentcraft-team directory in the worker account's home. Keep these private.
+2. Place the complete generated folder as agentcraft-team directly in the
+   disposable server's user plugin root. Keep previous versions outside that
+   root. Do not copy the repository, development dependencies or demo there.
+3. In Plugins apply the change, enable AgentCraft Team and reopen the test
+   session. Check 1.1.0 in plugin.json and the dialog. Refresh must
+   succeed with the matching worker. Never load both versions at once.
+4. For rollback stop the disposable server and restore the old bundle and
+   matching pre-upgrade data together. Restart and check IDs before sending.
+   An older worker cannot read v2. The internal bindings backup alone does
+   not roll back conversations or the project journal. Preserve newer data
+   separately for reconciliation. No in-place downgrade is provided.
+
+## Project execution preview
+
+Use one trusted local test project and one session. Set Home and Project
+Skills off locally. Archive any manual team first. In the session header open
+Manage team, then Project execution and Load project. The first editor who
+starts work claims the project. Its ID is the immediate parent workspace.
+Another session sees the owning session ID for that person. Open that session
+to continue. Only its owner can inspect or change the execution record.
+The worker uses a private directory on one server with atomic hard links.
+It stores task content, answers and artifacts. Protect this account and keep
+credentials out of prompts and documents. Common credential patterns are
+rejected. This does not detect every secret or isolate native file access.
+
+Ask the main agent to use agentcraft_propose_task to draft a goal, criteria
+and workflow. Refresh, load the project and choose Use main agent draft.
+Review the fields, choose the mode, then Start task. A draft grants no
+authority. SUPERVISED waits for your answer and grounds. AUTONOMOUS can
+delegate one exact requirements question with ordered options and an owner
+rule. The main conversation selects an option and records its reasoning.
+Other questions block for the owner. Sponsor approvals stay personal.
+
+Use Check result / advance to collect an answer and start each following
+step. Continue while open polls until the next question or blocker. Closing
+the dialog ends polling. Keep this session dedicated to the task. Native messages do not record
+decisions. Use Pause to interrupt work, Resume to restore the previous
+state or Cancel task to stop permanently. After restart use Load project.
+A stopped submission may require reconciliation. Do not resend an unknown
+operation. Inspect Decisions and evidence and Completion report. The next
+task retires a completed managed generation. It cannot adopt a manual one.
+
+The default build stops coding flows before implementation because it has
+no trusted verifier or worktree policy. Documentation and research hand
+off to humans. GitHub publishing, unattended batch execution and merge are
+unavailable in the dialog. The test build supplies an isolated local
+repository and synthetic verifier. Never use that fixture as a project
+verification policy. A green document check covers structure only.

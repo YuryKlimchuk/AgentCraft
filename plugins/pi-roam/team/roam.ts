@@ -27,6 +27,14 @@ export const store=defineDoc<{json:string}>({
   kind:teamPlugin.id("bindings"),scope:"session",version:1,
   initial:()=>({json:"null"}),checkpointWhen:()=>true
 });
+export const draft=defineDoc<{json:string}>({
+  kind:teamPlugin.id("draft"),scope:"session",version:1,
+  initial:()=>({json:"null"}),checkpointWhen:()=>true
+});
+export const backup=defineDoc<{json:string}>({
+  kind:teamPlugin.id("bindings-backup"),scope:"session",version:1,
+  initial:()=>({json:"null"}),checkpointWhen:()=>true
+});
 export async function readTeam(reader:DocumentReader,c:Context,session:string,roles:Definition[]):Promise<Team|null>{
   return decode((await reader.snapshot(store,c))?.json??"null",session,roles);
 }
@@ -84,12 +92,23 @@ export function manager(session:SessionId,roles:Definition[],settings:Waiting<St
     const durable=open.durable;
     const state=()=>{const s=settings.value;checkState(s);return s};
     const read=()=>readTeam(durable,c,session,roles);
-    const update=async (m:Instance,fields:Partial<Instance>)=>{
+    const migrate=async (doc:{json:string},save:()=>Promise<{json:string}>)=>{
+      const team=decode(doc.json,session,roles);
+      if(team?.schemaVersion===1){
+        const copy=await save();
+        ensure(copy.json==="null" || copy.json===doc.json,"Conflicting migration backup");
+        copy.json=doc.json;
+        team.schemaVersion=2;
+      }
+      return team;
+    };
+    const update=async (m:Instance,fields:Partial<Instance>,action=fields.phase??(fields.submission?"submitted":"reserved"))=>{
       await durable.commit(async tx=>{
         const doc=await tx.doc(store);
-        const team=decode(doc.json,session,roles);
+        const team=await migrate(doc,()=>tx.doc(backup));
         const target=member(team,session,m.conversationId);
         ensure(target && target.agentInstanceId===m.agentInstanceId,"Stale instance");
+        fields.history=[...(target.history??[]),{action,at:Date.now()}].slice(-32);
         Object.assign(target,fields);
         doc.json=JSON.stringify(team);
       },c);
@@ -150,9 +169,9 @@ export function manager(session:SessionId,roles:Definition[],settings:Waiting<St
       const agentInstanceId=uuidv7(),teamId=uuidv7();
       const m=await durable.commit(async tx=>{
         const doc=await tx.doc(store);
-        let team=decode(doc.json,session,roles);
+        let team=await migrate(doc,()=>tx.doc(backup));
         if(!team || team.members.every(x=>x.phase==="archived"))
-          team={schemaVersion:1,teamId,sessionId:session,machine:location.machine,folder:location.folder,members:[]};
+          team={schemaVersion:2,teamId,sessionId:session,machine:location.machine,folder:location.folder,members:[]};
         ensure(team.sessionId===session && team.folder===location.folder && team.machine===location.machine,
           "Session location changed. Archive the team first.");
         ensure(!team.members.some(x=>x.roleId===role.id && x.phase!=="archived"),"Role already reserved");
@@ -161,7 +180,7 @@ export function manager(session:SessionId,roles:Definition[],settings:Waiting<St
         const raw=await tx.createConversation({ownership:{kind:"task",taskId}});
         const item:Instance={sessionId:session,agentInstanceId,roleId:role.id,teamId:team.teamId,
           conversationId:conversationKey(raw.id),owner:taskId,revision:role.revision,
-          phase:"pending",config,submission:null,request:null};
+          phase:"pending",history:[{action:"pending",at:Date.now()}],config,submission:null,request:null};
         team.members.push(item);
         doc.json=JSON.stringify(team);
         return item;
@@ -220,13 +239,15 @@ export function manager(session:SessionId,roles:Definition[],settings:Waiting<St
         }catch(e){problem??="Result unavailable: "+String(e)}
         members.push({...m,deliveries:undefined,retryKey,actual,problem,run,result});
       }
-      return JSON.stringify({outcomes,problem,sessionId:session,teamId:team?.teamId,native:native(held.value,session),
-        roles:roles.map(r=>({id:r.id,displayName:r.displayName,description:r.description,version:r.version,
-          skills:r.catalog.map(s=>s.id),settings:r.settings})),members,warning});
+      const proposal=JSON.parse((await durable.snapshot(draft,c))?.json??"null");
+      return JSON.stringify({proposal:proposal?.goal?proposal:undefined,outcomes,problem,sessionId:session,teamId:team?.teamId,native:native(held.value,session),
+        baseline:state().model,roles:roles.map(r=>({id:r.id,displayName:r.displayName,description:r.description,version:r.version,
+          notes:Object.fromEntries(r.catalog.map(s=>[s.id,s.description])),skills:r.catalog.map(s=>s.id),settings:r.settings})),members,warning});
     }
     type Selection={roleId:string;override?:Override}[];
-    async function plan(selected:Selection){
+    async function plan(selected:Selection,expected?:string){
       const current=await read();
+      ensure(expected===undefined || expected===(current?.teamId??""),"Team changed. Refresh status.");
       ensure(state().location && withTicks(open!.objects?.agent,"spawn"),"Missing spawn permission or working folder");
       if(current?.members.some(m=>m.phase!=="archived"))
         ensure(current.machine===state().location?.machine && current.folder===state().location?.folder,"Session location changed");
@@ -248,15 +269,40 @@ export function manager(session:SessionId,roles:Definition[],settings:Waiting<St
       return prior.phase==="ready" && prior.revision===role.revision && JSON.stringify(config)===JSON.stringify(prior.config);
     }
     return {
+      async consult(key:string,text:string,person:PiRoamPrincipal){
+        ensure(person.kind==="person","Owner required");
+        const main=state().main;
+        const requestId="agentcraft-decision-"+key;
+        const previous=await durable.commit(tx=>tx.submissionByRequest(conversationId(main),requestId),c);
+        const id=previous?.id??await open!.submit(main,{requestId,text,
+          author:{kind:"person",person:person.person,name:person.name}},c);
+        const submission=await durable.submission(id,c);
+        const result=await submission?.wait(c);
+        ensure(result?.status==="done" && result.answer && state().main===main,"Main decision unavailable");
+        const entry=await durable.commit(tx=>tx.entry(result.answer!),c);
+        const msg=entry?.model?.[0];
+        ensure(msg?.role==="assistant","Missing main response");
+        return msg.content.flatMap(part=>part.type==="text"?[part.text]:[]).join("");
+      },
+      project(){
+        const info=held.value?.here.info.value;
+        ensure(info?.present && info.workspace===session && info.parent,"Missing project workspace");
+        return info.parent;
+      },
+      async folder(){
+        const team=await read();
+        ensure(team && team.folder===state().location?.folder,"Missing working folder");
+        return team.folder;
+      },
       status,
-      async preflight(selected:Selection){
-        const planned=await plan(selected);
+      async preflight(selected:Selection,expected?:string){
+        const planned=await plan(selected,expected);
         for(const {prior,role,config} of planned)
           ensure(!prior || compatible(prior,role,config),"Archive the conflicting instance before creating.");
         return JSON.stringify(native(held.value,session));
       },
-      async create(selected:Selection){
-        const planned=await plan(selected);
+      async create(selected:Selection,expected?:string){
+        const planned=await plan(selected,expected);
         await until(held,v=>native(v,session).disabled,withAbortSignal(AbortSignal.timeout(3000),c))
           .catch(()=>{throw Error("Session skill switches unavailable")});
         ensure(native(held.value,session).disabled,"Disable Home and Project skills in this session first");
@@ -300,6 +346,11 @@ export function manager(session:SessionId,roles:Definition[],settings:Waiting<St
           ensure(prior && (prior.status==="done" || prior.status==="unanswered"),"Previous run still active or missing");
         }
         if(!known){
+          // Native request IDs remain authoritative after the hot window rotates.
+          const prior=await durable.commit(tx=>tx.submissionByRequest(conversationId(keyOf(m)),
+            m.agentInstanceId+"-"+requestId),c);
+          ensure(!prior,"Retired request ID. Inspect the original submission.");
+          if(deliveries.length>=64) deliveries.splice(0,deliveries.length-63);
           deliveries.push({key:requestId,digest,submission:null});
           await update(m,{deliveries});
         }
@@ -324,7 +375,10 @@ export function manager(session:SessionId,roles:Definition[],settings:Waiting<St
           c=withAbortSignal(AbortSignal.timeout(20000),parent);
           try{
             if(action==="archive") await retire(m);
-            else await (await conversation(m)).abort(c);
+            else {
+              await (await conversation(m)).abort(c);
+              await update(m,{},"stopped");
+            }
             outcomes.push({...ref,state:action==="stop"?"stopped":"archived"});
           }catch(e){outcomes.push({...ref,state:"error",problem:String(e)})}
           finally{c=parent}

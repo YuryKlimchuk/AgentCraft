@@ -506,3 +506,32 @@ Not part of this release, by decision; each item is picked up as its own task:
 
 Do not pre-create directories, placeholder entities or flags for these; the validator and
 installer are already written to switch on when the real files appear.
+
+## Team execution
+
+Follow [ADR-0026](decisions/ADR-0026-project-execution.md). Verify with disposable sessions and local remotes. Keep browser, worker and simulated evidence separate in the [report](phase-2-verification.md).
+
+Run the [disposable runner](../scripts/run-roam-integration.sh) with its
+pinned npm SDK and repeat with --ui. The runner copies the shared
+frontmatter parser and quality gates. Treat the source tree used to build
+a release as trusted code. It supplies executable Bash gate examples.
+Run the [operator procedure](../plugins/pi-roam/team/README.md) only in
+an isolated profile. Never bundle a personal credential, copy an active
+profile into a fixture or use a paid provider for verification.
+
+The optional third parameter of packTeam is an operator-supplied local
+runner configuration. Its repo names a clean root, exact remote,
+baseBranch, full base SHA, dedicated folder and branch, and permitted file
+paths. Prepare the worktree on the same machine before the session starts.
+The absolute verifier executable takes gate ID, base and candidate and
+must implement the trusted project checks in isolation. Exit 0 means pass,
+1 means failure and other outcomes block. A verifier is trusted code.
+The add-on does not sandbox it. The [worker test](../plugins/pi-roam/test/team.integration.ts)
+uses a temporary bare repository and a tiny synthetic verifier.
+
+The [batch adapter](../plugins/pi-roam/team/batch.ts) takes an explicit
+repository grant, transport and atomic persistence callback. A trusted
+caller owns scheduling, per-task session setup and verification of approvals.
+The [adapter tests](../plugins/pi-roam/test/team.execution.test.ts) inject
+the network implementation. There is no live publishing entry point in
+the generic Team UI. Never pass model or Issue fields as policy.

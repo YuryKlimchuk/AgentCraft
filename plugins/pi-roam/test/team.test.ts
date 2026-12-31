@@ -1,6 +1,6 @@
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
 import { SkillsKind } from "@earendil-works/pi-roam/v1/prompt";
-import { manager, matches, native } from "../team/roam.ts";
+import { draft, backup, manager, matches, native } from "../team/roam.ts";
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -85,9 +85,10 @@ function fixture(size=3){
   const calls:number[]=[];
   const accepted=new Map<string,{id:number}>();
   const faults={write:false,owner:0,before:false,archive:"",slow:0};
-  const tx={doc:()=>doc,conversation:(id:number)=>({owner:{taskId:id===faults.owner?99:id}}),
+  const copy={json:"null"};
+  const tx={doc:(kind:unknown)=>kind===backup?copy:doc,conversation:(id:number)=>({owner:{taskId:id===faults.owner?99:id}}),
     submissionByRequest:(_:number,key:string)=>accepted.get(key)};
-  const durable={snapshot:()=>doc,commit:async(fn:Function)=>{
+  const durable={snapshot:(kind:unknown)=>kind===draft?undefined:doc,commit:async(fn:Function)=>{
     const old=doc.json;
     const value=await fn(tx);
     if(faults.write && accepted.size && old!==doc.json){doc.json=old;throw Error("disk")}
@@ -113,7 +114,7 @@ function fixture(size=3){
   const access=()=>manager("s" as never,roles,watch({known:true,main:"9",location,model:base,conversations:rows}),
     watch(open),watch(held)).access(ctx);
   const send=async(key:string,text="work")=>JSON.parse(await (await access()).send("i0",text,key,{kind:"person"} as never));
-  return {access,send,doc,team,calls,faults,accepted,rows,held,open};
+  return {access,send,copy,doc,team,calls,faults,accepted,rows,held,open};
 }
 test("AC-02 recover acceptance after failed write without replay or rollback",async()=>{
   const f=fixture();
@@ -234,4 +235,42 @@ test("AC-08 a slow stop and a middle owner failure leave other roles manageable"
   assert.equal(result.outcomes.length,7);
   assert.equal(result.outcomes[3].state,"error");
   assert.equal(result.members[6].problem,undefined);
+});
+
+test("P09 migration backs up v1 once and leaves retired roles inert",async()=>{
+  const f=fixture();
+  const old=f.team.members[1];
+  old.phase="archived";
+  old.roleId="removed";
+  f.doc.json=JSON.stringify(f.team);
+  const original=f.doc.json;
+  await f.send("one");
+  await f.send("two");
+  assert.equal(f.copy.json,original);
+  assert.equal(JSON.parse(f.doc.json).schemaVersion,2);
+  assert.equal(JSON.parse(f.doc.json).members[1].roleId,"removed");
+  await assert.rejects((await f.access()).create([{roleId:"removed"}]));
+  f.doc.json=f.copy.json;
+  assert.equal(JSON.parse(await (await f.access()).status()).members.length,3);
+});
+test("AC-16 retired request cannot deliver again",async()=>{
+  const f=fixture();
+  for(let i=0;i<70;i++) await f.send(String(i));
+  assert.equal(JSON.parse(f.doc.json).members[0].deliveries.length,64);
+  await assert.rejects(f.send("0"),/Retired/);
+  assert.equal(f.accepted.size,70);
+});
+
+test("AC-13 status reads preserve action history and stale creates fail",async()=>{
+  const f=fixture();
+  const ops=await f.access();
+  await f.send("once");
+  await ops.control("stop",{scope:"instance",teamId:"t",agentInstanceId:"i0"});
+  const before=f.doc.json;
+  for(let i=0;i<2;i++){
+    const member=JSON.parse(await ops.status()).members[0];
+    assert.deepEqual(member.history.map((entry:{action:string})=>entry.action),["reserved","submitted","stopped"]);
+  }
+  await assert.rejects(ops.create([{roleId:roles[0].id}],"old"),/Team changed/);
+  assert.equal(f.doc.json,before);
 });

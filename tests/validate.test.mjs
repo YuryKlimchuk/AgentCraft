@@ -65,7 +65,7 @@ function write(dir, file, content) {
 function fixture(t) {
   const dir = tempDir(t);
   fs.mkdirSync(path.join(dir, 'tests'));
-  for (const script of ['validate.mjs', 'check-links.mjs', 'openspec-validation.mjs']) {
+  for (const script of ['frontmatter.mjs', 'validate.mjs', 'check-links.mjs', 'openspec-validation.mjs']) {
     fs.copyFileSync(path.join(ROOT, 'tests', script), path.join(dir, 'tests', script));
   }
   write(dir, CORE, CORE_TEXT);

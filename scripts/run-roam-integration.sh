@@ -89,7 +89,9 @@ if(sdk.name!==name || [pkg.peerDependencies[name],pkg.devDependencies[name],lock
   console.error("SDK mismatch, target",pkg.devDependencies[name]);process.exit(2);
 }
 JS
-  cp -R "$root/agents" "$root/skills" "$work/"
+  mkdir -p "$work/tests"
+  cp "$root/tests/frontmatter.mjs" "$work/tests/"
+  cp -R "$root/agents" "$root/skills" "$root/quality-gates" "$work/"
   cp -R "$root/platforms/pi/agents" "$work/platforms/pi/"
   cp "$src/"{build,catalog,plugin,policy,worker}.ts "$src/"{package,package-lock,plugin,profiles,tsconfig}.json "$src/README.md" "$dest/"
   cp -R "$src/team" "$src/package-team.ts" "$dest/"
@@ -110,7 +112,7 @@ JS
     return 0
   fi
   echo "R10 package and isolated worker"
-  clean_node --test test/package.check.ts test/team.check.ts test/team.test.ts
+  clean_node --test test/package.check.ts test/team.check.ts test/team.test.ts test/team.execution.test.ts
   echo "Disposable server integration"
   clean_node --test --test-concurrency=1 test/server.integration.ts test/worker.integration.ts test/team.integration.ts
 }

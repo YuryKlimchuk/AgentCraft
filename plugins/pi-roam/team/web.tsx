@@ -1,3 +1,5 @@
+import type {Project,Flow,Mode} from "./execution.ts";
+import type {Command} from "./tasks.ts";
 import { defineFacet,idOf,Translations,type SessionId } from "@earendil-works/pi-roam/v1";
 import { SkillsKind } from "@earendil-works/pi-roam/v1/prompt";
 import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
@@ -11,18 +13,20 @@ import type { Instance } from "./domain.ts";
 const messages=teamPlugin.messages({en:{manage:"AgentCraft: Manage team"}});
 const manage={id:teamPlugin.id("manage"),title:messages.message("manage")};
 type View={
+  proposal?:{goal:string;criteria:string;flow:Flow};
   problem?:string;outcomes:{roleId:string;state:string;problem?:string}[];
-  teamId?:string;warning:string;native:{disabled:boolean};
-  roles:{id:string;displayName:string;description:string;skills:string[];settings:Override}[];
+  teamId?:string;warning:string;baseline?:Override;native:{disabled:boolean;local:boolean};
+  roles:{id:string;displayName:string;description:string;notes:Record<string,string>;skills:string[];settings:Override}[];
   members:(Instance & {retryKey?:string;run?:string;problem?:string;result?:string;actual?:unknown})[];
 };
 function Launcher({session,header=false}:{session:SessionId;header?:boolean}){
+  const trigger=useRef<HTMLButtonElement>(null);
   const [visible,show]=useState(false);
   useCommand(manage,header?()=>show(true):undefined);
-  const button=<button type="button" onClick={()=>show(true)}>Manage team</button>;
+  const button=<button ref={trigger} type="button" onClick={()=>show(true)}>Manage team</button>;
   return <>
     {header?<TitleBarItem id={teamPlugin.id("manage-button")}>{button}</TitleBarItem>:button}
-    {visible && <Panel key={session} session={session} close={()=>show(false)}/>}
+    {visible && <Panel key={session} session={session} close={()=>{show(false);trigger.current?.focus()}}/>}
   </>;
 }
 function Header({session}:{session:SessionId}){return <Launcher session={session} header/>}
@@ -41,14 +45,60 @@ function Panel({session,close}:{session:SessionId;close:()=>void}){
   const latest=useRef({skill,row});
   latest.current={skill,row};
   const [view,setView]=useState<View>();
-  const [selection,select]=useState<string[]>();
+  const [selection,select]=useState<string[]>([]);
   const [task,setTask]=useState("");
   const [custom,setCustom]=useState("{}");
   const [restore,setRestore]=useState("");
   const [confirm,setConfirm]=useState("");
+  const [project,setProject]=useState<Partial<Project> & {openSession?:string;reports?:unknown[]}>();
+  const [goal,setGoal]=useState("");
+  const [criteria,setCriteria]=useState("");
+  const [flow,setFlow]=useState<Flow>("feature");
+  const [mode,setMode]=useState<Mode>("SUPERVISED");
+  const [delegated,setDelegated]=useState("");
+  const [options,setOptions]=useState("");
+  const [product,setProduct]=useState(false);
+  const [checklist,setChecklist]=useState(false);
+  const [metrics,setMetrics]=useState(false);
+  const [basis,setBasis]=useState("");
+  const [response,setResponse]=useState("");
+  const [grounds,setGrounds]=useState("");
+  const active=project?.tasks?.at(-1);
+  const question=active?.questions.at(-1);
+  const [following,follow]=useState(false);
+  useEffect(()=>{
+    if(!following || !active || action.pending) return;
+    if(action.error || !["RUNNING","QUEUED","REWORK"].includes(active.status)){
+      follow(false);
+      return;
+    }
+    const timer=setTimeout(()=>execute("advance"),1500);
+    return ()=>clearTimeout(timer);
+  },[following,active,action.pending,action.error]);
+  function execute(action:Command["action"],answer?:string){
+    if(!api) return;
+    run(async c=>{
+      setProject(JSON.parse(await api.execution({action,task:active?.id,version:project?.revision??0,
+        ...action==="start" && {goal,criteria,mode,flow,product,checklist,metrics,
+          ...mode==="AUTONOMOUS" && delegated && {delegation:{question:delegated,options:options.split("\n").filter(Boolean),grounds:basis}}},
+        ...action==="answer" && {question:question?.id,answer,grounds}},c)));
+      setResponse("");setGrounds("");
+      return api.status({},c);
+    });
+  }
   function run(fn:(ctx:import("@earendil-works/pi-roam/v1").Context)=>Promise<string>){
     void action.run(async c=>{
-      const state:View=JSON.parse(await fn(c));
+      let state:View;
+      try{state=JSON.parse(await fn(c))}
+      catch(error){
+        if(!api || !/Team changed|Stale team/.test(String(error))) throw error;
+        state=JSON.parse(await api.status({},c));
+        select([]);setCustom("{}");
+      }
+      if(state.teamId!==view?.teamId || state.outcomes.length){
+        select(state.outcomes.filter(o=>o.state==="error" || o.state==="unprocessed").map(o=>o.roleId));
+        setCustom("{}");
+      }
       setView(state);
       setConfirm("");
     });
@@ -56,19 +106,53 @@ function Panel({session,close}:{session:SessionId;close:()=>void}){
   useEffect(()=>{
     if(api && !view) run(c=>api.status({},c));
   },[api]);
-  const chosen=selection??view?.roles.map(r=>r.id)??[];
-  function create(){
+  const members=view?.members.filter(m=>m.phase!=="archived")??[];
+  const available=view?.roles.filter(r=>!members.some(m=>m.roleId===r.id))??[];
+  const chosen=available.filter(r=>selection.includes(r.id)).map(r=>r.id);
+  let changes:Record<string,Override>={},invalid="";
+  try{
+    const parsed=JSON.parse(custom);
+    if(!parsed || typeof parsed!=="object" || Array.isArray(parsed)) throw Error("Expected an object keyed by role ID");
+    for(const [id,value] of Object.entries(parsed)){
+      if(!available.some(r=>r.id===id)) throw Error("Unavailable role "+id);
+      changes[id]=override(value);
+    }
+  }catch(e){invalid=String(e)}
+  function settings(r:View["roles"][number]){
+    const effective={...view?.baseline,...r.settings,skills:r.skills,...changes[r.id]};
+    const patch=(fields:Override)=>setCustom(JSON.stringify({...changes,[r.id]:{...changes[r.id],...fields}},null,2));
+    return <fieldset style={{minWidth:0}} disabled={!!invalid}><legend>{r.displayName} settings</legend>
+      {(["provider","model"] as const).map(k=><label style={{display:"block",padding:6}} key={k}>{k}
+        <input style={{maxWidth:"100%"}} placeholder={r.settings[k]??view?.baseline?.[k]??"unknown"} value={changes[r.id]?.[k]??""}
+          onChange={e=>patch({[k]:e.target.value||undefined})}/></label>)}
+      {(["thinking","communication"] as const).map(k=><label style={{display:"block",padding:6}} key={k}>{k}
+        <select style={{maxWidth:"100%"}} value={changes[r.id]?.[k]??""} onChange={e=>patch({[k]:e.target.value||undefined})}>
+          <option value="">Inherit ({r.settings[k]??view?.baseline?.[k]??"unknown"})</option>
+          {(k==="thinking"?["off","minimal","low","medium","high","xhigh"]:["orchestrated","direct"]).map(v=><option key={v}>{v}</option>)}
+        </select></label>)}
+      {(["tools","skills","mandatorySkills"] as const).map(k=><div key={k}><strong>{k}</strong>
+        {(k==="tools"?r.settings.tools:r.skills)?.map(id=>{
+          const values:string[]=effective[k]??[];
+          const locked=k==="skills" && effective.mandatorySkills?.includes(id);
+          return <label style={{display:"block",padding:6}} key={id}><input type="checkbox" disabled={locked} checked={values.includes(id)}
+            onChange={e=>patch({[k]:e.target.checked?[...values,id]:values.filter(v=>v!==id),
+              ...k==="mandatorySkills" && e.target.checked && {skills:[...new Set([...effective.skills,id])]}})}/>
+            {id} {k==="skills" && r.notes[id]}</label>;
+        })}</div>)}
+    </fieldset>;
+  }
+  function create(ids:string[]){
     if(!api || !view) return;
     run(async c=>{
       const input=JSON.parse(custom);
       if(!input || typeof input!=="object" || Array.isArray(input) ||
-        Object.keys(input).some(id=>!chosen.includes(id))) throw Error("Overrides must be keyed by selected role ID");
-      const roles=chosen.map(roleId=>({roleId,override:override(input[roleId]??{})}));
+        Object.keys(input).some(id=>!ids.includes(id))) throw Error("Overrides must be keyed by selected role ID");
+      const roles=ids.map(roleId=>({roleId,override:override(input[roleId]??{})}));
       for(const r of roles){
         const mode=r.override.communication??view.roles.find(x=>x.id===r.roleId)?.settings.communication;
         if(mode==="strict") throw Error("Strict communication is unavailable on this SDK");
       }
-      const before=JSON.parse(await api.preflight({roles},c));
+      const before=JSON.parse(await api.preflight({roles,expected:view.teamId??""},c));
       if(!before.disabled){
         if(before.local!==!!row || (row && (typeof before.user!=="boolean" || typeof before.project!=="boolean")))
           throw Error("Session Skills changed or unreadable. Refresh before creating.");
@@ -93,7 +177,7 @@ function Panel({session,close}:{session:SessionId;close:()=>void}){
           await make.makeThing({kind:SkillsKind.name,name:"Skills",input},c);
         }
       }
-      const response=await api.create({roles},c);
+      const response=await api.create({roles,expected:view.teamId??""},c);
       if((JSON.parse(response) as View).members.some(m=>m.phase==="ready")) setRestore("");
       return response;
     });
@@ -104,47 +188,120 @@ function Panel({session,close}:{session:SessionId;close:()=>void}){
     const target=view!.teamId+"-"+(id??"all");
     const command={scope,teamId:view!.teamId!,agentInstanceId:id};
     return <>
-      <button onClick={()=>run(c=>api!.control({action:"stop",...command},c))}>Stop {id?"agent":"team"}</button>{" "}
-      <button onClick={()=>confirm===target
+      <button style={buttonStyle} onClick={()=>run(c=>api!.control({action:"stop",...command},c))}>Stop {id?"agent":"team"}</button>{" "}
+      <button style={buttonStyle} onClick={()=>confirm===target
         ?run(c=>api!.control({action:"archive",...command},c)):setConfirm(target)}>
         {confirm===target?"Confirm archive":id?"Archive agent":"Archive team"}
       </button>
     </>;
   }
-  return <dialog ref={dialog} onClose={close} style={{width:"min(760px,90vw)",maxHeight:"85vh",overflow:"auto",padding:24,borderRadius:12}}>
-    <button onClick={close} style={{float:"right"}}>Close</button>
-    <h2>AgentCraft · Manage team</h2>
+  const buttonStyle={minHeight:44,maxWidth:"100%",padding:"6px 12px",margin:"3px 4px 3px 0",borderRadius:8,whiteSpace:"normal" as const};
+  return <dialog className="agentcraft" ref={dialog} onClose={close} style={{width:"min(760px,90vw)",maxHeight:"85vh",overflow:"auto",boxSizing:"border-box",overflowWrap:"anywhere",padding:16,borderRadius:12}}>
+    <button style={{float:"right",minHeight:44}} onClick={()=>dialog.current?.close()}>Close</button>
+    <h2 style={{margin:0}}>AgentCraft Team</h2>
+    <p>1.1.0 · {view?"My Team ("+members.length+")":"Manage team"}</p>
+    {members.length>0 && <p>{members.map(m=>m.roleId+" · "+m.phase).join(" / ")}</p>}
     {!api && <p>{ref.kind==="loading"?"Connecting…":"Session editor access required."}</p>}
     {restore && <p role="alert">{restore}</p>}
     {view?.problem && <p role="alert">{view.problem}</p>}
     {view?.outcomes.map((o,i)=><p key={i}>{o.roleId} · {o.state} {o.problem}</p>)}
     {action.error && <p role="alert">{action.error}</p>}
-    {api && <button disabled={action.pending} onClick={()=>run(c=>api.status({},c))}>Refresh status and results</button>}
-    {api && view && <fieldset disabled={action.pending} style={{border:0,padding:0}}>
-      <p>{view.warning} Only AgentCraft submissions check readiness. Native sends may reach the provider during setup. Files are shared. Creating a team disables Home and Project skills in this session until changed in Settings.</p>
-      <p>Analysts return text. QA needs an external runner for builds.</p>
-      {view.roles.map(r=><details key={r.id}>
-        <summary><label><input type="checkbox" checked={chosen.includes(r.id)}
-          onChange={e=>select(e.target.checked?[...chosen,r.id]:chosen.filter(id=>id!==r.id))}/>
-          {r.displayName} · {r.skills.length} skills</label></summary>
-        <p>{r.description}</p><p>{r.skills.join(", ")}</p>
-        <code>{JSON.stringify(r.settings)}</code>
-      </details>)}
-      <details><summary>Instance overrides (JSON by role ID)</summary>
+    {api && <button style={buttonStyle} disabled={action.pending} onClick={()=>run(c=>api.status({},c))}>Refresh status and results</button>}
+    {api && view && <fieldset disabled={action.pending} style={{border:0,padding:0,minWidth:0,margin:0}}>
+      <p>Shared files and direct messages. Creation disables Home and Project Skills for the whole session.</p>
+      <details><summary style={{padding:"8px 0",cursor:"pointer"}}>Session Skills · {view.native.local?"local":"inherited"}</summary>
+        {view.warning} Only AgentCraft submissions check readiness. Native sends may reach the provider during setup. Analysts return text. QA needs an external runner for builds. Open Manage team from the session header. This also affects the main agent. After archive check for newer edits before restoring previous local values or removing the override to inherit.</details>
+      <details><summary style={{padding:"8px 0",cursor:"pointer"}}>Project execution · preview</summary>
+        <p>Only use disposable sessions. Set both session Skills switches off before starting. Shared files and native messaging remain available. No automated publication. Implementation requires a separate trusted runner.</p>
+        <button style={buttonStyle} onClick={()=>execute("inspect")}>Load project</button>
+        {project?.openSession && <p>Open session {project.openSession}</p>}
+        {project && !project.openSession && (!active || ["DONE","CANCELLED"].includes(active.status)) && <>
+          {view.proposal && <button style={buttonStyle} onClick={()=>{
+            setGoal(view.proposal!.goal);setCriteria(view.proposal!.criteria);setFlow(view.proposal!.flow);
+          }}>Use main agent draft</button>}
+          <label style={{display:"block",padding:6}}>Goal<textarea style={{maxWidth:"100%"}} value={goal} onChange={e=>setGoal(e.target.value)}/></label>
+          <label style={{display:"block",padding:6}}>Criteria<textarea style={{maxWidth:"100%"}} value={criteria} onChange={e=>setCriteria(e.target.value)}/></label>
+          <label style={{display:"block",padding:6}}>Workflow<select style={{maxWidth:"100%"}} value={flow} onChange={e=>setFlow(e.target.value as Flow)}>
+            {["feature","bug-fix","documentation-only","market-research"].map(x=><option key={x}>{x}</option>)}</select></label>
+          <label style={{display:"block",padding:6}}>Mode<select style={{maxWidth:"100%"}} value={mode} onChange={e=>setMode(e.target.value as Mode)}>
+            <option>SUPERVISED</option><option>AUTONOMOUS</option></select></label>
+          {["feature","market-research"].includes(flow) && <label style={{display:"block"}}><input type="checkbox" checked={product} onChange={e=>setProduct(e.target.checked)}/>Include product brief</label>}
+          {["feature","bug-fix"].includes(flow) && <label style={{display:"block"}}><input type="checkbox" checked={checklist} onChange={e=>setChecklist(e.target.checked)}/>Separate design checklist</label>}
+          <label style={{display:"block"}}><input type="checkbox" checked={metrics} onChange={e=>setMetrics(e.target.checked)}/>Collect local step metrics</label>
+          {mode==="AUTONOMOUS" && <>
+            <p>Delegate one exact requirements question to the main agent. Other questions block. A matching request sends the text below to the main conversation.</p>
+            <label style={{display:"block",padding:6}}>Question<textarea style={{maxWidth:"100%"}} value={delegated} onChange={e=>setDelegated(e.target.value)}/></label>
+            <label style={{display:"block",padding:6}}>Options in order, one per line<textarea style={{maxWidth:"100%"}} value={options} onChange={e=>setOptions(e.target.value)}/></label>
+            <label style={{display:"block",padding:6}}>Decision rule<textarea style={{maxWidth:"100%"}} value={basis} onChange={e=>setBasis(e.target.value)}/></label>
+          </>}
+          <button style={buttonStyle} disabled={!goal.trim() || !criteria.trim() || !view.native.disabled}
+            onClick={()=>execute("start")}>Start task</button>
+        </>}
+        {active && <>
+          <p>{active.goal} · {active.mode} · {active.status} · {active.index+1}/{active.steps.length} {active.steps[active.index]} · attempt {active.attempt}</p>
+          {active.reason && <p role="alert">{active.reason}</p>}
+          {question && !question.answer && ["WAITING_FOR_HUMAN","BLOCKED"].includes(active.status) && <>
+            <h4>{question.text}</h4>
+            <p>{question.consequences} · Recommendation {question.recommendation??"unknown"}</p>
+            <label style={{display:"block",padding:6}}>Grounds<textarea style={{maxWidth:"100%"}} value={grounds} onChange={e=>setGrounds(e.target.value)}/></label>
+            {question.options.map((value,i)=><button style={buttonStyle} key={i} disabled={!grounds.trim()} onClick={()=>execute("answer",value)}>{value}</button>)}
+            {question.author!=="gate" && <>
+              <label style={{display:"block",padding:6}}>Custom answer<textarea style={{maxWidth:"100%"}} value={response} onChange={e=>setResponse(e.target.value)}/></label>
+              <button style={buttonStyle} disabled={!grounds.trim() || !response.trim()} onClick={()=>execute("answer",response)}>Answer</button>
+              <button style={buttonStyle} disabled={!grounds.trim()} onClick={()=>execute("answer","Rework")}>Return for rework</button>
+            </>}
+          </>}
+          {!["DONE","CANCELLED"].includes(active.status) && <>
+            <label style={{display:"block",padding:6}}><input type="checkbox" checked={following}
+              onChange={e=>follow(e.target.checked)}/>Continue while open until a question or blocker</label>
+            <button style={buttonStyle} disabled={!["QUEUED","REWORK","RUNNING"].includes(active.status) && !(active.status==="WAITING_FOR_HUMAN" && active.mode==="AUTONOMOUS")} onClick={()=>execute("advance")}>Check result / advance</button>
+            <button style={buttonStyle} onClick={()=>execute(active.status==="PAUSED"?"resume":"pause")}>{active.status==="PAUSED"?"Resume":"Pause"}</button>
+            <button style={buttonStyle} onClick={()=>execute("cancel")}>Cancel task</button>
+          </>}
+          <details><summary>Completion report</summary><pre style={{whiteSpace:"pre-wrap"}}>{JSON.stringify(project?.reports?.at(-1),null,2)}</pre></details>
+          <details><summary style={{padding:"8px 0",cursor:"pointer"}}>Decisions and evidence</summary>
+            {active.questions.map(q=><p key={q.id}>{q.text} · {q.answer?.value} · {q.answer?.author} · {q.answer?.grounds}</p>)}
+            {active.artifacts.map(a=><details key={a.revision}><summary style={{padding:"8px 0",cursor:"pointer"}}>{a.step} · {a.digest}</summary>
+              <pre style={{whiteSpace:"pre-wrap"}}>{a.body}</pre>{a.gates.map(g=><p key={g.id}>{g.id} · {g.result} · {g.log}</p>)}</details>)}
+          </details>
+        </>}
+      </details>
+      <h3>Available Agents ({available.length})</h3>
+      {available.map(r=><div key={r.id}>
+        <label style={{display:"block",padding:6}}><input data-role={r.id} type="checkbox" checked={chosen.includes(r.id)}
+          onChange={e=>{
+            select(e.target.checked?[...chosen,r.id]:chosen.filter(id=>id!==r.id));
+            if(!e.target.checked && !invalid){delete changes[r.id];setCustom(JSON.stringify(changes))}
+            setConfirm("");
+          }}/>{r.displayName} · {r.skills.length} skills</label>
+        <details><summary style={{padding:"8px 0",cursor:"pointer"}}>Configure {r.displayName}</summary><p>{r.description}</p>{settings(r)}</details>
+      </div>)}
+      <details><summary style={{padding:"8px 0",cursor:"pointer"}}>Advanced · JSON by role ID</summary>
         <textarea value={custom} rows={4} style={{width:"100%"}} onChange={e=>setCustom(e.target.value)}/>
       </details>
-      <button disabled={!chosen.length || listed.kind!=="ready" || (!!row && skill.kind!=="ready")} onClick={create}>Create or add selected roles</button>
+      {invalid && <p role="alert">{invalid}</p>}
+      <fieldset style={{minWidth:0}} disabled={!!invalid || !!view.problem || listed.kind!=="ready" || (!!row && skill.kind!=="ready")}>
+        <button style={buttonStyle} disabled={!chosen.length} onClick={()=>create(chosen)}>Add selected ({chosen.length})</button>{" "}
+        <button style={buttonStyle} disabled={!available.length} onClick={()=>confirm==="all"?create(available.map(r=>r.id)):setConfirm("all")}>
+          {confirm==="all"?"Confirm add all":"Add all"} ({available.length})</button>
+      </fieldset>
+      <h3>My Team ({members.length})</h3>
       {view.teamId && <>
         <h3>Team {view.teamId.slice(-8)}</h3>{controls()}
-        <p>Send work to a ready agent. Reusing an agent keeps its history.</p>
+        <p>Stop interrupts work. Archive retires the binding. Send work to a ready agent. Reusing an agent keeps its history.</p>
         <textarea placeholder="Task" rows={3} style={{width:"100%"}} value={task} onChange={e=>setTask(e.target.value)}/>
         {view.members.map(m=><article key={m.agentInstanceId}>
           <h4>{m.roleId} · {m.phase} · {m.run??"idle"}</h4>
           {m.problem && <p role="alert">{m.problem}</p>}
-          <details><summary>Configuration and runtime</summary>
+          <p>ID {m.conversationId} · {m.config.provider} / {m.config.model} · {m.config.thinking}</p>
+          <p>Last action {m.history?.at(-1)?.action??"unknown"} · Activity {m.run??"idle"}</p>
+          <p>Tools {m.config.tools.join(", ")} · {m.config.communication}</p>
+          <p>Task {active?.bindings.some(b=>b.agentInstanceId===m.agentInstanceId)?active.goal+" · "+active.status:"unknown"} · Last submission {m.submission??"none"}</p>
+          <details><summary style={{padding:"8px 0",cursor:"pointer"}}>Skills ({m.config.skills.length})</summary>{m.config.skills.map(id=><p key={id}>{id} {m.config.mandatorySkills.includes(id)?"(required)":""} · {view.roles.find(r=>r.id===m.roleId)?.notes[id]??"unknown"}</p>)}</details>
+          <details><summary style={{padding:"8px 0",cursor:"pointer"}}>Advanced · Configuration and runtime</summary>
             <pre style={{whiteSpace:"pre-wrap"}}>{JSON.stringify({...m,result:undefined},null,2)}</pre></details>
           {m.phase!=="archived" && <>
-            <button disabled={(!!m.problem && !m.retryKey) || !task.trim()} onClick={()=>run(async c=>{
+            <button style={buttonStyle} disabled={m.phase!=="ready" || (!!m.problem && !m.retryKey) || !task.trim()} onClick={()=>run(async c=>{
               const id=m.agentInstanceId;
               const requestId=m.retryKey??pending.current.get(id)??crypto.randomUUID();
               pending.current.set(id,requestId);

@@ -10,7 +10,7 @@ Four [workflow scenarios](workflows/README.md) ship as manually followed referen
 
 The [AgentCraft 2.0 plan](docs/agentcraft-2.0.md) covers the optional Pi Roam add-on.
 The [Worker PoC](plugins/pi-roam/POC.md) is verified on SDK 1.12.0. Team Management
-is [under verification](docs/phase-1-verification.md). The installation instructions below cover portable assets.
+has [Phase 1 results](docs/phase-1-verification.md) and a [Phase 2 preview](docs/phase-2-verification.md). The installation instructions below cover portable assets.
 
 ## What AgentCraft is
 

@@ -210,3 +210,5 @@ that guard each addition are described in [`tests.md`](tests.md).
 - [`platforms/README.md`](../platforms/README.md) — the platform contract
 - [`platforms/pi/README.md`](../platforms/pi/README.md) — the Pi implementation
 - [`decisions/`](decisions/) — architecture decision records
+
+[ADR-0026](decisions/ADR-0026-project-execution.md) extends session management to project execution in Team.
