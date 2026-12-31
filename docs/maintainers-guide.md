@@ -519,15 +519,16 @@ Run the [operator procedure](../plugins/pi-roam/team/README.md) only in
 an isolated profile. Never bundle a personal credential, copy an active
 profile into a fixture or use a paid provider for verification.
 
-The optional third parameter of packTeam is an operator-supplied local
-runner configuration. Its repo names a clean root, exact remote,
+Team 1.1.2 reads a private server policy keyed by project ID. The
+[operator guide](../plugins/pi-roam/team/README.md) specifies paths and
+modes. Its repo names a clean root, exact local remote,
 baseBranch, full base SHA, dedicated folder and branch, and permitted file
 paths. Prepare the worktree on the same machine before the session starts.
 The absolute verifier executable takes gate ID, base and candidate and
 must implement the trusted project checks in isolation. Exit 0 means pass,
 1 means failure and other outcomes block. A verifier is trusted code.
 The add-on does not sandbox it. The [worker test](../plugins/pi-roam/test/team.integration.ts)
-uses a temporary bare repository and a tiny synthetic verifier.
+uses a temporary bare repository and an executable Node rounding assertion.
 
 The [batch adapter](../plugins/pi-roam/team/batch.ts) takes an explicit
 repository grant, transport and atomic persistence callback. A trusted
@@ -535,3 +536,7 @@ caller owns scheduling, per-task session setup and verification of approvals.
 The [adapter tests](../plugins/pi-roam/test/team.execution.test.ts) inject
 the network implementation. There is no live publishing entry point in
 the generic Team UI. Never pass model or Issue fields as policy.
+
+See [ADR-0027](decisions/ADR-0027-background-execution.md) for Team 1.1.2 worker recovery and delegation limits.
+
+See the [1.1.2 verification matrix](team-1.1.2-verification.md) for the pilot and rollback fixture.

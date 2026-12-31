@@ -31,9 +31,28 @@ export function runGate(id:string,inputs:string[],options:{definitions?:Record<s
     result.code=output.status;
     result.result=output.status===0?"PASS":output.status===1?"FAIL":"BLOCKED";
     if(id===checks[4] && output.status===0 && /^WARN /m.test(output.stdout)) result.result="FAIL";
+    if(id==="QG-TEST-REPORT-STRUCTURE" && output.status===0)
+      result.counts=reportCounts(output.stdout);
     result.log=output.error?"Verifier unavailable":(output.stdout+output.stderr).replaceAll(dir,"<input>").replace(/[^\x20-\x7e\n]/g,"").slice(0,1000);
     return result;
   }finally{rmSync(dir,{recursive:true,force:true})}
+}
+export function reportCounts(stdout:string){
+  const rows=[...stdout.matchAll(/^PASSED: report structure only; total=(\d+) passed=(\d+) failed=(\d+) blocked=(\d+) not-executed=(\d+)$/gm)];
+  if(rows.length!==1) return;
+  const [total,passed,failed,blocked,unexecuted]=rows[0].slice(1).map(Number);
+  return {total,passed,failed,blocked,unexecuted};
+}
+export function verdict(step:string,body:string,counts?:Evidence["counts"]){
+  const lines=body.trimEnd().split(/\r?\n/);
+  const review=step==="review";
+  const tokens=review?/\b(?:APPROVE(?: WITH FINDINGS)?|REQUEST CHANGES)\b/gi:/\b(?:EXIT CRITERIA MET|NOT MET)\b/gi;
+  if(body.match(tokens)?.length!==1) return;
+  if(review) return /^(APPROVE|APPROVE WITH FINDINGS)$/.test(lines[0])?lines[0]:undefined;
+  if(step==="qa" && lines.at(-2)==="## Exit criteria" && lines.at(-1)==="EXIT CRITERIA MET" &&
+    lines.filter(x=>x==="## Exit criteria").length===1 && !lines.some(x=>/^\s*(\x60{3}|~~~)/.test(x)) &&
+    counts && counts.total>0 && counts.total===counts.passed && !counts.failed && !counts.blocked && !counts.unexecuted)
+    return "EXIT CRITERIA MET";
 }
 export function receive(p:Project,t:Task,b:Binding,version:number,body:string,runner?:{
   candidate:string;base:string;verify:()=>Evidence[]
@@ -49,7 +68,7 @@ export function receive(p:Project,t:Task,b:Binding,version:number,body:string,ru
   try{message=JSON.parse(body)}catch{/* Ordinary Markdown. */}
   if(typeof message?.question==="string" && Array.isArray(message.options) && typeof message.consequences==="string"){
     ask(p,t,b.conversationId,{text:message.question,options:message.options,consequences:message.consequences,
-      recommendation:typeof message.recommendation==="string"?message.recommendation:undefined});
+      recommendation:typeof message.recommendation==="string"?message.recommendation:undefined},message.personal!==undefined && message.personal!==false);
     return;
   }
   event(p,t,b.conversationId,"finish","VERIFYING");
@@ -57,7 +76,9 @@ export function receive(p:Project,t:Task,b:Binding,version:number,body:string,ru
   const inputs=[...step==="design" || step==="test-plan"?[artifact("requirements")!]:step==="qa"?[artifact("test-plan")!]:[],
     body,...step==="test-plan" && artifact("brief")?[artifact("brief")!]:[]];
   const gates=step==="implementation" && runner?runner.verify():gateIds(step).map(id=>runGate(id,inputs,{definitions:source}));
-  const result={step,author:b,body,digest:hash(body),revision:t.version,inputs:t.artifacts.map(a=>a.digest),gates};
+  const result={step,candidate:runner?.candidate,verdict:verdict(step,body,gates[0]?.counts),
+    plan:t.artifacts.findLast(a=>a.step==="test-plan")?.digest,
+    evidence:hash(JSON.stringify(t.artifacts.flatMap(a=>a.gates))),author:b,body,digest:hash(body),revision:t.version,inputs:t.artifacts.map(a=>a.digest),gates};
   t.artifacts.push(result);
   for(const g of gates) event(p,t,"worker","gate "+g.id+" "+g.result,"VERIFYING");
   if(step==="implementation"){
@@ -82,9 +103,9 @@ export function receive(p:Project,t:Task,b:Binding,version:number,body:string,ru
     t.reason="Personal review of unresolved findings required";
     return event(p,t,"worker","escalation","BLOCKED");
   }
-  if(step==="review" && !/^APPROVE( WITH FINDINGS)?$/m.test(body))
+  if(step==="review" && !result.verdict)
     return rework(p,t,"Review requires changes",t.steps.indexOf("implementation"));
-  if(step==="qa" && (!/^EXIT CRITERIA MET$/m.test(body) || !/ failed=0 blocked=0 not-executed=0/.test(gates[0].log)))
+  if(step==="qa" && !result.verdict)
     return rework(p,t,"QA exit missing",t.steps.indexOf("implementation"));
   if(t.index===t.steps.length-1 && ["documentation-only","market-research"].includes(t.flow)){
     t.reason=t.flow==="documentation-only"?"Human draft and independent read required":"Independent human challenge and sponsor evidence required";

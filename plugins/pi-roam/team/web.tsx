@@ -21,16 +21,17 @@ type View={
 };
 function Launcher({session,header=false}:{session:SessionId;header?:boolean}){
   const trigger=useRef<HTMLButtonElement>(null);
+  const [count,setCount]=useState<number>();
   const [visible,show]=useState(false);
   useCommand(manage,header?()=>show(true):undefined);
   const button=<button ref={trigger} type="button" onClick={()=>show(true)}>Manage team</button>;
   return <>
-    {header?<TitleBarItem id={teamPlugin.id("manage-button")}>{button}</TitleBarItem>:button}
-    {visible && <Panel key={session} session={session} close={()=>{show(false);trigger.current?.focus()}}/>}
+    {header?<TitleBarItem id={teamPlugin.id("manage-button")}>{button}{count!==undefined && <span aria-label="Team members"> ({count})</span>}</TitleBarItem>:button}
+    {visible && <Panel count={setCount} key={session} session={session} close={()=>{show(false);trigger.current?.focus()}}/>}
   </>;
 }
 function Header({session}:{session:SessionId}){return <Launcher session={session} header/>}
-function Panel({session,close}:{session:SessionId;close:()=>void}){
+function Panel({session,close,count}:{session:SessionId;close:()=>void;count:(n:number)=>void}){
   const dialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{dialog.current?.showModal()},[]);
   const ref=useHeld(Management,{session},[]);
@@ -50,38 +51,39 @@ function Panel({session,close}:{session:SessionId;close:()=>void}){
   const [custom,setCustom]=useState("{}");
   const [restore,setRestore]=useState("");
   const [confirm,setConfirm]=useState("");
-  const [project,setProject]=useState<Partial<Project> & {openSession?:string;reports?:unknown[]}>();
+  const [project,setProject]=useState<Partial<Project> & {capability?:{folder:string;diagnostic:string;branch?:string;base?:string;paths?:string[]};openSession?:string;reports?:unknown[]}>();
   const [goal,setGoal]=useState("");
   const [criteria,setCriteria]=useState("");
   const [flow,setFlow]=useState<Flow>("feature");
   const [mode,setMode]=useState<Mode>("SUPERVISED");
-  const [delegated,setDelegated]=useState("");
-  const [options,setOptions]=useState("");
+  const [limit,setLimit]=useState(5);
+  const [steps,setSteps]=useState<string[]>([]);
   const [product,setProduct]=useState(false);
   const [checklist,setChecklist]=useState(false);
+  const scope=flow==="documentation-only"?["discovery"]:flow==="market-research"?["research",...product?["brief"]:[]]:
+    [...flow==="feature" && product?["brief","evaluation"]:[],"requirements","design","test-plan",
+      ...checklist?["checklist"]:[],"implementation","review","qa"];
   const [metrics,setMetrics]=useState(false);
+  const [excluded,setExcluded]=useState("");
   const [basis,setBasis]=useState("");
   const [response,setResponse]=useState("");
   const [grounds,setGrounds]=useState("");
   const active=project?.tasks?.at(-1);
   const question=active?.questions.at(-1);
-  const [following,follow]=useState(false);
+  // Observe only. The session worker continues without a connected client.
   useEffect(()=>{
-    if(!following || !active || action.pending) return;
-    if(action.error || !["RUNNING","QUEUED","REWORK"].includes(active.status)){
-      follow(false);
-      return;
-    }
-    const timer=setTimeout(()=>execute("advance"),1500);
+    if(!active || action.pending || action.error || (!["RUNNING","QUEUED","REWORK","PREPARING","VERIFYING"].includes(active.status) && !(active.status==="WAITING_FOR_HUMAN" && (active.mode==="AUTONOMOUS" || question?.advising)))) return;
+    const timer=setTimeout(()=>execute("inspect"),1500);
     return ()=>clearTimeout(timer);
-  },[following,active,action.pending,action.error]);
+  },[active,action.pending,action.error]);
   function execute(action:Command["action"],answer?:string){
     if(!api) return;
     run(async c=>{
       setProject(JSON.parse(await api.execution({action,task:active?.id,version:project?.revision??0,
         ...action==="start" && {goal,criteria,mode,flow,product,checklist,metrics,
-          ...mode==="AUTONOMOUS" && delegated && {delegation:{question:delegated,options:options.split("\n").filter(Boolean),grounds:basis}}},
-        ...action==="answer" && {question:question?.id,answer,grounds}},c)));
+          ...mode==="AUTONOMOUS" && {delegation:{excluded:excluded.split("\n").map(v=>v.trim()).filter(Boolean),steps:steps.filter(step=>scope.includes(step)),limit,grounds:basis}}},
+        ...action==="recommend" && {question:question?.id},
+        ...action==="answer" && {question:question?.id,...question?.author==="gate"?{gate:answer as Command["gate"]}:{answer},grounds}},c)));
       setResponse("");setGrounds("");
       return api.status({},c);
     });
@@ -99,6 +101,7 @@ function Panel({session,close}:{session:SessionId;close:()=>void}){
         select(state.outcomes.filter(o=>o.state==="error" || o.state==="unprocessed").map(o=>o.roleId));
         setCustom("{}");
       }
+      count(state.members.filter(m=>m.phase!=="archived").length);
       setView(state);
       setConfirm("");
     });
@@ -199,7 +202,7 @@ function Panel({session,close}:{session:SessionId;close:()=>void}){
   return <dialog className="agentcraft" ref={dialog} onClose={close} style={{width:"min(760px,90vw)",maxHeight:"85vh",overflow:"auto",boxSizing:"border-box",overflowWrap:"anywhere",padding:16,borderRadius:12}}>
     <button style={{float:"right",minHeight:44}} onClick={()=>dialog.current?.close()}>Close</button>
     <h2 style={{margin:0}}>AgentCraft Team</h2>
-    <p>1.1.0 · {view?"My Team ("+members.length+")":"Manage team"}</p>
+    <p>1.1.2 · {view?"My Team ("+members.length+")":"Manage team"}</p>
     {members.length>0 && <p>{members.map(m=>m.roleId+" · "+m.phase).join(" / ")}</p>}
     {!api && <p>{ref.kind==="loading"?"Connecting…":"Session editor access required."}</p>}
     {restore && <p role="alert">{restore}</p>}
@@ -214,6 +217,7 @@ function Panel({session,close}:{session:SessionId;close:()=>void}){
       <details><summary style={{padding:"8px 0",cursor:"pointer"}}>Project execution · preview</summary>
         <p>Only use disposable sessions. Set both session Skills switches off before starting. Shared files and native messaging remain available. No automated publication. Implementation requires a separate trusted runner.</p>
         <button style={buttonStyle} onClick={()=>execute("inspect")}>Load project</button>
+        {project?.capability && <p>{project.capability.diagnostic} Project {project.projectId} · Folder {project.capability.folder} · {project.capability.branch} {project.capability.base} {project.capability.paths?.join(", ")}. Personal approvals required. Unattended PR and GitHub actions disabled.</p>}
         {project?.openSession && <p>Open session {project.openSession}</p>}
         {project && !project.openSession && (!active || ["DONE","CANCELLED"].includes(active.status)) && <>
           {view.proposal && <button style={buttonStyle} onClick={()=>{
@@ -229,38 +233,47 @@ function Panel({session,close}:{session:SessionId;close:()=>void}){
           {["feature","bug-fix"].includes(flow) && <label style={{display:"block"}}><input type="checkbox" checked={checklist} onChange={e=>setChecklist(e.target.checked)}/>Separate design checklist</label>}
           <label style={{display:"block"}}><input type="checkbox" checked={metrics} onChange={e=>setMetrics(e.target.checked)}/>Collect local step metrics</label>
           {mode==="AUTONOMOUS" && <>
-            <p>Delegate one exact requirements question to the main agent. Other questions block. A matching request sends the text below to the main conversation.</p>
-            <label style={{display:"block",padding:6}}>Question<textarea style={{maxWidth:"100%"}} value={delegated} onChange={e=>setDelegated(e.target.value)}/></label>
-            <label style={{display:"block",padding:6}}>Options in order, one per line<textarea style={{maxWidth:"100%"}} value={options} onChange={e=>setOptions(e.target.value)}/></label>
+            <p>Delegate routine questions on selected steps. Personal approvals and decisions outside the rule stay with you.</p>
+            {scope.map(step=><label key={step} style={{display:"block",padding:6}}><input type="checkbox"
+              checked={steps.includes(step)} onChange={e=>setSteps(e.target.checked?[...steps,step]:steps.filter(x=>x!==step))}/>{step}</label>)}
+            <label style={{display:"block"}}>Options requiring a person, one exact label per line<textarea style={{maxWidth:"100%"}} value={excluded} onChange={e=>setExcluded(e.target.value)}/></label>
+            <label>Maximum decisions<input type="number" min={1} max={50} value={limit} onChange={e=>setLimit(Number(e.target.value))}/></label>
             <label style={{display:"block",padding:6}}>Decision rule<textarea style={{maxWidth:"100%"}} value={basis} onChange={e=>setBasis(e.target.value)}/></label>
           </>}
-          <button style={buttonStyle} disabled={!goal.trim() || !criteria.trim() || !view.native.disabled}
+          <button style={buttonStyle} disabled={!goal.trim() || !criteria.trim() || !view.native.disabled || (mode==="AUTONOMOUS" && (!basis.trim() || !steps.some(step=>scope.includes(step)) || !Number.isInteger(limit) || limit<1 || limit>50))}
             onClick={()=>execute("start")}>Start task</button>
         </>}
         {active && <>
           <p>{active.goal} · {active.mode} · {active.status} · {active.index+1}/{active.steps.length} {active.steps[active.index]} · attempt {active.attempt}</p>
+          <p>Worker · {active.status} · Publication disabled</p>
+          {active.runnerBlocked && active.status==="BLOCKED" && <button style={buttonStyle} onClick={()=>execute("recheck")}>Recheck runner</button>}
+          {active.delegation && !["DONE","CANCELLED"].includes(active.status) && <button style={buttonStyle} onClick={()=>execute("revoke")}>Revoke delegation</button>}
+          {active.status==="BLOCKED" && !active.runnerBlocked && (!question || question.answer) && <p>Inspect evidence and reconcile the operation before cancelling. No automatic retry.</p>}
           {active.reason && <p role="alert">{active.reason}</p>}
-          {question && !question.answer && ["WAITING_FOR_HUMAN","BLOCKED"].includes(active.status) && <>
+          {question?.consulting && <p>Main agent considering {question.text}</p>}
+          {question && !question.consulting && !question.answer && ["WAITING_FOR_HUMAN","BLOCKED"].includes(active.status) && <>
             <h4>{question.text}</h4>
+            {active.mode==="SUPERVISED" && question.author!=="gate" && (question.advice || question.advising?
+              <p>Main recommendation · {question.advice??"waiting"}</p>:
+              <button style={buttonStyle} onClick={()=>execute("recommend")}>Ask main for a recommendation</button>)}
             <p>{question.consequences} · Recommendation {question.recommendation??"unknown"}</p>
             <label style={{display:"block",padding:6}}>Grounds<textarea style={{maxWidth:"100%"}} value={grounds} onChange={e=>setGrounds(e.target.value)}/></label>
             {question.options.map((value,i)=><button style={buttonStyle} key={i} disabled={!grounds.trim()} onClick={()=>execute("answer",value)}>{value}</button>)}
             {question.author!=="gate" && <>
               <label style={{display:"block",padding:6}}>Custom answer<textarea style={{maxWidth:"100%"}} value={response} onChange={e=>setResponse(e.target.value)}/></label>
               <button style={buttonStyle} disabled={!grounds.trim() || !response.trim()} onClick={()=>execute("answer",response)}>Answer</button>
-              <button style={buttonStyle} disabled={!grounds.trim()} onClick={()=>execute("answer","Rework")}>Return for rework</button>
+
             </>}
           </>}
           {!["DONE","CANCELLED"].includes(active.status) && <>
-            <label style={{display:"block",padding:6}}><input type="checkbox" checked={following}
-              onChange={e=>follow(e.target.checked)}/>Continue while open until a question or blocker</label>
-            <button style={buttonStyle} disabled={!["QUEUED","REWORK","RUNNING"].includes(active.status) && !(active.status==="WAITING_FOR_HUMAN" && active.mode==="AUTONOMOUS")} onClick={()=>execute("advance")}>Check result / advance</button>
+            <p>Runs on the session worker while this dialog is closed. Personal decisions wait for you.</p>
+            <button style={buttonStyle} onClick={()=>execute("inspect")}>Refresh execution</button>
             <button style={buttonStyle} onClick={()=>execute(active.status==="PAUSED"?"resume":"pause")}>{active.status==="PAUSED"?"Resume":"Pause"}</button>
             <button style={buttonStyle} onClick={()=>execute("cancel")}>Cancel task</button>
           </>}
           <details><summary>Completion report</summary><pre style={{whiteSpace:"pre-wrap"}}>{JSON.stringify(project?.reports?.at(-1),null,2)}</pre></details>
           <details><summary style={{padding:"8px 0",cursor:"pointer"}}>Decisions and evidence</summary>
-            {active.questions.map(q=><p key={q.id}>{q.text} · {q.answer?.value} · {q.answer?.author} · {q.answer?.grounds}</p>)}
+            {Array.from(new Set(active.questions.map(q=>q.step))).map(step=><details key={step}><summary>{step}</summary>{active.questions.filter(q=>q.step===step).map(q=><p key={q.id}>{q.obsolete?"Superseded · ":""}{q.text} · {q.answer?.value} · {q.answer?.author} · {q.answer?.grounds}</p>)}</details>)}
             {active.artifacts.map(a=><details key={a.revision}><summary style={{padding:"8px 0",cursor:"pointer"}}>{a.step} · {a.digest}</summary>
               <pre style={{whiteSpace:"pre-wrap"}}>{a.body}</pre>{a.gates.map(g=><p key={g.id}>{g.id} · {g.result} · {g.log}</p>)}</details>)}
           </details>

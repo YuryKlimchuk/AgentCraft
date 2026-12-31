@@ -212,3 +212,5 @@ that guard each addition are described in [`tests.md`](tests.md).
 - [`decisions/`](decisions/) — architecture decision records
 
 [ADR-0026](decisions/ADR-0026-project-execution.md) extends session management to project execution in Team.
+
+See [ADR-0027](decisions/ADR-0027-background-execution.md) for Team 1.1.2 worker recovery and delegation limits.

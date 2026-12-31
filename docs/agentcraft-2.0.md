@@ -253,14 +253,14 @@ AgentCraft Team retains one active team per session. A main-conversation tool
 can propose a draft. An authenticated editor starts the task. The first
 claim binds the immediate parent workspace ID to a person and session.
 The worker publishes a new immutable revision with a no-replace filesystem
-link. Only the two latest full snapshots remain. Older generation markers
-prevent stale writers from publishing over a newer revision. These files are
+link. Two compressed snapshots reference shared audit segments. Checks of the
+highest generation fence stale writers before and after the link. These files are
 local to a single server account. Roam still stores the conversation ownership
 and native submissions.
 
 | From | Initiator and guard | Action and result |
 |---|---|---|
-| QUEUED or REWORK | Owner advances the current revision, dependencies done | PREPARING reserves a fresh role or a verified binding starts RUNNING |
+| QUEUED or REWORK | Worker advances the current revision, dependencies done | PREPARING reserves a fresh role or a verified binding starts RUNNING |
 | RUNNING | Worker observes the pinned submission | Ask a question or enter VERIFYING with the exact artifact |
 | WAITING_FOR_HUMAN | Owner answers the open revision or main answers within a matching predeclared grant | Resume that conversation, return for REWORK, advance an approved revision or cancel |
 | VERIFYING | Worker runs applicable gates | REWORK on a mandatory failure, BLOCKED on missing prerequisites, proceed on success or advisory warnings |
@@ -276,4 +276,6 @@ authorship and independent reading after Analyst discovery. Market research
 uses Product Owner discovery and an optional brief, then hands off to humans.
 See [ADR-0023](decisions/ADR-0023-manual-workflow-library.md) for all remaining
 manual obligations. A local adapter can run the packaged gate examples and
-an explicitly provisioned verifier. A generic bundle carries no runner.
+an explicitly provisioned verifier. The generic bundle includes no project commands.
+
+See [ADR-0027](decisions/ADR-0027-background-execution.md) for Team 1.1.2 worker recovery and delegation limits.

@@ -75,8 +75,16 @@ export function github(grant:Grant,request:Request,ledger:Ledger,save:()=>void){
     let item:Item;
     if(prior){
       ensure(["create","comment","pull"].includes(op),"Outcome uncertain. Reconcile manually.");
-      const list=await get(path+(op==="comment"?"?per_page=100":"?state=all&per_page=100")) as Item[];
-      const matches=list.filter(x=>x.body?.endsWith(marker) && (op!=="pull" ||
+      const list:Item[]=[];
+      const query=op==="comment"?"":op==="pull"?"state=all&base="+encodeURIComponent(data.base!)+"&":"state=all&";
+      for(let page=1;page<=10;page++){
+        const rows=await get(path+"?"+query+"per_page=100&page="+page) as Item[];
+        ensure(Array.isArray(rows) && rows.length<=100,"Incomplete reconciliation");
+        list.push(...rows);
+        if(rows.length<100) break;
+        ensure(page<10,"Incomplete reconciliation");
+      }
+      const matches=list.filter(x=>(op!=="create" || !x.pull_request) && x.body?.endsWith(marker) && (op!=="pull" ||
         (x.head?.sha===data.sha && x.head?.ref===data.head && x.base?.ref===data.base)));
       ensure(matches.length===1,"Outcome uncertain. Reconcile before retry.");
       item=matches[0];

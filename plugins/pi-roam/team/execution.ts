@@ -1,5 +1,6 @@
 import {createHash,randomUUID} from "node:crypto";
-import {existsSync,linkSync,lstatSync,mkdirSync,readFileSync,renameSync,unlinkSync,writeFileSync} from "node:fs";
+import {existsSync,linkSync,lstatSync,mkdirSync,readFileSync,readdirSync,unlinkSync,writeFileSync} from "node:fs";
+import {gzipSync,gunzipSync} from "node:zlib";
 import {ensure} from "./domain.ts";
 
 // Fail closed for common credential formats. Never put credentials into task text.
@@ -11,7 +12,7 @@ export const hash=(value:string)=>createHash("sha256").update(value).digest("hex
 export type Flow="feature"|"bug-fix"|"market-research"|"documentation-only";
 export type Mode="SUPERVISED"|"AUTONOMOUS";
 export type Input={source:string;goal:string;criteria:string;constraints:string;dependencies:string[];flow:Flow;
-  product?:boolean;checklist?:boolean;delegation?:{question:string;options:string[];grounds:string}};
+  product?:boolean;checklist?:boolean;delegation?:{excluded?:string[];steps:string[];limit:number;grounds:string}};
 export function route(input:Pick<Input,"flow"|"product"|"checklist">){
   if(input.flow==="market-research") return input.product?["research","brief"]:["research"];
   if(input.flow==="documentation-only") return ["discovery"];
@@ -24,19 +25,23 @@ export const producer:Record<string,string>={research:"product-owner",brief:"pro
   discovery:"analyst",requirements:"analyst",design:"architect",checklist:"architect","test-plan":"qa-planner",
   implementation:"developer",review:"code-reviewer",qa:"qa-tester"};
 export type Binding={teamId:string;roleId:string;conversationId:string;sessionId:string;revision:string;agentInstanceId:string};
-type Question={id:string;step:string;revision:number;author:string;text:string;options:string[];recommendation?:string;
-  consequences:string;personal:boolean;created:number;answer?:{author:string;value:string;grounds:string;at:number}};
+export type GateAction="Approve"|"Rework"|"Stop";
+export type Question={advising?:boolean;advice?:string;obsolete?:boolean;id:string;step:string;revision:number;author:string;text:string;options:string[];recommendation?:string;
+  consequences:string;personal:boolean;consulting?:boolean;created:number;answer?:{action?:GateAction;author:string;value:string;grounds:string;at:number}};
+export type Measurement={tokens:number|null;cost:number|null;turns:number;tools:number};
 export type Evidence={id:string;version:string;input:string;code:number|null;result:"PASS"|"FAIL"|"BLOCKED"|"NOT RUN";
-  mandatory:boolean;log:string;base?:string;candidate?:string};
-type Artifact={step:string;author:Binding;body:string;digest:string;inputs:string[];revision:number;gates:Evidence[]};
+  counts?:{total:number;passed:number;failed:number;blocked:number;unexecuted:number};mandatory:boolean;log:string;base?:string;candidate?:string};
+type Artifact={verdict?:string;candidate?:string;plan?:string;evidence?:string;step:string;author:Binding;body:string;digest:string;inputs:string[];revision:number;gates:Evidence[]};
 type Status="QUEUED"|"PREPARING"|"RUNNING"|"WAITING_FOR_HUMAN"|"VERIFYING"|"REWORK"|"BLOCKED"|"DONE"|"CANCELLED"|"PAUSED";
 export type Task=Input & {id:string;runId:string;mode:Mode;steps:string[];index:number;attempt:number;version:number;
   status:Status;previous?:Status;questions:Question[];artifacts:Artifact[];superseded?:Artifact[];bindings:Binding[];folder?:string;
+  retiring?:string;commitIntent?:import("./repository.ts").Intent;runnerDigest?:string;runnerBlocked?:boolean;
+  publicationRequired?:boolean;attemptId?:string;
   attempts?:Record<string,number>;reason?:string;request?:{key:string;text:string;submission?:number};candidate?:string;started?:number};
 export type Project={schema:1;projectId:string;session:string;owner:string;revision:number;tasks:Task[];
-  policy:{maxTasks:number;maxReturns:number;delegated:string[];metrics:boolean};
-  audit:{task:string;step:string;version:number;at:number;actor:string;event:string}[];
-  metrics:{flow:Flow;role:string;profile?:string;event:string;duration:number|null}[]};
+  policy:{maxTasks:number;maxReturns:number;metrics:boolean};
+  audit:{attemptId?:string;task:string;step:string;version:number;at:number;actor:string;event:string}[];
+  metrics:{usage?:Measurement;attemptId?:string;flow:Flow;role:string;profile?:string;event:string;duration:number|null}[]};
 
 // Server-local private storage only. Publish immutable generations with a no-replace link.
 // A stale worker loses the race before it can act on its proposed intent.
@@ -46,45 +51,79 @@ export function journal(root:string,projectId:string){
   const stat=lstatSync(root);
   ensure(stat.isDirectory() && !(stat.mode&0o077) && stat.uid===process.getuid?.(),"Unsafe execution directory");
   const prefix=root+"/"+hash(projectId)+"-";
-  function load(){
-    let n=1;
-    while(existsSync(prefix+n)) n*=2;
-    let low=n/2|0;
-    while(low+1<n){
-      const mid=Math.floor((low+n)/2);
-      if(existsSync(prefix+mid)) low=mid; else n=mid;
+  const stem=hash(projectId)+"-";
+  const generations=()=>readdirSync(root).flatMap(name=>name.startsWith(stem) && /^[1-9][0-9]*$/.test(name.slice(stem.length))
+    ?[Number(name.slice(stem.length))]:[]).sort((a,b)=>b-a);
+  function load():Project|undefined{
+    const [latest]=generations();
+    if(!latest) return;
+    const bytes=readFileSync(prefix+latest);
+    const project:Project=JSON.parse((bytes[0]===31?gunzipSync(bytes):bytes).toString("utf8"));
+    ensure(project.schema===1 && project.projectId===projectId && project.revision===latest,"Invalid project journal");
+    const refs=(project as Project & {auditRefs?:string[]}).auditRefs;
+    if(refs){
+      const older=refs.flatMap(digest=>{
+        ensure(/^[a-f0-9]{64}$/.test(digest),"Invalid audit reference");
+        const json=gunzipSync(readFileSync(prefix+"audit-"+digest)).toString();
+        ensure(hash(json)===digest,"Corrupt audit history");
+        return JSON.parse(json) as Project["audit"];
+      });
+      project.audit=older.concat(project.audit);
+      Reflect.deleteProperty(project,"auditRefs");
     }
-    if(!low) return;
-    const project:Project=JSON.parse(readFileSync(prefix+low,"utf8"));
-    ensure(project.schema===1 && project.projectId===projectId && project.revision===low,"Invalid project journal");
     return project;
   }
   function save(p:Project){
     ensure(p.projectId===projectId,"Wrong project");
+    const revision=p.revision+1;
     const tmp=prefix+randomUUID();
-    writeFileSync(tmp,JSON.stringify({...p,revision:p.revision+1}),{flag:"wx",mode:0o600,flush:true});
-    try{linkSync(tmp,prefix+(p.revision+1));p.revision++}
-    finally{unlinkSync(tmp)}
-    // Keep the two newest snapshots. An empty marker still fences old writers.
-    if(p.revision>2){
-      const marker=prefix+randomUUID();
-      writeFileSync(marker,"",{flag:"wx",mode:0o600});
-      renameSync(marker,prefix+(p.revision-2));
+    const auditRefs:string[]=[];
+    for(let i=0;i+512<=p.audit.length;i+=512){
+      const json=JSON.stringify(p.audit.slice(i,i+512));
+      const digest=hash(json);
+      const target=prefix+"audit-"+digest;
+      if(!existsSync(target)){
+        writeFileSync(tmp,gzipSync(json),{flag:"wx",mode:0o600,flush:true});
+        try{linkSync(tmp,target)}
+        catch(e){if((e as NodeJS.ErrnoException).code!=="EEXIST") throw e}
+        finally{unlinkSync(tmp)}
+      }
+      auditRefs.push(digest);
     }
+    const compact={...p,revision,auditRefs,audit:p.audit.slice(auditRefs.length*512)};
+    writeFileSync(tmp,gzipSync(JSON.stringify(compact),{level:1}),{flag:"wx",mode:0o600,flush:true});
+    try{
+      // Check both sides of the no-replace link. Even a delayed writer that
+      // fills a compacted hole cannot become the highest revision or act.
+      if((generations()[0]??0)!==p.revision) throw Object.assign(Error("EEXIST: stale journal"),{code:"EEXIST"});
+      linkSync(tmp,prefix+revision);
+      const current=generations();
+      if(current[0]!==revision) throw Object.assign(Error("EEXIST: superseded journal"),{code:"EEXIST"});
+      p.revision=revision;
+      for(const old of current.slice(2)){
+        try{unlinkSync(prefix+old)}
+        catch(e){if((e as NodeJS.ErrnoException).code!=="ENOENT") throw e}
+      }
+    }finally{unlinkSync(tmp)}
+  }
+  function draft(session:string,owner:string):Project{
+    return {schema:1,projectId,session,owner,revision:0,tasks:[],audit:[],metrics:[],
+      policy:{maxTasks:10,maxReturns:3,metrics:false}};
   }
   function claim(session:string,owner:string){
-    const p:Project={schema:1,projectId,session,owner,revision:0,tasks:[],audit:[],metrics:[],
-      policy:{maxTasks:10,maxReturns:3,delegated:[],metrics:false}};
+    const p=draft(session,owner);
     try{save(p)}catch(e){if((e as NodeJS.ErrnoException).code!=="EEXIST") throw e}
     return load()!;
   }
-  return {load,save,claim};
+  return {load,save,claim,draft};
 }
 export function event(p:Project,t:Task,actor:string,name:string,status:Status){
   const step=t.steps[t.index],at=Date.now();
+  if(name==="start") t.started=at;
   t.status=status;
-  p.audit.push({task:t.id,step,at,actor,event:name,version:++t.version});
-  if(p.policy.metrics) p.metrics.push({flow:t.flow,role:producer[step],profile:t.bindings.find(b=>b.roleId===producer[step])?.revision,
+  if(name==="start") t.attemptId=randomUUID();
+  p.audit.push({...t.attemptId && {attemptId:t.attemptId},task:t.id,step,at,actor,event:name,version:++t.version});
+  if(p.policy.metrics) p.metrics.push({...t.attemptId && {attemptId:t.attemptId},flow:t.flow,role:producer[step],profile:t.bindings.find(b=>b.roleId===producer[step])?.revision,
     event:name.split(" ")[0],duration:t.started===undefined?null:at-t.started});
 }
 export function enqueue(p:Project,inputs:Input[],mode:Mode){
@@ -93,6 +132,11 @@ export function enqueue(p:Project,inputs:Input[],mode:Mode){
   const seen=new Set(p.tasks.map(t=>t.source));
   const tasks=inputs.map(input=>{
     checkContent(JSON.stringify(input));
+    const grant=input.delegation;
+    if(grant) ensure(mode==="AUTONOMOUS" && grant.grounds.trim() && grant.steps.length &&
+      (!grant.excluded || grant.excluded.length<=50 && grant.excluded.every(value=>typeof value==="string" && value.trim() && value.length<=1000)) &&
+      grant.steps.every(step=>route(input).includes(step)) && Number.isSafeInteger(grant.limit) &&
+      grant.limit>0 && grant.limit<=50,"Invalid delegation");
     ensure(input.goal.trim() && input.criteria.trim() && input.source.trim() && !seen.has(input.source),"Duplicate or incomplete task");
     ensure(input.dependencies.every(d=>seen.has(d)),"Unknown or forward dependency");
     seen.add(input.source);
@@ -119,42 +163,47 @@ export function packet(t:Task,b:Binding,tools:string[],skills:string[],gates:str
   const inputs=t.artifacts.filter(a=>required[step]?.includes(a.step));
   const content=JSON.stringify({task:t.id,run:t.runId,step,attempt:t.attempt,role:b.roleId,goal:t.goal,criteria:t.criteria,candidate:t.candidate,
     constraints:t.constraints,gates,diff,tools,skills,folder:t.folder,inputs:inputs.map(({step,digest,body})=>({step,digest,body})),
-    decisions:t.questions.filter(q=>q.answer).map(q=>[q.text,q.answer!.value]),feedback:t.reason,
-    response:"Return the complete artifact as text. For clarification return JSON {question, options, consequences, recommendation}."});
+    decisions:t.questions.filter(q=>q.answer && !q.obsolete).map(q=>[q.text,q.answer!.value]),feedback:t.reason,
+    response:(step==="review"?"Start with a single verdict line APPROVE, APPROVE WITH FINDINGS or REQUEST CHANGES. ":step==="qa"?"End with ## Exit criteria followed by one line EXIT CRITERIA MET or NOT MET. ":"")+"Return the complete artifact as text. For clarification return JSON {question, options, consequences, recommendation, personal}. Use personal=true when human approval is required."});
   checkContent(content);
   return content;
 }
 type Ask=Pick<Question,"options"|"text"|"consequences"|"recommendation">;
 export function ask(p:Project,t:Task,author:string,details:Ask,personal=false){
   ensure(["RUNNING","VERIFYING"].includes(t.status) && details.text.trim() && details.options.length &&
-    details.options.every(x=>typeof x==="string") && details.consequences,"Invalid question");
+    details.options.length<=16 && details.options.every(x=>typeof x==="string" && x.trim() && x.length<=1000) && typeof details.consequences==="string" && details.consequences.trim(),"Invalid question");
   const step=t.steps[t.index];
   const q:Question={...details,author,step,id:randomUUID(),revision:t.version+1,personal,created:Date.now()};
   t.questions.push(q);
-  const blocked=t.mode==="AUTONOMOUS" && (personal || !delegated(p,t,q));
+  const blocked=t.mode==="AUTONOMOUS" && (personal || !delegated(t,q));
   if(blocked) t.reason="Personal decision or delegation required";
   event(p,t,author,"question",blocked?"BLOCKED":"WAITING_FOR_HUMAN");
   return q;
 }
-export function delegated(p:Project,t:Task,q:Question){
+export function delegated(t:Task,q:Question){
   const grant=t.delegation;
-  return grant?!t.questions.some(previous=>previous!==q && previous.answer?.author.startsWith("main/")) && q.step==="requirements" && grant.question===q.text &&
-    JSON.stringify(grant.options)===JSON.stringify(q.options):p.policy.delegated.includes(q.step);
+  return t.mode==="AUTONOMOUS" && !q.personal && q.author!=="gate" &&
+    !!grant?.steps?.includes(q.step) && grant.grounds.trim().length>0 &&
+    q.step===t.steps[t.index] && t.questions.filter(x=>x.answer?.author.startsWith("main/")).length<grant.limit &&
+    !q.options.some(x=>["stop","rework","approve",...(grant.excluded??[]).map(v=>v.trim().toLowerCase())].includes(x.trim().toLowerCase()));
 }
-export function decide(p:Project,t:Task,id:string,revision:number,actor:{kind:"person"|"main";id:string},value:string,grounds:string){
+export function decide(p:Project,t:Task,id:string,revision:number,actor:{kind:"person"|"main";id:string},text:string,grounds:string,action?:GateAction){
+  const value=action??text;
   checkContent(JSON.stringify([value,grounds]));
   const q=t.questions.at(-1);
-  ensure(q && q.id===id && !q.answer && q.revision===revision && t.version===revision &&
+  ensure(q && q.id===id && !q.obsolete && q.step===t.steps[t.index] && !q.answer && q.revision===revision && t.version===revision &&
     ["WAITING_FOR_HUMAN","BLOCKED"].includes(t.status) && grounds.trim() && value.trim(),"Stale or incomplete decision");
   if(actor.kind==="person") ensure(actor.id===p.owner,"Owner required");
-  else ensure(actor.kind==="main" && actor.id===p.session && t.mode==="AUTONOMOUS" && !q.personal &&
-    delegated(p,t,q) && q.options.includes(value),"Outside delegation");
-  if(q.author==="gate") ensure(["Approve","Rework","Stop"].includes(value),"Invalid gate decision");
-  q.answer={author:actor.kind+"/"+actor.id,value,grounds,at:Date.now()};
+  else ensure(actor.kind==="main" && actor.id===p.session && t.mode==="AUTONOMOUS" && !q.personal && t.status==="WAITING_FOR_HUMAN" &&
+    delegated(t,q) && q.options.includes(value),"Outside delegation");
+  ensure(q.author==="gate" ? actor.kind==="person" && text==="" && action && ["Approve","Rework","Stop"].includes(action)
+    : action===undefined,"Invalid decision kind");
+  q.advising=false;
+  q.answer={action,author:actor.kind+"/"+actor.id,value,grounds,at:Date.now()};
   t.reason=undefined;
   t.request=undefined;
-  if(value==="Stop") return event(p,t,q.answer.author,"stop","CANCELLED");
-  if(value==="Rework") return rework(p,t,grounds,t.index,q.answer.author);
+  if(action==="Stop") return event(p,t,q.answer.author,"stop","CANCELLED");
+  if(action==="Rework") return rework(p,t,grounds,t.index,q.answer.author);
   if(q.author==="gate"){
     event(p,t,q.answer.author,"approve","VERIFYING");
     ensure(value==="Approve","Explicit approval required");
@@ -166,6 +215,7 @@ export function decide(p:Project,t:Task,id:string,revision:number,actor:{kind:"p
 export function rework(p:Project,t:Task,reason:string,index=t.index,actor="worker"){
   ensure(index>=0 && index<=t.index && reason.trim(),"Invalid return");
   t.reason=reason;t.request=undefined;t.index=index;
+  for(const q of t.questions) if(t.steps.indexOf(q.step)>=index) q.obsolete=true;
   (t.superseded??=[]).push(...t.artifacts.filter(a=>t.steps.indexOf(a.step)>=index));
   t.artifacts=t.artifacts.filter(a=>t.steps.indexOf(a.step)<index);
   if(index<=t.steps.indexOf("implementation")) t.candidate=undefined;

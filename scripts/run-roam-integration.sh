@@ -113,8 +113,38 @@ JS
   fi
   echo "R10 package and isolated worker"
   clean_node --test test/package.check.ts test/team.check.ts test/team.test.ts test/team.execution.test.ts
+  echo "Four isolated worker watcher cycles"
+  clean_node --input-type=module <<'JS'
+import fs from 'node:fs';
+import {syncBuiltinESMExports} from 'node:module';
+import {setTimeout as wait} from 'node:timers/promises';
+const watch=fs.watch; let opened=0,closed=0,errors=0;
+fs.watch=function(...args){
+ const ref=watch(...args);opened++;
+ ref.once('close',()=>closed++);ref.once('error',()=>errors++);return ref;
+};
+syncBuiltinESMExports();
+const {testPlugin}=await import('@earendil-works/pi-roam/v1/testing');
+const {BACKGROUND_CONTEXT:c}=await import('@earendil-works/pi-roam/v1');
+const {packTeam}=await import('./package-team.ts');
+const path=process.env.HOME+'/watch-team';
+packTeam(path);
+for(let n=1;n<=4;n++){
+ const host=await testPlugin(path,{kind:'worker',session:'fixture'},c);
+ await wait(100);
+ await host.close(c);
+ await wait(100);
+ console.log({n,opened,closed,errors,fd:fs.readdirSync('/dev/fd').length});
+}
+if(!opened || opened!==closed || errors) throw Error("SDK watcher lifecycle mismatch");
+JS
+  echo "Build the immutable 1.0.0 rollback fixture"
+  mkdir "$work/legacy"
+  git -C "$root" archive 3e19f89e5f44cace657b0a550e16a91f3cbbfe84 agents skills platforms/pi plugins/pi-roam | tar -xf - -C "$work/legacy"
+  ln -s "$dest/node_modules" "$work/legacy/plugins/pi-roam/node_modules"
+  clean_node "$work/legacy/plugins/pi-roam/package-team.ts" "$dest/legacy-team"
   echo "Disposable server integration"
-  clean_node --test --test-concurrency=1 test/server.integration.ts test/worker.integration.ts test/team.integration.ts
+  clean_node --test --test-concurrency=1 test/server.integration.ts test/worker.integration.ts test/team.integration.ts test/team.rollback.ts
 }
 set +e
 ( set -e; run ) 2>&1 | tee "$report"

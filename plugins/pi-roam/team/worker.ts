@@ -1,9 +1,10 @@
+import {drive} from "./background.ts";
 import {checkContent} from "./execution.ts";
 import {execute} from "./tasks.ts";
 import { contribute,defineFacet,obj,str,bool,oneOf,type Context } from "@earendil-works/pi-roam/v1";
 import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
-  defineExtension,section,WorkerRuntime,admitBySessionAccess,hook,GenerationTask,ToolTask
+  defineExtension,section,LiveDoc,WorkerBusy,WorkerRuntime,admitBySessionAccess,hook,GenerationTask,ToolTask
 } from "@earendil-works/pi-roam/v1/worker";
 import {
   answered,defineTool,HarnessPlugins,SessionSettings,SessionHarness,HeldThings
@@ -11,10 +12,11 @@ import {
 import { roles } from "./catalog.ts";
 import { loader,load,prompt,ensure,member } from "./domain.ts";
 import { Management,teamPlugin } from "./plugin.ts";
-import { draft,ownerTask,manager,readTeam,trusted,matches } from "./roam.ts";
+import { assignment,draft,ownerTask,manager,readTeam,trusted,matches } from "./roam.ts";
 
 export default defineFacet(host=>{
   let queue=Promise.resolve();
+  let notify=()=>{};
   host.serve(Management,({session},principal,_admitted,self)=>{
     const runtime=self.registry(WorkerRuntime);
     const service=manager(session,roles,self.registry(SessionSettings),
@@ -27,7 +29,10 @@ export default defineFacet(host=>{
       return job;
     };
     return {
-      execution:(cmd,c)=>run(c,ops=>execute(ops,cmd,principal,session,roles)),
+      execution:(cmd,c)=>run(c,async ops=>{
+        try{return await execute(ops,cmd,principal,session,roles)}
+        finally{if(cmd.action!=="inspect" && cmd.action!=="advance") notify()}
+      }),
       status:(_,c)=>run(c,ops=>ops.status()),
       preflight:({roles,expected},c)=>run(c,ops=>ops.preflight(roles,expected)),
       create:({roles,expected},c)=>run(c,ops=>ops.create(roles,expected)),
@@ -43,6 +48,22 @@ export default defineFacet(host=>{
     const settings=part.registry(SessionSettings);
     const held=part.registry(HeldThings);
     const runtime=part.registry(WorkerRuntime);
+    const harness=part.registry(SessionHarness);
+    const wake=part.writable(0);
+    const busy=part.writable(0);
+    part.contribute(WorkerBusy,busy);
+    notify=()=>wake.set(wake.value+1);
+    part.on(harness,()=>notify());
+    part.on(wake,async({value},context)=>{
+      const open=harness.value;
+      if(!open || open.closing || runtime.value.ending) return;
+      busy.set(1);
+      try{
+        await open.ready(context);
+        const job=(await open.durable.snapshot(assignment,context))?.current;
+        if(job) await drive(runtime.value,job,context,()=>wake.value!==value || open.closing);
+      }finally{busy.set(0)}
+    });
     const current=(team:Awaited<ReturnType<typeof readTeam>>,key:ReturnType<typeof conversationKey>)=>
       trusted(team,runtime.value.session,key,roles,settings.value,held.value);
     const tool=defineTool({
@@ -83,6 +104,20 @@ export default defineFacet(host=>{
         }}),
         hook(ToolTask,{beforeTool:async(call,api,c)=>{
           const key=conversationKey(api.conversationId);
+          const state=settings.value;
+          if(state?.known && key===state.main){
+            const open=harness.value;
+            if(!open || open.closing) return {block:"Session unavailable"};
+            const decision=await open.durable.commit(async tx=>{
+              const run=(await tx.doc(LiveDoc,api.conversationId)).run;
+              for(const id of run?.inputs??[]){
+                const input=await tx.submission(id);
+                if(input?.requestId?.startsWith("agentcraft-decision-")) return true;
+              }
+              return false;
+            },c);
+            if(decision) return {block:"AgentCraft decisions cannot execute tools"};
+          }
           const team=await readTeam(api,c,runtime.value.session,roles);
           if(!member(team,runtime.value.session,key)) return;
           const binding=current(team,key);

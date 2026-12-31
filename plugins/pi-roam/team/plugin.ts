@@ -3,15 +3,15 @@ import { Override } from "./schema.ts";
 
 export const teamPlugin=plugin("agentcraft.team");
 export const Management=teamPlugin.remote("management",{
-  version:3,params:{session:SessionId},hostAddress:({session})=>Session({session}),admission:obj({}),
+  version:5,params:{session:SessionId},hostAddress:({session})=>Session({session}),admission:obj({}),
   methods:{
     execution:method(obj({
-      action:oneOf("inspect","start","advance","pause","resume","cancel","answer"),version:int({min:0}),
+      action:oneOf("inspect","start","advance","pause","resume","cancel","answer","recheck","revoke","recommend"),version:int({min:0}),
       product:opt(bool()),checklist:opt(bool()),metrics:opt(bool()),
-      delegation:opt(obj({question:str({min:1,max:500}),options:arr(str({min:1,max:200})),grounds:str({min:1,max:800})})),
+      delegation:opt(obj({excluded:opt(arr(str({min:1,max:1000}))),steps:arr(str({min:1,max:40})),limit:int({min:1,max:50}),grounds:str({min:1,max:2000})})),
       task:opt(str()),goal:opt(str({max:8000})),criteria:opt(str({max:4000})),question:opt(str()),
       flow:opt(oneOf("feature","bug-fix","market-research","documentation-only")),
-      mode:opt(oneOf("SUPERVISED","AUTONOMOUS")),answer:opt(str({max:4000})),grounds:opt(str({max:4000}))
+      mode:opt(oneOf("SUPERVISED","AUTONOMOUS")),gate:opt(oneOf("Approve","Rework","Stop")),answer:opt(str({max:4000})),grounds:opt(str({max:4000}))
     }),str()),
     status:method(obj({}),str()),
     preflight:method(obj({expected:opt(str()),roles:arr(obj({roleId:str(),override:opt(Override)}))}),str()),

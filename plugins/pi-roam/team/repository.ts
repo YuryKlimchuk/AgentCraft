@@ -1,5 +1,7 @@
 import {execFileSync,spawnSync} from "node:child_process";
-import {lstatSync,realpathSync} from "node:fs";
+import {randomUUID} from "node:crypto";
+import {tmpdir} from "node:os";
+import {mkdtempSync,rmSync,lstatSync,realpathSync} from "node:fs";
 import {ensure} from "./domain.ts";
 import {checks,runGate} from "./gates.ts";
 import {hash,type Evidence} from "./execution.ts";
@@ -7,11 +9,13 @@ import {definitions} from "./definitions.ts";
 
 // This adapter runs on the repository machine only, never on a remote session path.
 export type Repo={root:string;remote:string;baseBranch:string;base:string;folder:string;branch:string;paths:string[]};
-function git(cwd:string,...args:string[]){
+export type Intent={id:string;parent:string;branch:string;tree:string;paths:string[];policy:string};
+function git(cwd:string,...args:string[]){return indexed(cwd,undefined,...args)}
+function indexed(cwd:string,index:string|undefined,...args:string[]){
   try{
     return execFileSync("git",["-c","core.hooksPath=/dev/null","--literal-pathspecs",...args],{
       cwd,encoding:"utf8",stdio:["ignore","pipe","pipe"],timeout:30000,
-      env:{PATH:process.env.PATH,HOME:process.env.HOME,GIT_TERMINAL_PROMPT:"0",LC_ALL:"C"}
+      env:{GIT_INDEX_FILE:index,PATH:process.env.PATH,HOME:process.env.HOME,GIT_TERMINAL_PROMPT:"0",LC_ALL:"C"}
     }).trimEnd();
   }catch{throw Error("Git "+args[0]+" failed. Check permissions and reconcile remote state.")}
 }
@@ -39,7 +43,33 @@ export function repository(r:Repo){
     const paths=git(r.folder,"diff","--no-renames","--name-only","-z",r.base,candidate,"--").split("\0").filter(Boolean);
     ensure(paths.length && paths.every(x=>r.paths.includes(x)),"Unexpected candidate paths");
   }
+  function plan(parent=r.base):Intent{
+    owned();
+    ensure(git(r.folder,"rev-parse","HEAD")===parent,"Unexpected parent");
+    const rows=git(r.folder,"status","--porcelain=v1","-z","--untracked-files=all").split("\0").filter(Boolean);
+    ensure(rows.length && rows.every(row=>[" M ","?? "].includes(row.slice(0,3)) && r.paths.includes(row.slice(3)) &&
+      lstatSync(r.folder+"/"+row.slice(3)).isFile()),"Unapproved changes or index");
+    const paths=rows.map(row=>row.slice(3));
+    const temp=mkdtempSync(tmpdir()+"/ac-index-");
+    try{
+      const run=(...args:string[])=>indexed(r.folder,temp+"/index",...args);
+      run("read-tree",parent);
+      run("add","--",...paths);
+      return {id:randomUUID(),parent,branch:r.branch,tree:run("write-tree"),paths,policy:hash(JSON.stringify(r))};
+    }finally{rmSync(temp,{recursive:true,force:true})}
+  }
+  function reconcile(op:Intent){
+    owned();
+    const head=git(r.folder,"rev-parse","HEAD");
+    ensure(op.policy===hash(JSON.stringify(r)) && op.branch===r.branch &&
+      git(r.folder,"show","-s","--format=%P%n%T%n%s",head)===[op.parent,op.tree,"feat: implement "+r.branch+" "+op.id].join("\n"),
+      "Commit outcome uncertain");
+    verify(head);
+    return head;
+  }
   return {
+    owned,plan,reconcile,
+    ready(){owned();clean(r.folder);ensure(git(r.folder,"rev-parse","HEAD")===r.base,"Unexpected base")},
     prepare(){
       preflight();clean(r.root);
       ensure(!remote(r.branch),"Branch already published");
@@ -52,17 +82,13 @@ export function repository(r:Repo){
       ensure(diff.length<=120000,"Diff exceeds context limit");
       return diff;
     },
-    commit(parent=r.base){
+    commit(parent=r.base,op=plan(parent)){
       owned();
-      ensure(git(r.folder,"rev-parse","HEAD")===parent,"Unexpected parent");
-      const rows=git(r.folder,"status","--porcelain=v1","-z","--untracked-files=all").split("\0").filter(Boolean);
-      ensure(rows.length && rows.every(row=>[" M ","?? "].includes(row.slice(0,3)) && r.paths.includes(row.slice(3)) &&
-        lstatSync(r.folder+"/"+row.slice(3)).isFile()),"Unapproved changes or index");
-      git(r.folder,"add","--",...rows.map(row=>row.slice(3)));
-      git(r.folder,"commit","-m","feat: implement "+r.branch);
-      const candidate=git(r.folder,"rev-parse","HEAD");
-      verify(candidate);
-      return candidate;
+      ensure(op.parent===parent && op.policy===hash(JSON.stringify(r)) && git(r.folder,"rev-parse","HEAD")===parent,"Unexpected parent");
+      git(r.folder,"add","--",...op.paths);
+      ensure(git(r.folder,"write-tree")===op.tree,"Tree changed");
+      git(r.folder,"commit","-m","feat: implement "+r.branch+" "+op.id);
+      return reconcile(op);
     },
     verify,
     push(candidate:string,evidence:Evidence[]){

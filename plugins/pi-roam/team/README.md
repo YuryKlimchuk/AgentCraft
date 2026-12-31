@@ -66,7 +66,7 @@ with a trusted runner and no secrets. No shell filtering is claimed here.
 
 ## Recovery and limits
 
-The management RPC is version 3. Install matching web and worker facets.
+The management RPC is version 5. Install matching web and worker facets.
 Use fresh test sessions. Version 2 bindings are written on the first mutation. A valid version 1
 document is copied to the session bindings-backup document in the same transaction.
 Unknown archived profiles stay inert. Each member keeps up to 64 recent delivery
@@ -93,7 +93,7 @@ business-outcomes, test-plan-traceability, qa-test-data-and-evidence (report
 and diagram) and actionable-review-findings. The skill text marks each omitted
 resource. These examples have no location in the shared project.
 
-## Installing 1.1.0 in a disposable profile
+## Installing 1.1.2 in a disposable profile
 
 1. Stop outstanding work. Save the previous bundle and a consistent offline
    copy of the disposable server and worker data, including the private
@@ -102,7 +102,7 @@ resource. These examples have no location in the shared project.
    disposable server's user plugin root. Keep previous versions outside that
    root. Do not copy the repository, development dependencies or demo there.
 3. In Plugins apply the change, enable AgentCraft Team and reopen the test
-   session. Check 1.1.0 in plugin.json and the dialog. Refresh must
+   session. Check 1.1.2 in plugin.json and the dialog. Refresh must
    succeed with the matching worker. Never load both versions at once.
 4. For rollback stop the disposable server and restore the old bundle and
    matching pre-upgrade data together. Restart and check IDs before sending.
@@ -113,7 +113,7 @@ resource. These examples have no location in the shared project.
 ## Project execution preview
 
 Use one trusted local test project and one session. Set Home and Project
-Skills off locally. Archive any manual team first. In the session header open
+Skills off locally. Leave manual teams in separate sessions. In the session header open
 Manage team, then Project execution and Load project. The first editor who
 starts work claims the project. Its ID is the immediate parent workspace.
 Another session sees the owning session ID for that person. Open that session
@@ -126,23 +126,92 @@ rejected. This does not detect every secret or isolate native file access.
 Ask the main agent to use agentcraft_propose_task to draft a goal, criteria
 and workflow. Refresh, load the project and choose Use main agent draft.
 Review the fields, choose the mode, then Start task. A draft grants no
-authority. SUPERVISED waits for your answer and grounds. AUTONOMOUS can
-delegate one exact requirements question with ordered options and an owner
-rule. The main conversation selects an option and records its reasoning.
-Other questions block for the owner. Sponsor approvals stay personal.
+authority. SUPERVISED waits for your answer and grounds. Ask main for a
+recommendation if useful. Advice cannot resolve the question. AUTONOMOUS can
+delegate multiple clarifications. Select workflow steps, enter your rule and
+set a task-wide limit (1–50, initially 5). Optionally reserve exact option
+labels for human decisions. A match blocks the whole question. Revoke
+delegation to prevent further decisions on this task. The main agent must choose an
+offered option and explain it. The worker checks scope and budget. It
+cannot determine whether the reasoning follows a free-text rule. Personal
+and gate decisions, invalid replies and exhausted budgets require attention.
 
-Use Check result / advance to collect an answer and start each following
-step. Continue while open polls until the next question or blocker. Closing
-the dialog ends polling. Keep this session dedicated to the task. Native messages do not record
+Start task records the owner and queues work on the server. You can close
+the dialog or disconnect. A running session worker collects answers and
+advances steps. Reopen Load project to inspect progress. If Roam reports a
+failed worker, use its Retry or Apply action to start the worker again.
+Keep this session dedicated to the task. Native messages do not record
 decisions. Use Pause to interrupt work, Resume to restore the previous
 state or Cancel task to stop permanently. After restart use Load project.
 A stopped submission may require reconciliation. Do not resend an unknown
 operation. Inspect Decisions and evidence and Completion report. The next
 task retires a completed managed generation. It cannot adopt a manual one.
 
-The default build stops coding flows before implementation because it has
-no trusted verifier or worktree policy. Documentation and research hand
-off to humans. GitHub publishing, unattended batch execution and merge are
-unavailable in the dialog. The test build supplies an isolated local
-repository and synthetic verifier. Never use that fixture as a project
-verification policy. A green document check covers structure only.
+## Local verifier policy
+
+Load project shows the project ID, session path and implementation boundary.
+With no policy, use a coding scenario for planning only. It stops before
+Developer dispatch. Add the policy and choose Recheck runner to retain the
+approved documents. Documentation and research end with human handoffs.
+Roles are provisioned on demand for the pilot. Q-47 remains open.
+
+Only use an isolated server account, a local session on that machine and a
+trusted disposable Git repository. The server operator creates a private
+directory ~/.agentcraft-team (0700). The policy file (0600) is named with the
+lowercase SHA-256 of the UTF-8 project ID followed by .runner.json. Compute
+the name with the following command using the exact ID shown in Load project.
+
+~~~sh
+printf '%s' "$PROJECT_ID" | shasum -a 256
+~~~
+
+Use this shape with real values. The executable is an operator-reviewed
+UTF-8 script (0700) outside both trees. Compute verifierHash with shasum -a
+256 on its exact bytes. Keep it in a private directory. Use canonical paths.
+The root checkout and dedicated session worktree share a Git common directory.
+Create the worktree on a new agentcraft/ branch at the approved base. The
+origin must be an absolute local path to a disposable remote. Use a fresh
+worktree per task. Never point this policy at the owner's checkout.
+
+~~~json
+{
+  "projectId": "replace-with-project-id",
+  "repo": {
+    "root": "/private/tmp/pilot/root",
+    "folder": "/private/tmp/pilot/work",
+    "remote": "/private/tmp/pilot/origin.git",
+    "baseBranch": "main",
+    "base": "replace-with-40-hex-base",
+    "branch": "agentcraft/12",
+    "paths": ["src/round.cjs"]
+  },
+  "verifier": "/private/tmp/pilot/private/verify",
+  "verifierHash": "replace-with-64-hex-digest"
+}
+~~~
+
+The verifier receives the gate ID, base and candidate as three arguments
+in the checked worktree. Handle QG-BUILD, QG-TESTS and QG-STYLE explicitly.
+Exit 0 for pass, 1 for failure and 2 for unavailable. The adapter runs both
+diff gates separately. Limit paths to individual files. Path checks govern
+commits. They cannot sandbox native file tools or untrusted project code.
+Use an independently isolated verifier, without network or secrets.
+
+GitHub actions, unattended batch execution and merge remain disabled in
+Manage team. A PR cannot substitute for personal approval. Review begins
+with a single verdict on line one. QA ends with the Exit criteria heading
+and one verdict line. Contradictions require rework.
+
+## Journal recovery
+
+Stop all workers before backup or downgrade. Preserve the whole directory,
+including compressed audit segments. Never remove individual markers.
+The first successful save converts a legacy journal to compressed snapshots.
+Only the two newest generations are retained. The highest numbered snapshot
+fences old writers before and after the atomic link. Full groups of 512 audit
+entries have immutable, digest-checked files shared between snapshots.
+Audit data, deduplication keys and task results still need disk space.
+Keep previous versions offline. A failed integrity check requires restoring
+the matching complete backup. A blocked commit can be compared with the
+recorded parent, branch, tree and operation ID in the journal. Never repeat
+an uncertain commit or verifier manually without checking the worktree.

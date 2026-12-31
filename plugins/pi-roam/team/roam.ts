@@ -27,6 +27,12 @@ export const store=defineDoc<{json:string}>({
   kind:teamPlugin.id("bindings"),scope:"session",version:1,
   initial:()=>({json:"null"}),checkpointWhen:()=>true
 });
+// The session document is the authority for resuming a task. Never persist sign-in IDs.
+export type Assignment={person:Extract<PiRoamPrincipal,{kind:"person"}>;project:string;task:string};
+export const assignment=defineDoc<{current:Assignment|null}>({
+  kind:teamPlugin.id("execution-owner"),scope:"session",version:1,
+  initial:()=>({current:null}),checkpointWhen:()=>true
+});
 export const draft=defineDoc<{json:string}>({
   kind:teamPlugin.id("draft"),scope:"session",version:1,
   initial:()=>({json:"null"}),checkpointWhen:()=>true
@@ -203,14 +209,14 @@ export function manager(session:SessionId,roles:Definition[],settings:Waiting<St
         throw error;
       }
     }
-    async function status(outcomes:Outcome[]=[]){
+    async function status(outcomes:Outcome[]=[],measure?:number){
       c=withAbortSignal(AbortSignal.timeout(20000),parent);
       let team,problem;
       try{team=await read()}catch(e){problem="Bindings unavailable. Preserve the document for review. "+String(e)}
       const members=[];
       for(const m of team?.members??[]){
         c=withAbortSignal(AbortSignal.timeout(20000),parent);
-        let problem:string|undefined,actual,result,run,retryKey;
+        let problem:string|undefined,actual,result,run,retryKey,usage;
         if(team && m.phase!=="archived"){
           try{
             const child=await conversation(m);
@@ -232,15 +238,30 @@ export function manager(session:SessionId,roles:Definition[],settings:Waiting<St
             run=rec?.status??"missing";
             if(rec?.status==="done" && rec.answer!==undefined){
               const entry=await durable.commit(tx=>tx.entry(rec.answer!),c);
+              if(measure===m.submission && rec.type==="input"){
+                // Restrict accounting to this input. A concurrent input makes
+                // attribution ambiguous. Never substitute session counters.
+                try{
+                  const page=await (await conversation(m)).entries({minEntryId:rec.entry,maxEntryId:rec.answer},256,undefined,c);
+                  const messages=page.items.flatMap(row=>row.model??[]);
+                  const replies=messages.filter(msg=>msg.role==="assistant");
+                  if(!page.next && replies.length && messages.filter(msg=>msg.role==="user").length===1){
+                    const tokens=replies.reduce((n,msg)=>n+msg.usage.totalTokens,0);
+                    const cost=replies.reduce((n,msg)=>n+msg.usage.cost.total,0);
+                    usage={turns:replies.length,tools:messages.filter(msg=>msg.role==="toolResult").length,
+                      tokens:tokens>0?tokens:null,cost:cost>0 || replies.every(msg=>msg.usage.cost.totalFromProvider)?cost:null};
+                  }
+                }catch{/* Accounting must never retry execution. */}
+              }
               const msg=entry?.model?.[0];
               if(msg?.role==="assistant") result=msg.content.flatMap(p=>p.type==="text"?[p.text]:[]).join("");
             }else if(rec?.status==="unanswered") result=rec.reason;
           }
         }catch(e){problem??="Result unavailable: "+String(e)}
-        members.push({...m,deliveries:undefined,retryKey,actual,problem,run,result});
+        members.push({...m,usage,deliveries:undefined,retryKey,actual,problem,run,result});
       }
       const proposal=JSON.parse((await durable.snapshot(draft,c))?.json??"null");
-      return JSON.stringify({proposal:proposal?.goal?proposal:undefined,outcomes,problem,sessionId:session,teamId:team?.teamId,native:native(held.value,session),
+      return JSON.stringify({bindingsVersion:team?.schemaVersion,proposal:proposal?.goal?proposal:undefined,outcomes,problem,sessionId:session,teamId:team?.teamId,native:native(held.value,session),
         baseline:state().model,roles:roles.map(r=>({id:r.id,displayName:r.displayName,description:r.description,version:r.version,
           notes:Object.fromEntries(r.catalog.map(s=>[s.id,s.description])),skills:r.catalog.map(s=>s.id),settings:r.settings})),members,warning});
     }
@@ -269,6 +290,17 @@ export function manager(session:SessionId,roles:Definition[],settings:Waiting<St
       return prior.phase==="ready" && prior.revision===role.revision && JSON.stringify(config)===JSON.stringify(prior.config);
     }
     return {
+      location(){return state().location?.folder??""},
+      async validateStart(selected:Selection,expected:string){
+        ensure(native(held.value,session).disabled,"Disable both Skills switches first");
+        await plan(selected,expected);
+      },
+      async assign(person:PiRoamPrincipal,project:string,task:string){
+        ensure(person.kind==="person","Person required");
+        await durable.commit(async tx=>{
+          (await tx.doc(assignment)).current={project,task,person:{kind:"person",person:person.person,name:person.name}};
+        },c);
+      },
       async consult(key:string,text:string,person:PiRoamPrincipal){
         ensure(person.kind==="person","Owner required");
         const main=state().main;
@@ -277,7 +309,10 @@ export function manager(session:SessionId,roles:Definition[],settings:Waiting<St
         const id=previous?.id??await open!.submit(main,{requestId,text,
           author:{kind:"person",person:person.person,name:person.name}},c);
         const submission=await durable.submission(id,c);
-        const result=await submission?.wait(c);
+        ensure(submission,"Missing main decision submission");
+        const result=await submission.status(c);
+        if(result.status==="unanswered") return "";
+        if(result.status!=="done") return undefined;
         ensure(result?.status==="done" && result.answer && state().main===main,"Main decision unavailable");
         const entry=await durable.commit(tx=>tx.entry(result.answer!),c);
         const msg=entry?.model?.[0];

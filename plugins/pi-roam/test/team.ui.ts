@@ -64,7 +64,7 @@ for(const [role,local] of [["editor",false],["editor",true],["viewer",false]] as
       el.dispatchEvent(new Event("input",{bubbles:true}));
     })()`);
     await seen("Business Analyst");
-    await seen("1.1.0");
+    await seen("1.1.2");
     const choose=async(id:string)=>b.evaluate("document.querySelector('dialog [data-role="+id+"]').click()");
     const empty=async()=>{
       assert.equal(await b.evaluate("document.querySelectorAll('dialog [data-role]:checked').length"),0,"AC-18 empty selection");
@@ -92,6 +92,7 @@ for(const [role,local] of [["editor",false],["editor",true],["viewer",false]] as
     await wait("document.activeElement?.innerText==='Manage team'");
     await click("Manage team");
     await seen("My Team (2)");
+    await wait("document.querySelector('[aria-label=\"Team members\"]')?.innerText.includes('2')");
     await seen("Available Agents (5)");
     await click("Refresh status and results");
     await empty();
@@ -128,6 +129,7 @@ for(const [role,local] of [["editor",false],["editor",true],["viewer",false]] as
     await wait(result);
     await empty();
     await seen("My Team (2)");
+    await wait("document.querySelector('[aria-label=\"Team members\"]')?.innerText.includes('2')");
     await seen("Available Agents (5)");
     assert.equal(await ids(),original);
     await choose("architect");
@@ -147,5 +149,34 @@ for(const [role,local] of [["editor",false],["editor",true],["viewer",false]] as
     await seen("analyst · archived");
     await seen("Available Agents (7)");
     await empty();
+    const openExecution=async()=>{
+      await seen("Project execution");
+      await b.evaluate("[...document.querySelectorAll('dialog summary')].find(x=>x.innerText.includes('Project execution')).click()");
+      await click("Load project");
+    };
+    await openExecution();
+    await seen("Start task");
+    await b.evaluate(`(()=>{
+      for(const field of ["Goal","Criteria"]){
+        const el=[...document.querySelectorAll("dialog label")].find(x=>x.innerText.trim()===field).querySelector("textarea");
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(el,"Disconnected "+field);
+        el.dispatchEvent(new Event("input",{bubbles:true}));
+      }
+    })()`);
+    await click("Start task");
+    await seen("Disconnected Goal · SUPERVISED");
+    await click("Close");
+    await b.open("about:blank");
+    // The test provider returns "ok". Four invalid documents must exhaust
+    // the rework budget with no client present and let the worker idle out.
+    for(let i=0;i<150 && (await page.server.workers(ctx))[h.session];i++)
+      await new Promise(resolve=>setTimeout(resolve,100));
+    assert.equal((await page.server.workers(ctx))[h.session],undefined);
+    await page.open(path);
+    await click("Manage team");
+    await openExecution();
+    await seen("Disconnected Goal · SUPERVISED · BLOCKED");
+    await seen("QG-REQUIREMENTS-STRUCTURE");
+    await seen("attempt 5");
   }finally{await h.close(ctx);await page.close(ctx)}
 });
