@@ -1,0 +1,6 @@
+{
+  "version": "0.1.0",
+  "name": "agentcraft.probe",
+  "title": "AgentCraft ownership probe",
+  "description": "Disposable test fixture for task-owned conversations."
+}

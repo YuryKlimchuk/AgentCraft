@@ -1,0 +1,6 @@
+{
+  "name": "agentcraft.profiles",
+  "version": "0.1.0",
+  "title": "AgentCraft Profiles",
+  "description": "Role contracts and on-demand skill descriptions for named Pi Roam subagents."
+}

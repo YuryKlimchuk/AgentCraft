@@ -9,10 +9,10 @@ AgentCraft is a set of **definitions** of an AI agent team: role contracts, a th
 per agent platform, the models for skills, quality gates and workflows, an optional OpenSpec
 integration, and the scripts that install all of it into a target repository.
 
-It is **not** a runtime and **not** an orchestrator. Nothing here runs agents, chains them,
-keeps state between runs, collects telemetry or manages tasks, issues or pull requests. Do
-not add code or text that does. If a change seems to need any of that, stop and raise it —
-see [`docs/architecture.md`](docs/architecture.md) for the boundaries and the reasons.
+The core remains definitions-only. [ADR-0024](docs/decisions/ADR-0024-roam-worker.md)
+allows a worker runtime, SDK dependencies, JSON schemas and build code exclusively in
+`plugins/pi-roam/`. Keep its resources derived from the core. The execution, dependency
+and storage rules below apply outside this exception.
 
 ## Directory map
 
@@ -89,7 +89,7 @@ Changing an existing contract follows the same rules; if `summary` changes, the 
   `quality-gates/`, `workflows/` or `integrations/` may name a platform's tools, fields,
   escalation mechanism, package, install path or metric fields. The enforced tokens and frontmatter keys
   are defined in `tests/validate.mjs`. Platform specifics go into `platforms/<name>/`.
-- **No execution machinery anywhere.** No agent runtime, no orchestration, no workflow
+- **No execution machinery outside the Roam plugin.** No agent runtime, no orchestration, no workflow
   engine, no state files, no telemetry collection, no task or pull-request management, no
   own replacement for Pi or OpenSpec — not in scripts, not in prose that instructs agents.
 - **No external dependencies.** Scripts are bash; the validator is Node with built-in
