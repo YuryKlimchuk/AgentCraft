@@ -26,12 +26,13 @@ export default defineFacet(host=>{
     };
     return {
       status:(_,c)=>run(c,ops=>ops.status()),
+      preflight:({roles},c)=>run(c,ops=>ops.preflight(roles)),
       create:({roles},c)=>run(c,ops=>ops.create(roles)),
       send:({agentInstanceId,text,requestId},c)=>run(c,ops=>{
         ensure(principal.kind==="person","Person required");
         return ops.send(agentInstanceId,text,requestId,principal);
       }),
-      control:({action,agentInstanceId},c)=>run(c,ops=>ops.control(action,agentInstanceId))
+      control:(target,c)=>run(c,ops=>ops.control(target.action,target))
     };
   },{admit:admitBySessionAccess(Management)});
 
@@ -46,26 +47,26 @@ export default defineFacet(host=>{
       parameters:obj({name:str()}),structuredOutputSchema:obj({allowed:bool(),content:str()}),
       replay:"safe",
       execute:async({name},api,c)=>{
-        const binding=current(await readTeam(api,c),conversationKey(api.conversationId));
+        const binding=current(await readTeam(api,c,runtime.value.session,roles),conversationKey(api.conversationId));
         return answered(load(binding && matches(await api.agent(c),binding.agent.config)?binding:undefined,name));
       }
     });
     part.contribute(HarnessPlugins,[defineExtension({
       name:teamPlugin.id("roles"),tools:[tool],tasks:[ownerTask],
       sections:[section("agentcraft_profile",async(input,c)=>{
-        const binding=current(await readTeam(input.read,c),conversationKey(input.conversationId));
+        const binding=current(await readTeam(input.read,c,runtime.value.session,roles),conversationKey(input.conversationId));
         if(binding && matches(input.agent,binding.agent.config)) return prompt(binding);
       })],
       hooks:[
         hook(GenerationTask,{beforeRequest:async({messages},api,c)=>{
-          const binding=current(await readTeam(api,c),conversationKey(api.conversationId));
+          const binding=current(await readTeam(api,c,runtime.value.session,roles),conversationKey(api.conversationId));
           if(binding?.agent.config.tools.includes(loader)) return;
           return {messages:messages.map(m=>m.role==="system" && m.toolsAdded?.some(t=>t.name===loader)
             ? {...m,toolsAdded:m.toolsAdded.filter(t=>t.name!==loader)} : m)};
         }}),
         hook(ToolTask,{beforeTool:async(call,api,c)=>{
           const key=conversationKey(api.conversationId);
-          const team=await readTeam(api,c);
+          const team=await readTeam(api,c,runtime.value.session,roles);
           if(!member(team,runtime.value.session,key)) return;
           const binding=current(team,key);
           if(!binding || !matches(await api.agent(c),binding.agent.config))

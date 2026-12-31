@@ -123,8 +123,7 @@ matching a display name. No external database, state file or duplicate transcrip
 5. With the session agent's spawn permission call addAgent with a unique label,
    resolved model choice and explicit tools. Await the settings row and harness
    readiness, compare effective location, settings and grants, then activate
-   the binding. Block AgentCraft dispatch before readiness. Native UI submissions
-   during provisioning remain an unverified route. The generation hook can
+   the binding. Block AgentCraft dispatch before readiness. Native submissions during provisioning can reach the provider. The generation hook can
    replace request messages but has no explicit veto result.
 6. Only a separate send operation submits work. Zero provider requests are
    permitted through registration. A model selects neither role nor recipient.
@@ -169,7 +168,7 @@ Use Roam's command menu for **AgentCraft: Manage team** with a role picker,
 create/add, status, send, result, stop and archive actions. Reuse the native
 Subagents bar and conversation tabs. The installed SDK exposes command and
 useCommand through the web facet. Its built-in subagent command illustrates the
-pattern. The session header also exposes the same dialog. Only an authorized person may manage the team.
+pattern. The Coding title bar also exposes the same dialog. Only an authorized person may manage the team.
 
 ## SDK boundary and release risks
 
@@ -218,7 +217,7 @@ Each slice ends with a reviewable test. Stop at a failed capability gate.
 
 ## Acceptance matrix
 
-The [worker acceptance run](phase-1-verification.md) passed its 20 checkpoints.
+The [verification matrix](phase-1-verification.md) distinguishes worker and browser evidence.
 The table below records the original test targets and historical baselines. Use testServer, testHarness, a scripted provider,
 actual request inspection and filesystem effects. Keep unit tests separate.
 

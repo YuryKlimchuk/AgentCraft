@@ -3,8 +3,8 @@
 set -euo pipefail
 umask 077
 mode=${1:-}
-if [[ $# -gt 1 || ( -n "$mode" && "$mode" != --diagnostics-only ) ]]; then
-  echo "Usage: bash scripts/run-roam-integration.sh [--diagnostics-only]" >&2
+if [[ $# -gt 1 || ( -n "$mode" && "$mode" != --diagnostics-only && "$mode" != --ui ) ]]; then
+  echo "Usage: bash scripts/run-roam-integration.sh [--diagnostics-only|--ui]" >&2
   exit 2
 fi
 root=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -104,6 +104,11 @@ JS
     import "./worker.ts";
     if(!TEST_MODEL_PROVIDER || ![testServer,testHarness,testPlugin].every(x=>typeof x==="function"))process.exit(2);
     console.log("SDK and scripted provider imports OK. No npm download required.")'
+  if [[ "$mode" == --ui ]]; then
+    echo "Disposable browser checks with the scripted provider"
+    clean_node --test test/team.ui.ts
+    return 0
+  fi
   echo "R10 package and isolated worker"
   clean_node --test test/package.check.ts test/team.check.ts test/team.test.ts
   echo "Disposable server integration"

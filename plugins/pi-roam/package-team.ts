@@ -21,13 +21,32 @@ export function registry(root:string,input:unknown){
     const {id,displayName,version,skills,instructions,...policy}=entry;
     const base=all.find(p=>p.id===id);
     ensure(base?.summary && base.title,"Missing contract or metadata for "+id);
+    const section=/^## Assigned Skills\n([\s\S]*?)(?=^## )/m.exec(base.contract);
+    ensure(section,"Missing assignments for "+id);
+    const notes=new Map(Array.from(section[1].matchAll(/^- `([\w-]+)` .*(?:\n  .*)*/gm),m=>[m[1],m[0]]));
+    const contract=base.contract.replace(section[0],"## Assigned Skills\n\n");
+    // Keep prose and headings in their original order. Only assignment bullets are conditional.
+    const assignments=section[1].trim().split(/\n\n+/).map(block=>{
+      if(!block.startsWith("- ")) return {text:block};
+      const ids=Array.from(block.matchAll(/^- `([\w-]+)` /gm),m=>m[1]);
+      ensure(ids.map(id=>notes.get(id)).join("\n")===block,"Malformed assignment list for "+id);
+      return {ids};
+    });
+    const guidance=read((instructions??"instructions")+".md");
+    for(const {name} of base.skills){
+      ensure(notes.has(name),"Missing assignment note "+name);
+      ensure(![contract,guidance,...assignments.map(a=>a.text??""),...Array.from(notes,([id,note])=>id===name?"":note),...base.skills.flatMap(s=>[s.description,s.body])].some(t=>t.includes(name)),
+        "Unscoped skill reference "+name);
+    }
     const catalog=(skills??base.skills.map(s=>s.name)).map(name=>{
       const skill=base.skills.find(s=>s.name===name);
       ensure(skill,"Unknown assignment "+name);
-      return {...skill,id:name,when:skill.description};
+      const body=skill.body.replace(/\[([^\]]+)\]\((examples\/[^)]+)\)/g,
+        "$1 (source example $2 omitted from Team)");
+      return {...skill,body,assignment:notes.get(name)!,id:name,when:skill.description};
     });
     const data={id,version,displayName:displayName??base.title,description:base.summary,
-      contract:base.contract,instructions:read((instructions??"instructions")+".md"),catalog,
+      contract,assignments,instructions:guidance,catalog,
       settings:{...cfg.defaults,...policy}};
     const role:Definition={...data,revision:createHash("sha256").update(JSON.stringify(data)).digest("hex")};
     // Strict is a valid request, but cannot be activated by 1.12.0.
@@ -39,7 +58,7 @@ export function packTeam(out:string,root=join(import.meta.dirname,"../..")){
   const roles=registry(root,JSON.parse(read("config.json")));
   mkdirSync(out,{mode:0o700});
   const save=(file:string,obj:unknown)=>writeFileSync(join(out,file),JSON.stringify(obj,null,2)+"\n");
-  for(const file of ["domain.ts","schema.ts","plugin.ts","worker.ts","roam.ts","web.tsx","plugin.json","README.md"])
+  for(const file of ["domain.ts","state.ts","schema.ts","plugin.ts","worker.ts","roam.ts","web.tsx","plugin.json","README.md"])
     copyFileSync(join(source,file),join(out,file));
   for(const file of ["package.json","tsconfig.json"]) copyFileSync(join(import.meta.dirname,file),join(out,file));
   const pkg=JSON.parse(readFileSync(join(out,"package.json"),"utf8"));

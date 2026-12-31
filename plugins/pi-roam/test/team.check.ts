@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, readdirSync } from "node:fs";
+import { cpSync,mkdtempSync, rmSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -11,7 +11,14 @@ test("standalone Team Management package and worker facet",async()=>{
   const tmp=mkdtempSync(join(tmpdir(),"ac-team-"));
   try{
     const out=join(tmp,"agentcraft-team");
-    const roles=packTeam(out);
+    const source=join(tmp,"source");
+    for(const dir of ["agents","skills","platforms/pi/agents"])
+      cpSync(join(import.meta.dirname,"../../..",dir),join(source,dir),{recursive:true});
+    const roles=packTeam(out,source);
+    rmSync(source,{recursive:true});
+    const bodies=roles.flatMap(r=>r.catalog.map(s=>s.body)).join("\n");
+    assert.doesNotMatch(bodies,/\]\(examples\//);
+    assert.equal(bodies.match(/omitted from Team/g)?.length,7);
     assert.equal(roles.length,7);
     assert.equal(new Set(roles.flatMap(r=>r.catalog.map(s=>s.id))).size,36);
     assert.deepEqual((await import(pathToFileURL(join(out,"catalog.ts")).href)).roles,roles);

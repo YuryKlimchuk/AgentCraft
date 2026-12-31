@@ -82,9 +82,16 @@ export function select(all: Profile[], config: unknown) {
 export function pack(out: string, root = join(here, "../..")) {
   const profiles = select(compile(root), JSON.parse(readFileSync(join(here,"profiles.json"), "utf8")));
   mkdirSync(out, {mode:0o700});
-  for (const file of ["package.json","tsconfig.json","README.md","plugin.json","plugin.ts","policy.ts","worker.ts"]) {
+  for (const file of ["package.json","tsconfig.json","plugin.json","plugin.ts","policy.ts","worker.ts"]) {
     copyFileSync(join(here,file),join(out,file));
   }
+  writeFileSync(join(out,"README.md"),[
+    "# AgentCraft Profiles regression fixture", "",
+    "Use only in a disposable Pi Roam 1.12.0 session with a trusted parent.",
+    "Create fresh ac-analyst and ac-developer conversations with agentcraft_load_skill.",
+    "Names select profiles and provide no authentication. Files and history may be shared.",
+    "Keep the embedded catalog private. Install Team separately in a different environment.", ""
+  ].join("\n"));
   writeFileSync(join(out,"catalog.ts"), 'import type { Profile } from "./policy.ts";\nexport const catalog: Profile[] = ' +
     JSON.stringify(profiles,null,2) + ";\n", {flag:"wx",mode:0o600});
   return profiles;

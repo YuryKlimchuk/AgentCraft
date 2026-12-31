@@ -1,58 +1,60 @@
 # Team Management verification
 
-On 2026-12-31 the macOS Terminal run of `scripts/run-roam-integration.sh`
-with Node 26.15.1 and Pi Roam 1.12.0 exited 0. The local report
-`/private/tmp/agentcraft-roam-report.dSsXTp` records 7 package and policy
-tests, then 13 disposable server tests. Lines 67–74 record all product
-checkpoints in one end-to-end test. The other 12 server tests are regressions.
-Only the official scripted provider ran. The product test uses the same
-authenticated management contract as the web command. It sets session
-switches through the fixture rather than clicking the dialog.
+On 2026-12-31 the working tree based on bde23aa8 was tested on macOS arm64
+with Node 26.15.1 and Pi Roam 1.12.0. All model calls used the SDK test
+provider. The active installation was left unchanged.
 
-| # | Worker result | Observed evidence |
+## Automated evidence
+
+- `npm ci` installed the locked dependencies. `npm run check` passed TypeScript,
+  the Profiles and freshly packaged Team CLI checks, 19 unit tests and four
+  package checks. Both builds used new directories. Asset validation passed
+  132 checks before building, after Profiles and after Team.
+- [Disposable runner](../scripts/run-roam-integration.sh) with the pinned npm
+  SDK passed 13 server tests including the [Team lifecycle](../plugins/pi-roam/test/team.integration.ts).
+  The remaining 12 are historical regression tests.
+- A separate run with `--ui` passed three [Chrome cases](../plugins/pi-roam/test/team.ui.ts).
+  It used the real Coding title bar and dialog with an Editor (inherited
+  and local Skills) and a Viewer. The fixture created the session. A
+  server-managed worker handled the browser requests.
+- [Unit tests](../plugins/pi-roam/test/team.test.ts) inject ownership, storage,
+  malformed document and archive failures. The restart tests seed interrupted
+  states in real Durable storage. They do not kill a process during a commit.
+
+| # | Passing layer | Observed evidence |
 |---|---|---|
-| 1 | Pass | Installed in disposable userRoot, removed build copy, applied plugins, restarted server and used worker |
-| 2 | Pass | Seven IDs and 36 assignments returned. Package check counts 36 distinct IDs |
-| 3 | Pass | Scripted provider counter stayed zero until dispatch |
-| 4 | Pass | Analyst and developer ready with distinct conversations |
-| 5 | Pass | Both first provider callbacks received the expected contract |
-| 6 | Pass | Assigned descriptions present and foreign descriptions absent |
-| 7 | Pass | Mandatory bodies present and other bodies absent at first request |
-| 8 | Pass | Each role loaded an on-demand body matching the source |
-| 9 | Pass | Both cross-role loads denied without returning the foreign body |
-| 10 | Pass | Unbound child with analyst display name received no profile or skill body |
-| 11 | Pass | Direct and Code Mode write calls failed for analyst without a file, succeeded with verified content for developer |
-| 12 | Pass | Concurrent provider callbacks synchronized on a barrier. Same session and folder |
-| 13 | Pass | Additional tasks ran on the same instances |
-| 14 | Pass | Two concurrent create calls returned the same two members |
-| 15 | Pass | Team stop interrupted a pending submission. Team archive retired members |
-| 16 | Pass | Restart preserved IDs. A deliberately persisted pending reservation was retired on restart and replaced with a fresh conversation |
-| 17 | Pass | Changing grants blocked dispatch. Restoring grants and restarting preserved model and thinking |
-| 18 | Pass | Workspace instruction marker reached both first requests |
-| 19 | Pass | Second session had no members, no shared marker and accepted ordinary work |
-| 20 | Pass | Strict mode and missing local Skills switches prevented creation |
+| 1 | Package, worker | Installed a fresh bundle, removed the build copy, applied and restarted the server. Separate package test removed the asset copy. |
+| 2 | Package, worker | Seven definitions and 36 unique assignments. All seven profiles reached the provider. |
+| 3 | Worker | Concurrent registration left the provider counter at zero. |
+| 4 | Worker, UI | Analyst and developer ready with distinct conversations. Editor created all seven. |
+| 5 | Worker | Both first requests contained the contract sections around the adapted assignments. |
+| 6 | Unit, worker | Seven full, partial and empty profiles. Both narrowed first requests omitted excluded IDs, descriptions and assignment notes. |
+| 7 | Unit, worker | Only mandatory bodies appeared initially. |
+| 8 | Worker | Both priority profiles loaded their own on-demand text. |
+| 9 | Unit, worker | Excluded and cross-role loads denied without a body. |
+| 10 | Worker | An unbound conversation with the analyst display name received no profile or skill text. |
+| 11 | Unit, worker | Direct and nested writes failed for analyst and succeeded for developer. Runtime tool removal prevented a nested write. Unknown callable rejected in unit tests. |
+| 12 | Worker | Provider callbacks synchronized on a barrier in one session with a shared folder. |
+| 13 | Worker, UI | Subsequent work reused the existing instances. Browser showed the scripted answer. |
+| 14 | Worker, UI | Concurrent initialization reused both members. Six of seven survived a middle failure and were reused on retry. |
+| 15 | Unit, worker, UI | Instance and team controls exercised. Team stop interrupted live work. A stale archive failed. |
+| 16 | Unit, worker, UI | Restart retained IDs and recovered a missing submission pointer. Explicit archive retired reservations interrupted before and after addAgent. Browser reopened after worker exit and showed the result. |
+| 17 | Worker | Grant drift blocked dispatch. Restored settings retained model and thinking after restart. Unavailable model returned errors. |
+| 18 | Worker | Workspace instruction marker reached both first requests. |
+| 19 | Worker | Neighbor session remained unmanaged and accepted ordinary work without the marker. |
+| 20 | Unit, worker, UI | Viewer lacked controls. Invalid skill failed preflight. Both switch origins produced distinct recovery instructions on model failure. Strict mode and missing local switches prevented registration. |
 
-The separate local run passed 13 unit and package tests including the seven
-above. The TypeScript compiler API 6.0.3 used the installed SDK and the plugin
-tsconfig in an isolated copy. Both plugin checks reported no findings.
-Repository checks passed in groups of 132, 241 and 250. Codex alone could
-not bind the test socket. The terminal passed both socket probes, both file
-watchers and DNS with a lower descriptor limit.
+## Boundaries and manual review
 
-## Remaining checks
-
-- The unavailable-model negative test was added after the recorded run.
-- Inspect the web command in a disposable UI, including editor permissions,
-  session switch changes, restart and agent controls. See the [guide](../plugins/pi-roam/team/README.md).
-- Recovery covered a durable pending record after native registration. A process
-  kill before addAgent and a crash between native submit and recording its ID
-  are separate windows. Recovery runs on management access. Do not retry
-  uncertain submissions automatically.
-- Tool evidence covers writes. Code Mode, sibling messaging, shared files,
-  existing transcripts and native submissions outside the management command
-  are separate channels. A generation hook has no explicit veto result.
-  The loader is contributed to the harness. Unbound calls are denied, but
-  complete absence of discoverable tool metadata remains unverified.
-- The team defaults to seven roles. Actual provider requests covered the two
-  priority roles. Thinking readback observes the effective agent settings,
-  not a remote provider's reasoning budget. No production model was called.
+- The browser suite opens the title bar button. Manual command-menu navigation,
+  layout and accessibility review remain open. No paid provider was used.
+- Native submissions reached the provider for both pending and unbound
+  conversations. Readiness applies to AgentCraft dispatch. The SDK retains
+  messaging, answers and lists through Code Mode. Shared files and history
+  remain channels. Strict mode is refused.
+- The dialog checks the local row and observed values before setting switches.
+  The SDK setter provides no atomic compare-and-set. Recovery is manual to
+  avoid rolling back concurrent edits. A transport cancellation may prevent
+  receipt of per-role outcomes. Refresh before retrying.
+- See the [operator guide](../plugins/pi-roam/team/README.md) for version,
+  retry, archive and example-resource limits.

@@ -12,7 +12,11 @@ be vacant. From the repository root run `bash scripts/run-roam-integration.sh`
 on macOS to install a fresh build into a disposable server, apply and restart
 it, exercise the scripted provider and close it. This path uses the installed
 SDK directly and requires no npm download. See the [operator guide](team/README.md)
-and [verification status](../../docs/phase-1-verification.md). For manual UI
+and [verification status](../../docs/phase-1-verification.md). The check command
+also checks a newly packaged Team in a temporary directory. Run
+`bash scripts/run-roam-integration.sh --ui` from the repository root for the
+separate headless Chrome dialog tests on macOS. Set `ROAM_SDK_DIR` to the
+absolute path of the pinned npm SDK to use it for either script run. For manual UI
 inspection place only the generated folder under the disposable server user
 plugin root as agentcraft-team, apply plugins and reopen the test session.
 

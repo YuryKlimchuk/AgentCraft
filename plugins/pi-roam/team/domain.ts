@@ -2,10 +2,10 @@ import type { Override } from "./schema.ts";
 
 export const loader = "agentcraft_load_skill";
 export const warning = "Orchestrated by instruction only. Roam may allow direct messages and sibling answers.";
-export type Skill = {id:string;name:string;description:string;when:string;body:string};
+export type Skill = {assignment:string;id:string;name:string;description:string;when:string;body:string};
 export type Definition = {
   id:string;version:number;revision:string;displayName:string;description:string;contract:string;
-  instructions:string;catalog:Skill[];settings:Override;
+  assignments:({text:string}|{ids:string[]})[];instructions:string;catalog:Skill[];settings:Override;
 };
 export type Choice = {provider:string;model:string;thinking:string};
 export type Effective = Choice & {
@@ -15,8 +15,9 @@ export type Instance = {
   agentInstanceId:string;roleId:string;teamId:string;sessionId:string;conversationId:string;
   revision:string;owner:number;config:Effective;phase:"pending"|"ready"|"closing"|"archived";
   submission:number|null;request:string|null;
+  deliveries?:{key:string;digest:string;submission:number|null}[];
 };
-export type Team = {teamId:string;sessionId:string;machine:string;folder:string;members:Instance[]};
+export type Team = {schemaVersion:1;teamId:string;sessionId:string;machine:string;folder:string;members:Instance[]};
 export function ensure(value:unknown,reason:string):asserts value {
   if(!value) throw Error(reason);
 }
@@ -24,7 +25,8 @@ export function unique(values:string[],subject:string){
   ensure(new Set(values).size===values.length,"Duplicate "+subject);
 }
 export function resolve(role:Definition,base:Choice,change:Override={}):Effective{
-  const c={...base,...role.settings,...change};
+  const {provider,model,thinking}=base;
+  const c={provider,model,thinking,...role.settings,...change};
   const communication=c.communication??"orchestrated";
   ensure(communication!=="strict","Strict communication is unavailable on this SDK");
   const skills=change.skills??role.catalog.map(s=>s.id);
@@ -50,7 +52,13 @@ export function active(team:Team|null,session:string,key:string,roles:Definition
 }
 export function prompt({role,agent}:NonNullable<ReturnType<typeof active>>){
   const c=agent.config;
-  const lines=[role.contract,role.instructions];
+  const notes=new Map(role.catalog.filter(s=>c.skills.includes(s.id)).map(s=>[s.id,s.assignment]));
+  const blocks=role.assignments.map(block=>"text" in block ? block.text :
+    block.ids.map(id=>notes.get(id)).filter(Boolean).join("\n"));
+  const visible=blocks.filter((block,i)=>block && !(block.startsWith("For ") && !blocks[i+1]));
+  const contract=role.contract.replace(/^## Assigned Skills$/m,()=>["## Assigned Skills",...visible].join("\n\n"));
+  const lines=[contract,role.instructions];
+  if(c.tools.includes(loader)) lines.push("Before applying an on-demand skill, call "+loader+" with its exact name.");
   if(c.communication==="orchestrated") lines.push("Route results through AgentCraft. Do not send messages to other agents or read their answers.");
   for(const s of role.catalog){
     if(!c.skills.includes(s.id)) continue;
