@@ -1,0 +1,17 @@
+{
+  "name": "agentcraft-ownership-test",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "peerDependencies": {
+    "@earendil-works/pi-roam": "1.12.0"
+  },
+  "keywords": [
+    "pi-roam-plugin"
+  ],
+  "description": "Disposable test fixture for task-owned conversations.",
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "@earendil-works/pi-roam": "1.12.0"
+  }
+}

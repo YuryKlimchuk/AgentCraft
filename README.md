@@ -8,9 +8,13 @@
 their assigned skills, the Pi implementation and ten machine check definitions.
 Four [workflow scenarios](workflows/README.md) ship as manually followed reference documents.
 
+The [AgentCraft 2.0 plan](docs/agentcraft-2.0.md) covers the optional Pi Roam add-on.
+The [Worker PoC](plugins/pi-roam/POC.md) is verified on SDK 1.12.0. Team Management
+is [under verification](docs/phase-1-verification.md). The installation instructions below cover portable assets.
+
 ## What AgentCraft is
 
-AgentCraft is a repository of definitions. Each role in the team — analyst, architect,
+The AgentCraft core is a collection of definitions. Each role in the team — analyst, architect,
 product owner, QA planner, developer, code reviewer, QA tester — has a written **contract**:
 what it is responsible for, what it may and may not do, what it receives and produces, how
 its result is checked, and what it does when it cannot proceed. You install those
@@ -20,7 +24,7 @@ a test plan before implementation — but it does not run anything itself.
 
 Three ideas hold the design together:
 
-- **Defined, not executed.** AgentCraft ships text that an agent platform loads. It has no
+- **Declarative core.** The core ships text that an agent platform loads. It has no
   process, no state, no scheduler and no background activity of its own.
 - **Contracts over prompts.** A role is a contract with hard boundaries and verifiable
   outputs, not a persona paragraph. Boundaries between roles are explicit: if two roles could
@@ -32,11 +36,11 @@ Three ideas hold the design together:
 In one line: **AgentCraft defines the team; your platform runs it; your methodology tools
 keep the artifacts.**
 
-## What it is not
+## Scope of the portable installation
 
-- **Not a runtime.** Nothing in this repository executes agents or calls models.
+- **Not a runtime.** The portable installation leaves model execution to the platform.
   Installation prepares files; running an agent is a direct call to your platform.
-- **Not an orchestrator.** AgentCraft does not chain agents, route work between them, or
+- **Not an orchestrator.** The portable installation does not chain agents, route work between them, or
   decide who runs next. A workflow is a document a human (or a platform session) reads.
 - **Not a workflow engine.** There are no state files, status banners, schedulers or
   telemetry. Progress is visible from artifacts, not from a tracking file.
@@ -161,7 +165,7 @@ structure is defined in the [`qa-planner`](agents/qa-planner.md) contract.
 Quality Gates are machine checks, not agent or human assessments. A project's build tools,
 local commands or existing CI evaluate them against a specific candidate. Evaluate
 implementation checks before independent review and QA; check the product brief,
-requirements, design and test plan before submitting the respective artifact to the sponsor. AgentCraft installs definitions; it does not run them.
+requirements, design and test plan before submitting the respective artifact to the sponsor. The installer prepares the definitions for the platform.
 
 The first gate set covers build, tests, configured style checks, and an implementation diff
 budget of 300 added plus deleted lines by default. A separate non-blocking check flags

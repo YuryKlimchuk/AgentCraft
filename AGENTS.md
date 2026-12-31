@@ -5,14 +5,11 @@ instructions a target repository receives — that file is [`templates/AGENTS.md
 
 ## What this repository is
 
-AgentCraft is a set of **definitions** of an AI agent team: role contracts, a thin adapter
-per agent platform, the models for skills, quality gates and workflows, an optional OpenSpec
-integration, and the scripts that install all of it into a target repository.
-
-It is **not** a runtime and **not** an orchestrator. Nothing here runs agents, chains them,
-keeps state between runs, collects telemetry or manages tasks, issues or pull requests. Do
-not add code or text that does. If a change seems to need any of that, stop and raise it —
-see [`docs/architecture.md`](docs/architecture.md) for the boundaries and the reasons.
+AgentCraft combines portable team definitions with a Pi Roam add-on. Read the
+[product plan](docs/agentcraft-2.0.md) and [ADR-0025](docs/decisions/ADR-0025-team-management.md)
+before working on the add-on. Keep the Worker PoC as a regression fixture. Team Management
+implementation is approved for the scope of ADR-0025. Keep the shared definitions independent
+of Roam and derive packaged resources from the repository.
 
 ## Directory map
 
@@ -25,9 +22,11 @@ see [`docs/architecture.md`](docs/architecture.md) for the boundaries and the re
 | `integrations/openspec/` | the optional OpenSpec integration: `README.md`, `config.yaml`, `schemas/agentcraft/` | uses OpenSpec's own mechanisms; the core never references it |
 | `platforms/README.md` | the contract every platform implementation must satisfy | — |
 | `platforms/pi/` | the Pi implementation: `README.md` (install, `access` mapping, assembly, metrics) and `agents/<id>.md` (frontmatter-only adapters) | one adapter per core agent; `description` equals the core `summary` verbatim |
+| `plugins/pi-roam/` | Roam worker, package builder and tests | SDK 1.12.0, runtime and team coordination only within this add-on |
+| `scripts/run-roam-integration.sh` | macOS disposable verification | scripted provider, isolated home, no active installation changes |
 | `templates/AGENTS.md` | the neutral `AGENTS.md` installed into a target repository when it has none | must not prescribe a process |
 | `setup.sh` | assembles agents (Pi frontmatter + contract body) and installs assets into a target | offline; additive; manifest-driven `--update`; symlink-safe; never deletes |
-| `install.sh` | one-command bootstrap: download (or `AGENTCRAFT_SOURCE`), run `setup.sh`, clean up | the only script that touches the network |
+| `install.sh` | one-command bootstrap: download (or `AGENTCRAFT_SOURCE`), run `setup.sh`, clean up | the only installer that touches the network |
 | `tests/` | `run.sh` (entry point), asset validation and regression checks, `setup/run.sh` (setup and install regression) | no external dependencies |
 | `docs/` | maintainer documentation; not installed into targets | [`architecture.md`](docs/architecture.md), [`maintainers-guide.md`](docs/maintainers-guide.md), [`tests.md`](docs/tests.md), [`decisions/`](docs/decisions/) |
 | `README.md` | positioning, quick start, components, team, status | every statement must be true for the current commit |
@@ -57,6 +56,14 @@ sections; `access` values; consistency of every Pi adapter with its core contrac
 Markdown links; platform tokens in the core; obsolete v1 identifiers anywhere; the OpenSpec
 schema. The setup suite installs into temporary directories and checks assembly,
 idempotency, non-destructiveness, symlink handling, `--update` and `install.sh`.
+
+## Roam verification
+
+For add-on code or resource changes also run the plugin checks documented in
+[its README](plugins/pi-roam/README.md) and `bash scripts/run-roam-integration.sh`
+from the repository root on macOS. Report blocked checks separately. Keep unit
+and disposable SDK evidence distinct. Never use a paid provider for these tests.
+Keep data, credentials, generated bundles and dependency directories out of Git.
 
 ## How to add or change an agent
 
@@ -89,13 +96,16 @@ Changing an existing contract follows the same rules; if `summary` changes, the 
   `quality-gates/`, `workflows/` or `integrations/` may name a platform's tools, fields,
   escalation mechanism, package, install path or metric fields. The enforced tokens and frontmatter keys
   are defined in `tests/validate.mjs`. Platform specifics go into `platforms/<name>/`.
-- **No execution machinery anywhere.** No agent runtime, no orchestration, no workflow
-  engine, no state files, no telemetry collection, no task or pull-request management, no
-  own replacement for Pi or OpenSpec — not in scripts, not in prose that instructs agents.
-- **No external dependencies.** Scripts are bash; the validator is Node with built-in
-  modules only. No npm packages, no `yq`, no Python libraries.
-- **Storage format is Markdown plus flat YAML frontmatter** (scalars and simple lists).
-  No nested frontmatter, no DSLs, no JSON schemas, no generators; assembly is concatenation.
+- **Runtime boundary.** Place team orchestration in `plugins/pi-roam/`. Use native
+  Roam services and isolate SDK imports in adapter and facet code. Keep lifecycle
+  code out of the declarative core and installers. Phase 1 excludes workflow execution.
+- **Identity.** The current PoC is trusted-parent only. Phase 1 must bind profiles
+  by runtime session and conversation before dispatch. Never infer permissions
+  from names, model arguments or a conversation copied from another session.
+- **Dependencies.** Core validation and installers remain dependency-free. The
+  add-on may use its pinned SDK and local build and testing dependencies.
+- **Storage.** Keep core Markdown and flat frontmatter. The add-on may validate
+  JSON with versioned schemas and store bindings through native session storage.
 - **No obsolete identifiers from v1** (its state file, process documents, stage-numbered gate
   ids, old role names). The validator fails on them everywhere except the historical
   documents it lists.
@@ -106,8 +116,8 @@ Changing an existing contract follows the same rules; if `summary` changes, the 
 - **Installers stay safe.** `setup.sh` must remain additive by default, update only
   unchanged managed files via the manifest, refuse symlinks in the user's tree, refuse
   self-install, and never delete. New install paths need setup regression tests.
-- **Every statement in documentation is true for the current commit.** Future work is
-  described only in status and roadmap sections.
+- **Every statement in documentation is true for the current commit.** Future work
+  belongs in explicitly labelled plans, decisions, status or roadmap sections.
 - **Use relative links for local targets** and keep them resolvable. The validator checks
   the documented Markdown subset. Verbatim role bodies can use the logical references
   defined in [`agents/README.md`](agents/README.md).

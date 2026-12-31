@@ -1,0 +1,56 @@
+import { readFileSync,writeFileSync,mkdirSync,copyFileSync,lstatSync,realpathSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
+import { compile } from "./build.ts";
+import { configuration,Config,Override } from "./team/schema.ts";
+import { ensure,unique,resolve,type Definition } from "./team/domain.ts";
+
+const source=join(import.meta.dirname,"team");
+function read(file:string){
+  const path=join(source,file);
+  ensure(lstatSync(path).isFile(),"Expected regular resource "+file);
+  return readFileSync(path,"utf8");
+}
+export function registry(root:string,input:unknown){
+  const cfg=configuration(input);
+  const all=compile(root);
+  unique(cfg.roles.map(r=>r.id),"role");
+  ensure(cfg.roles.length,"Empty team");
+  return cfg.roles.map(entry=>{
+    const {id,displayName,version,skills,instructions,...policy}=entry;
+    const base=all.find(p=>p.id===id);
+    ensure(base?.summary && base.title,"Missing contract or metadata for "+id);
+    const catalog=(skills??base.skills.map(s=>s.name)).map(name=>{
+      const skill=base.skills.find(s=>s.name===name);
+      ensure(skill,"Unknown assignment "+name);
+      return {...skill,id:name,when:skill.description};
+    });
+    const data={id,version,displayName:displayName??base.title,description:base.summary,
+      contract:base.contract,instructions:read((instructions??"instructions")+".md"),catalog,
+      settings:{...cfg.defaults,...policy}};
+    const role:Definition={...data,revision:createHash("sha256").update(JSON.stringify(data)).digest("hex")};
+    // Strict is a valid request, but cannot be activated by 1.12.0.
+    resolve(role,{provider:"session",model:"session",thinking:"off"},{communication:"direct"});
+    return role;
+  });
+}
+export function packTeam(out:string,root=join(import.meta.dirname,"../..")){
+  const roles=registry(root,JSON.parse(read("config.json")));
+  mkdirSync(out,{mode:0o700});
+  const save=(file:string,obj:unknown)=>writeFileSync(join(out,file),JSON.stringify(obj,null,2)+"\n");
+  for(const file of ["domain.ts","schema.ts","plugin.ts","worker.ts","roam.ts","web.tsx","plugin.json","README.md"])
+    copyFileSync(join(source,file),join(out,file));
+  for(const file of ["package.json","tsconfig.json"]) copyFileSync(join(import.meta.dirname,file),join(out,file));
+  const pkg=JSON.parse(readFileSync(join(out,"package.json"),"utf8"));
+  delete pkg.scripts;
+  save("package.json",{...pkg,name:"agentcraft-team",version:"1.0.0",description:JSON.parse(read("plugin.json")).description});
+  save("config-v1.schema.json",Config);
+  save("override-v1.schema.json",Override);
+  writeFileSync(join(out,"catalog.ts"),'import type { Definition } from "./domain.ts";\nexport const roles:Definition[]='+JSON.stringify(roles)+';\n');
+  return roles;
+}
+if(process.argv[1] && realpathSync(process.argv[1])===fileURLToPath(import.meta.url)){
+  const result=packTeam(process.argv[2]??join(import.meta.dirname,"dist-team"));
+  console.log(result.length,"roles,",result.flatMap(r=>r.catalog).length,"skills");
+}
