@@ -320,8 +320,7 @@ integrations: []
 
 ## 6. OpenSpec integration: applying and updating the schema
 
-Reference: [`integrations/openspec/README.md`](../integrations/openspec/README.md). Status:
-implemented, **not verified against a running `openspec` CLI** in this environment.
+Reference: [`integrations/openspec/README.md`](../integrations/openspec/README.md).
 
 ### 6.1 Apply in a target repository
 
@@ -335,7 +334,9 @@ implemented, **not verified against a running `openspec` CLI** in this environme
    it alone. To switch an existing repository to the AgentCraft schema, set
    `schema: agentcraft` in that file yourself, then re-run `setup.sh` to install the schema
    directory.
-4. From then on OpenSpec's artifact chain is `proposal → {specs, design} → test-plan → tasks`
+4. Run the [first-use commands](../integrations/openspec/README.md#first-use-in-a-target-repository)
+   to initialize `openspec/changes/` and validate the installed schema.
+5. OpenSpec's artifact chain is `proposal → {specs, design} → test-plan → tasks`
    (`specs` and `design` both require `proposal`); because `tasks` requires `test-plan`, the
    plan artifact is a prerequisite for `tasks`. This dependency does not check sponsor
    approval. Follow the [artifact ownership and handoff](../integrations/openspec/README.md#artifact-ownership-and-handoff):
@@ -353,9 +354,10 @@ implemented, **not verified against a running `openspec` CLI** in this environme
    in the `qa-planner` contract.
 3. Run `bash tests/run.sh` to verify schema selection, the artifact graph, generated paths,
    template references and `apply` settings in the checked-in OpenSpec assets.
-4. Verify in a scratch target that a fresh `setup.sh` run installs the new files. Already
-   installed repositories are never overwritten — tell their owners to update
-   `openspec/schemas/agentcraft/` by hand.
+4. Verify in a scratch target that a fresh `setup.sh` run installs the new files. Follow
+   the first-use commands there and check that `openspec status` blocks `tasks` until the
+   test plan exists. Already installed repositories are never overwritten — tell their
+   owners to update `openspec/schemas/agentcraft/` by hand.
 
 ## 7. Pi implementation: install, use, update
 

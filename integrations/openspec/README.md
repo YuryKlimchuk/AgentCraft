@@ -16,13 +16,41 @@ Even without OpenSpec, the `test-plan.md` format is still defined by the
 acceptance mapping, environment & data, risks & assumptions, entry/exit criteria. The custom
 schema below simply makes that artifact a first-class OpenSpec artifact.
 
-## Prerequisites
+## First use in a target repository
 
-- The `openspec` CLI is installed.
-- The target's `openspec/config.yaml` selects `schema: agentcraft`. The installer creates
-  `openspec/` if needed but does not change an existing config.
+AgentCraft's `setup.sh` installs the config and schema only. It does not install the
+`openspec` CLI, run OpenSpec initialization, or create change directories. The role
+contracts still work without OpenSpec.
 
-Without these prerequisites, the integration is unused; the role contracts still work.
+Install the [OpenSpec CLI](https://openspec.dev/docs/installation) separately. For example,
+`npm install -g @fission-ai/openspec@2.4.2` installs the version tested here (Node.js
+22.20.0 or later). After running AgentCraft setup, run these from the target repository root:
+
+```bash
+openspec init --tools none
+openspec schema validate agentcraft
+openspec list
+```
+
+`init --tools none` creates `openspec/specs/` and `openspec/changes/` without installing
+AI-tool commands or skills. It preserves the existing `openspec/config.yaml`; check that
+it selects `schema: agentcraft` if the project already had a config. An empty change list
+is expected until you start a change.
+
+For a real change, replace `my-change` with the change ID:
+
+```bash
+openspec new change my-change --schema agentcraft
+openspec status --change my-change
+# After adding the proposal and spec deltas:
+openspec validate my-change --type change --strict
+```
+
+`new change` creates `openspec/changes/my-change/`; it does not write the planning
+artifacts. Use `status` to check artifact dependencies and `validate` to check OpenSpec
+content. A passing `validate` does not mean all artifacts exist or that the sponsor has
+approved them. If Git ignores the entire `openspec/` tree, changes remain local until the
+project adjusts its ignore rules.
 
 ## What this integration installs
 
@@ -110,6 +138,7 @@ repositories.
 
 ## Status
 
-**Implemented, not runtime-verified.** The config format, schema and templates were written against the
-upstream OpenSpec documentation, but the `openspec` CLI is not available in this environment,
-so the schema has not been run through `openspec` itself.
+Manually verified with OpenSpec CLI 2.4.2 in a fresh target: initialization preserved the
+installed config, schema validation passed, and a sample change passed strict validation.
+`status` showed `tasks` blocked until `test-plan.md` was added. The automated AgentCraft
+suite does not require the OpenSpec CLI.

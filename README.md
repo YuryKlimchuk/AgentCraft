@@ -134,7 +134,7 @@ contract: id, title, summary, access     Pi frontmatter only: name, description,
 | **Skills** | reusable instruction packages attached to roles by name | [`skills/`](skills/README.md) | **seven profiles** — all roles have assigned skills |
 | **Quality Gates** | machine checks of an artifact or candidate revision | [`quality-gates/`](quality-gates/README.md) | **ready as definitions** — implementation checks and structure checks for the brief, requirements, design, test plan and QA report |
 | **Workflows** | written scenarios: which roles, in which order, with which gates and human checkpoints | [`workflows/`](workflows/README.md) | **four manual scenarios** — feature, bug fix, documentation only and market research |
-| **Integrations** | optional hooks into the tools that keep a project's change artifacts, using those tools' native mechanisms | [`integrations/openspec/`](integrations/openspec/README.md) | **OpenSpec ready** — config + custom `agentcraft` schema with `test-plan`; not verified against a running `openspec` CLI |
+| **Integrations** | optional hooks into the tools that keep a project's change artifacts, using those tools' native mechanisms | [`integrations/openspec/`](integrations/openspec/README.md) | config + custom `agentcraft` schema with `test-plan`; manually checked with OpenSpec CLI 2.4.2 |
 | **Platforms** | the adapter and installer for a specific agent platform | [`platforms/`](platforms/README.md) · [`platforms/pi/`](platforms/pi/README.md) | **Pi ready** — 7 adapters, per-role model settings, and per-run metrics source |
 
 ## The agent team
@@ -226,10 +226,10 @@ tool and work with or without one.
 OpenSpec's `spec-driven` schema that adds a `test-plan` artifact between `design` and
 `tasks`. The Architect prepares the proposal, approved-requirements projection and design,
 then assembles the final tasks after the sponsor approves the plan authored by QA Planner.
-The schema only requires that the plan artifact exist; it does not verify sponsor approval. `setup.sh` installs the config and schema files only where absent.
-
-Status: implemented, **not verified against a running `openspec` CLI** in this environment
-— the config and schema were written against the upstream documentation.
+The schema only requires that the plan artifact exist; it does not verify sponsor approval.
+`setup.sh` installs the config and schema files only where absent. To install the CLI,
+initialize `openspec/changes/` and validate changes, follow the
+[first-use instructions](integrations/openspec/README.md#first-use-in-a-target-repository).
 
 ## Platforms
 
