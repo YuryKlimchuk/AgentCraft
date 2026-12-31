@@ -1,5 +1,23 @@
 # AgentCraft Profiles
 
+This worker supplies role instructions and on-demand skills to two named
+subagents for regression testing. The team product has a separate build.
+
+## AgentCraft Team Management
+
+Use Node 26.15.1 or later and Pi Roam SDK 1.12.0. In this directory run
+`npm ci`, `npm run check` and `npm run team:build`. The output is **dist-team/**.
+Use `node package-team.ts /absolute/new/path` for another build. Output must
+be vacant. From the repository root run `bash scripts/run-roam-integration.sh`
+on macOS to install a fresh build into a disposable server, apply and restart
+it, exercise the scripted provider and close it. This path uses the installed
+SDK directly and requires no npm download. See the [operator guide](team/README.md)
+and [verification status](../../docs/phase-1-verification.md). For manual UI
+inspection place only the generated folder under the disposable server user
+plugin root as agentcraft-team, apply plugins and reopen the test session.
+
+## Profiles regression fixture
+
 Experimental Pi Roam 1.12.0 worker for a **trusted-parent demonstration only**.
 Business Analyst (ac-analyst) and Backend Developer (ac-developer) share one session
 and working directory. Start a fresh native conversation for each. The parent chooses

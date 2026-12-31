@@ -14,10 +14,11 @@
   },
   "scripts": {
     "test": "node --test test/*.test.ts",
-    "package-test": "node --test test/package.check.ts",
+    "team:build": "node package-team.ts",
+    "package-test": "node --test test/package.check.ts test/team.check.ts",
     "catalog": "node build.ts",
     "check": "tsc && pi-roam plugin check . && npm test && npm run package-test",
-    "integration": "node --test --test-concurrency=1 test/server.integration.ts test/worker.integration.ts"
+    "integration": "node --test --test-concurrency=1 test/server.integration.ts test/worker.integration.ts test/team.integration.ts"
   },
   "devDependencies": {
     "@earendil-works/pi-roam": "1.12.0",

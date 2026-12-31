@@ -9,7 +9,7 @@ function check(valid: unknown, detail: string): asserts valid {
 }
 
 // AgentCraft uses flat frontmatter. Reject malformed metadata instead of guessing.
-export function compile(root: string): Profile[] {
+export function compile(root: string): (Profile & {title?:string;summary?:string})[] {
   const base = realpathSync(root);
   function path(...parts: string[]) {
     let p = base;
@@ -57,7 +57,7 @@ export function compile(root: string): Profile[] {
     check(valid.test(id) && core.meta.get("id") === id && adapter.meta.get("name") === id && core.body, file);
     const names = (adapter.meta.get("skills") ?? "").split(",").map(s => s.trim()).filter(Boolean);
     check(new Set(names).size === names.length, "Duplicate assignment: " + id);
-    return { id, contract: core.body, skills: names.map(name => {
+    return { id, title:core.meta.get("title"), summary:core.meta.get("summary"), contract: core.body, skills: names.map(name => {
       const value = skills.get(name);
       check(value, "Unknown skill " + name + " in " + file);
       return value;

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "defaults": { "communication": "orchestrated", "tools": ["read", "agentcraft_load_skill"] },
+  "roles": [
+    { "id": "analyst", "version": 1, "displayName": "Business Analyst", "mandatorySkills": ["observable-requirements"] },
+    { "id": "developer", "version": 1, "displayName": "Backend Developer", "mandatorySkills": ["change-verification"], "tools": ["read", "edit", "write", "agentcraft_load_skill"] },
+    { "id": "architect", "version": 1 },
+    { "id": "product-owner", "version": 1 },
+    { "id": "qa-planner", "version": 1 },
+    { "id": "qa-tester", "version": 1 },
+    { "id": "code-reviewer", "version": 1 }
+  ]
+}

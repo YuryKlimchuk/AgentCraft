@@ -92,6 +92,8 @@ JS
   cp -R "$root/agents" "$root/skills" "$work/"
   cp -R "$root/platforms/pi/agents" "$work/platforms/pi/"
   cp "$src/"{build,catalog,plugin,policy,worker}.ts "$src/"{package,package-lock,plugin,profiles,tsconfig}.json "$src/README.md" "$dest/"
+  cp -R "$src/team" "$src/package-team.ts" "$dest/"
+  cp "$src/test/"team.*.ts "$dest/test/"
   cp -R "$src/test/ownership" "$dest/test/"
   cp "$src/test/"{package.check,server.integration,worker.integration}.ts "$dest/test/"
   cd "$dest"
@@ -103,9 +105,9 @@ JS
     if(!TEST_MODEL_PROVIDER || ![testServer,testHarness,testPlugin].every(x=>typeof x==="function"))process.exit(2);
     console.log("SDK and scripted provider imports OK. No npm download required.")'
   echo "R10 package and isolated worker"
-  clean_node --test test/package.check.ts
+  clean_node --test test/package.check.ts test/team.check.ts test/team.test.ts
   echo "Disposable server integration"
-  clean_node --test --test-concurrency=1 test/server.integration.ts test/worker.integration.ts
+  clean_node --test --test-concurrency=1 test/server.integration.ts test/worker.integration.ts test/team.integration.ts
 }
 set +e
 ( set -e; run ) 2>&1 | tee "$report"

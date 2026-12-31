@@ -1,6 +1,9 @@
-# Architecture
+# Portable core architecture
 
-AgentCraft is a repository of **portable definitions of an AI agent team**. It defines how
+See [AgentCraft 2.0](agentcraft-2.0.md) for the Roam add-on, its runtime boundary
+and the Team Management review. This document covers the shared definitions.
+
+The AgentCraft core is a collection of **portable definitions of an AI agent team**. It defines how
 the roles of the team behave; it does not run them. This document names the entities, the
 relations between them, the boundaries that keep them independent, the principles behind
 those boundaries, and the way a definition travels from this repository into a target
@@ -79,7 +82,7 @@ Three separations are deliberate and enforced:
 
 ## Principles
 
-- **Defined, not executed.** Everything AgentCraft ships is text an agent platform loads.
+- **Declarative core.** The core ships text that an agent platform loads.
   There is no process of its own, no state, no scheduler, no background activity.
 - **Contracts over prompts.** A role is a set of hard boundaries and verifiable outputs,
   written for the agent in the second person, with every rule checkable. Boundaries between
@@ -149,18 +152,19 @@ agents/<id>.md                              platforms/pi/agents/<id>.md
 The exact mapping tables, field rules and the source of run metrics on Pi are in
 [`platforms/pi/README.md`](../platforms/pi/README.md).
 
-## What AgentCraft does not do
+## Boundaries of the portable core and installer
 
 | Not provided | Meaning | Where the boundary is stated |
 |---|---|---|
-| **Agent runtime** | AgentCraft does not execute agents or call models; running an agent is a direct call to the platform | README *What it is not*; platform contract |
+| **Agent runtime** | The core delegates execution and provider access to the platform | README *Scope of the portable installation*; platform contract |
 | **Orchestration** | no chaining, routing or scheduling of agents; a workflow is read by a human or a platform session that invokes agents one at a time | `workflows/README.md` *What a workflow is not*; platform contract *must not* list |
 | **State** | no state files, status banners or progress trackers; progress is visible from artifacts and gate verdicts | `workflows/README.md`; validator rejects the v1 state-file identifier |
 | **Telemetry** | agents do not collect metrics; the platform reports them per run and the caller copies them into the `Completion report` | `workflows/README.md`; `platforms/pi/README.md` *Metrics* |
 | **Task, issue, pull-request and repository management** | AgentCraft does not create or manage branches, PRs, issues or repositories; the installer only copies files | `install.sh` performs no git operations in the target |
 | **A replacement for Pi or OpenSpec** | AgentCraft plugs into them through their own mechanisms (`.pi/agents/*.md`, `openspec/config.yaml`, custom schemas) and duplicates neither | `integrations/openspec/README.md`; `platforms/pi/README.md` |
 
-These are not gaps to fill later; they are the edge of the product. Earlier versions of this
+These boundaries apply to the portable layer. The Roam add-on follows
+[ADR-0025](decisions/ADR-0025-team-management.md). Earlier versions of this
 repository shipped a fixed multi-stage process with a state file, stage-numbered gates and
 telemetry instructions; v2 removed them, and the validator rejects their identifiers so they
 cannot return by accident.
