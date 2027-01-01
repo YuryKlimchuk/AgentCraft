@@ -136,10 +136,35 @@ from the repository root on macOS. Report blocked checks separately. Keep unit
 and disposable SDK evidence distinct. Never use a paid provider for these tests.
 Keep data, credentials, generated bundles and dependency directories out of Git.
 
+## Project journal review for every change
+
+For every AgentCraft change, check whether the project execution journal
+still describes what happened and why. If behavior changes, update the
+affected events, measurements and regression tests in the same change.
+For changes with no runtime impact, record that conclusion in the change
+summary. Do not generate synthetic activity in live project journals.
+
+- Check that the saved history can link a task, workflow, step, role and
+  attempt to its outcome. Preserve timestamps, check results, reasons for
+  retries or blocks, owner decisions and resumptions where applicable.
+  Distinguish time spent working from time waiting for a decision.
+- Keep evidence useful for comparing releases. Prefer stable event names
+  and reason codes. Respect the project's metrics setting and distinguish
+  unavailable duration, token and cost data from zero. Keep secrets and
+  raw conversations out of telemetry.
+- Test affected paths in disposable journals. Reload after restart and
+  check for missing or duplicate events. Preserve the ability to read old
+  journals when the format changes. Summarize journal impact and evidence
+  with the change. See [the future usage review](docs/backlog.md#journal-review).
+
 ## Team release history
 
-Before planning a revision, read the latest [release record](docs/releases/README.md)
-and the [shared backlog](docs/backlog.md). Review open follow-ups one
+Before drafting **every release plan**, read the latest [release record](docs/releases/README.md)
+and revisit the entire [shared backlog](docs/backlog.md). Identify items
+worth bringing forward based on real usage, recurring failures, user impact
+and dependencies that are now ready. Include a short recommendation with
+item IDs and reasons in the planning discussion, even if none qualify.
+Keep unselected items in the backlog. Review open follow-ups one
 decision at a time with the owner, recommending an option and explaining
 the trade-off. When work is deferred, add or update its backlog entry
 with a stable ID, source and reason if known. Link it from the release
@@ -156,6 +181,13 @@ and keep three English Markdown files in `docs/releases/<version>/`.
 - `next.md` records feedback, defects and ideas for the next revision.
   Distinguish observations from proposals and agreed work. Track each
   decision and link the release that resolves it.
+
+Update the active release's `tests.md` alongside each implementation
+change. Match checks to delivered behavior, record the tested revision
+and actual outcome, and flag affected past results for retest. Preserve
+earlier evidence. Keep unrun, blocked, failed and passed checks distinct.
+Before the joint pilot, reconcile the record with the installed build,
+run the automated checks and prepare a short owner checklist.
 
 Update the record as pilot feedback arrives. Keep earlier observations
 dated and preserve unresolved items when moving to the next version.

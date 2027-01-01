@@ -3,7 +3,7 @@
 Review the [shared backlog](../backlog.md) for all unassigned work.
 
 **In planning · 1.2.0** · [Draft release notes](1.2.0/changes.md) ·
-[Verification plan](1.2.0/tests.md) · [Open decisions](1.2.0/next.md)
+[Verification record](1.2.0/tests.md) · [Open decisions](1.2.0/next.md)
 
 The three-file history starts with 1.1.3. Read the latest follow-ups before
 planning the next pilot. Dates identify tagged revisions or installation of an untagged pilot.

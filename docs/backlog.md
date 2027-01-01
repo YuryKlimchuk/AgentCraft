@@ -20,6 +20,24 @@ The sequence is for discussion and does not imply priority.
 | Q11 | Scheduled tasks | Deferred in full from [1.2.0](releases/1.2.0/next.md) on 2027-01-02 at the owner's request. Revisit after the core development workflow stabilizes. Research existing schedulers before considering a custom one. Evaluate daily work in a selected folder, permissions, overlapping runs, missed runs and history. |
 | Q12 | Journal export | Deferred in full from [1.2.0](releases/1.2.0/next.md) on 2027-01-02. Revisit when centralized analytics is needed. Define events, privacy boundaries and delivery needs before evaluating direct database export, ClickHouse or a broker such as Kafka. |
 
+## Journal review
+
+**JOURNAL-01 · Scheduled review of AgentCraft usage across projects.**
+Proposed 2027-01-02 for the AgentCraft repository. Revisit with Q11.
+No release assigned. This can use local journals independently of Q12.
+
+- Read the execution history of all authorized projects on a schedule.
+  Preserve the source journals. Aggregate by release, workflow, role and
+  step, accounting for repeat snapshots and retries only once per event.
+- Compare failure rates, recurring gate errors, unnecessary retries,
+  blocked time, human interventions and available usage costs. Report
+  sample sizes and missing measurements. Separate observations from
+  hypotheses about their causes.
+- Suggest improvements to AgentCraft with supporting counts, expected
+  benefit and a way to verify the result in later runs. Link existing
+  backlog entries to avoid duplicates. Keep project content, credentials
+  and identifying details out of shared reports.
+
 ## Unscheduled pilot follow-ups
 
 2027-01-02 · Sources include the [1.1.3 pilot](releases/1.1.3/next.md)

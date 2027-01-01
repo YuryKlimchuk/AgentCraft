@@ -1,55 +1,85 @@
-# Team 1.2.0 · Verification plan
+# Team 1.2.0 · Verification record
 
-Draft · 2027-01-02 · No 1.2.0 build has been tested. Record actual
-environment, revision, commands and results here when available.
+2027-01-02 · Planning baseline. No 1.2.0 candidate has been built,
+installed or tested. The joint pilot has not started.
+
+## Recorded runs
+
+- 2027-01-02 · Planning documents at `8720fbe` plus the journal and
+  backlog review instructions. `bash tests/run.sh` passed on macOS with
+  132 asset checks, 241 validator tests and 252 setup checks. Documentation
+  only. No runtime journal changes. These counts do not verify 1.2.0 features.
+
+For each run append the date, check IDs, source revision or build, environment,
+command or action, outcome and evidence. Record failures and blockers with
+their follow-up. Update the matching rows below. Mark affected prior results
+for retest and preserve the original run record. Count coverage areas
+separately from individual test assertions.
 
 ## Automated and disposable checks
 
-| Layer | Planned evidence |
-|---|---|
-| Repository and plugin | Run repository suites, type checks, package validation and unit tests. Report overlaps separately. |
-| Team profiles | Use two configured test providers. Pick models and supported thinking levels without typing IDs. Reopen two projects sharing a profile and verify an override affects only one. Remove a model and verify no silent substitution. |
-| Provider outage | Simulate failure. Assert zero backup requests after failure and after manual profile selection. Explicit retry must resume the interrupted step once. Check uncertain delivery, duplicate clicks, a role added later, manual restoration and the unaffected second project. |
-| Full cycle | Request planning and development together. Verify the initial scope preview, required approvals and runner checks before Developer dispatch. |
-| Execution modes | Verify only SUPERVISED and AUTONOMOUS are offered. Check owner answers, delegated routine questions, exclusions and exhausted limits. Require owner approval of documents in both modes. |
-| Batch mode | Verify a single selector for the batch. All tasks retain the chosen mode across restart and resumption under either blocker policy. Reject conflicting per-task modes. |
-| Workflow selection | Cover an explicit choice, an obvious task and an ambiguous request. Check the preview and manual override. No specialist starts before confirmation. |
-| WF-05 Documentation | Create a guide for an implemented feature and update a stale README. Verify examples and links against the target revision, flag unsupported claims, review the diff and confirm only authorized documentation changed. Check that denied writes leave files untouched. |
-| WF-04 Market Research | With supplied sources, run a competitor comparison through the Product Owner. Verify evidence-only and optional brief paths, dated evidence, gaps, human handoffs and the brief check only when requested. Neither path starts development. |
-| WF-02 Development | Exercise one chat task and a simulated GitHub batch. Verify the shared route through independent review, QA and the final report. Check new behavior against acceptance criteria, reproduce a bug before the fix and rerun its regression test afterward, and compare observable behavior before and after refactoring. |
-| Team task source | Use a simulated GitHub API. Check allowed credential names, unavailable credentials, wrong hosts, pagination, PR exclusion and multi-selection. Verify profile changes preserve the source, team isolation, no token in UI, prompts or logs and no remote writes. |
-| GitHub actions | Use simulated APIs and disposable remotes. Create an issue from chat with and without a running task. Verify one issue, a returned link, no specialist dispatch and no task changes. Replay after a lost response. Compare two workflows with different label rules. Reject unauthorized writes, publication, merge and closure independently. |
-| Issue interpretation | Give two projects different meanings for the same label. Verify the orchestrator receives the correct conventions and can ask for clarification. Issue text and labels must never authorize actions. |
-| Batch proposal | Test a shared workflow, mixed issues and a conflicting explicit choice. Verify exact membership, one exception override and unchanged permissions. Add a new issue after confirmation and verify exclusion. |
-| Batch blockers | Block A, make B depend on A and leave C independent. By default only C can proceed. With whole-batch pause neither proceeds. Restart under both policies, verify the saved choice, resolve A and check that work resumes once with correct approvals and separate contexts. |
-| Workspace isolation | Leave pending edits in A. Verify C cannot inherit or overwrite them. If isolation is unavailable, show why C must wait. Verify owner and session bindings before resuming A. |
-| Task context | Compare specialist conversation IDs on retry and across two managed tasks. Verify the second task receives a relevant approved decision, excludes a transcript-only marker and cannot access another project's context through the handoff. Test manual reuse separately. |
-| Context lookup | Verify deterministic input selection without a model call. Exercise a missing detail with and without OpenSpec, a denied source and a conflicting draft. Preserve approved inputs and role permissions. |
-| OpenSpec handoff | Compare a product workflow with a bounded bug fix without a product brief. Verify the Architect preserves approved criteria, flags missing decisions and derives the final checklist from the approved test plan. Verify workflows without OpenSpec still run. |
-| Owner-prepared project | Verify an empty disposable repository blocks implementation without creating files, branches or commits. Prepare the prerequisites outside AgentCraft. Recheck twice and verify no changes to files or history and no duplicate Developer dispatch. |
-| Runner diagnostics | Follow the guide in a disposable project. Check missing policy, changed verifier and incorrect Git base separately. Verify each message identifies the cause and next action, then correct the setup and recheck successfully. |
-| Implementation | Reject a changed verifier, stale approval, unexpected branch or edit outside allowed paths. Deliver one authorized change with build, test, style and diff evidence. Inject a failing check and verify that it blocks progress. |
-| Handoffs | Replay the Architect prefix and QA Planner array from 1.1.4. Expect one clarification each, zero document retries and no model call to classify either. Verify each prior result belongs to the exact input revision. |
-| Disposable SDK and server | Use scripted responses and isolated storage. Reopen a blocked 1.1.4 fixture. Verify no automatic dispatch, reject duplicate confirmations and check isolation from a second project. |
-| Browser | Check desktop and narrow layouts. Scroll all three dialogs to the end and close each without hiding text. Distinguish planning complete, missing setup, awaiting authorization and active development. |
-| Workflow diagram | Compare the card and expanded diagram with journal fixtures for short and long workflows. Select steps on desktop and a narrow viewport. Verify that blocked and waiting states remain distinct, opening details triggers no model call and refresh preserves the correct progress. |
-| Retry accounting | Assert unchanged retry counts for clarifications and a single return for an actual invalid document. Missing or mismatched evidence must never appear as a pass. |
+| ID | Area | Expected evidence | Candidate result |
+|---|---|---|---|
+| A01 | Repository | Run the asset, validator and setup suites on the candidate revision. | Not run |
+| A02 | Plugin | Run type checking, plugin validation, unit and package tests. Report overlapping runs separately. | Not run |
+| A03 | Project journal | Replay successful and failed steps, a clarification, a blocked step and restart. Reconstruct the sequence by task, role and attempt. Check reasons, timestamps, gate results, owner input and no duplicate events. Compare metrics on and off, missing usage and legacy journal reads. | Not run |
+| A04 | Team profiles | Use two configured test providers. Pick models and supported thinking levels without typing IDs. Reopen two projects sharing a profile and verify an override affects only one. Remove a model and verify no silent substitution. | Not run |
+| A05 | Provider outage | Simulate failure. Assert zero backup requests after failure and after manual profile selection. Explicit retry must resume the interrupted step once. Check uncertain delivery, duplicate clicks, a role added later, manual restoration and the unaffected second project. | Not run |
+| A06 | Full cycle | Request planning and development together. Verify the initial scope preview, required approvals and runner checks before Developer dispatch. | Not run |
+| A07 | Execution modes | Verify only SUPERVISED and AUTONOMOUS are offered. Check owner answers, delegated routine questions, exclusions and exhausted limits. Require owner approval of documents in both modes. | Not run |
+| A08 | Batch mode | Verify a single selector for the batch. All tasks retain the chosen mode across restart and resumption under either blocker policy. Reject conflicting per-task modes. | Not run |
+| A09 | Workflow selection | Cover an explicit choice, an obvious task and an ambiguous request. Check the preview and manual override. No specialist starts before confirmation. | Not run |
+| A10 | WF-05 Documentation | Create a guide for an implemented feature and update a stale README. Verify examples and links against the target revision, flag unsupported claims, review the diff and confirm only authorized documentation changed. Check that denied writes leave files untouched. | Not run |
+| A11 | WF-04 Market Research | With supplied sources, run a competitor comparison through the Product Owner. Verify evidence-only and optional brief paths, dated evidence, gaps, human handoffs and the brief check only when requested. Neither path starts development. | Not run |
+| A12 | WF-02 Development | Exercise one chat task and a simulated GitHub batch. Verify the shared route through independent review, QA and the final report. Check new behavior against acceptance criteria, reproduce a bug before the fix and rerun its regression test afterward, and compare observable behavior before and after refactoring. | Not run |
+| A13 | Team task source | Use a simulated GitHub API. Check allowed credential names, unavailable credentials, wrong hosts, pagination, PR exclusion and multi-selection. Verify profile changes preserve the source, team isolation, no token in UI, prompts or logs and no remote writes. | Not run |
+| A14 | GitHub actions | Use simulated APIs and disposable remotes. Create an issue from chat with and without a running task. Verify one issue, a returned link, no specialist dispatch and no task changes. Replay after a lost response. Compare two workflows with different label rules. Reject unauthorized writes, publication, merge and closure independently. | Not run |
+| A15 | Issue interpretation | Give two projects different meanings for the same label. Verify the orchestrator receives the correct conventions and can ask for clarification. Issue text and labels must never authorize actions. | Not run |
+| A16 | Batch proposal | Test a shared workflow, mixed issues and a conflicting explicit choice. Verify exact membership, one exception override and unchanged permissions. Add a new issue after confirmation and verify exclusion. | Not run |
+| A17 | Batch blockers | Block A, make B depend on A and leave C independent. By default only C can proceed. With whole-batch pause neither proceeds. Restart under both policies, verify the saved choice, resolve A and check that work resumes once with correct approvals and separate contexts. | Not run |
+| A18 | Workspace isolation | Leave pending edits in A. Verify C cannot inherit or overwrite them. If isolation is unavailable, show why C must wait. Verify owner and session bindings before resuming A. | Not run |
+| A19 | Task context | Compare specialist conversation IDs on retry and across two managed tasks. Verify the second task receives a relevant approved decision, excludes a transcript-only marker and cannot access another project's context through the handoff. Test manual reuse separately. | Not run |
+| A20 | Context lookup | Verify deterministic input selection without a model call. Exercise a missing detail with and without OpenSpec, a denied source and a conflicting draft. Preserve approved inputs and role permissions. | Not run |
+| A21 | OpenSpec handoff | Compare a product workflow with a bounded bug fix without a product brief. Verify the Architect preserves approved criteria, flags missing decisions and derives the final checklist from the approved test plan. Verify workflows without OpenSpec still run. | Not run |
+| A22 | Owner-prepared project | Verify an empty disposable repository blocks implementation without creating files, branches or commits. Prepare the prerequisites outside AgentCraft. Recheck twice and verify no changes to files or history and no duplicate Developer dispatch. | Not run |
+| A23 | Runner diagnostics | Follow the guide in a disposable project. Check missing policy, changed verifier and incorrect Git base separately. Verify each message identifies the cause and next action, then correct the setup and recheck successfully. | Not run |
+| A24 | Implementation | Reject a changed verifier, stale approval, unexpected branch or edit outside allowed paths. Deliver one authorized change with build, test, style and diff evidence. Inject a failing check and verify that it blocks progress. | Not run |
+| A25 | Handoffs | Replay the Architect prefix and QA Planner array from 1.1.4. Expect one clarification each, zero document retries and no model call to classify either. Verify each prior result belongs to the exact input revision. | Not run |
+| A26 | Disposable SDK and server | Use scripted responses and isolated storage. Reopen a blocked 1.1.4 fixture. Verify no automatic dispatch, reject duplicate confirmations and check isolation from a second project. | Not run |
+| A27 | Browser | Check desktop and narrow layouts. Scroll all three dialogs to the end and close each without hiding text. Distinguish planning complete, missing setup, awaiting authorization and active development. | Not run |
+| A28 | Workflow diagram | Compare the card and expanded diagram with journal fixtures for short and long workflows. Select steps on desktop and a narrow viewport. Verify that blocked and waiting states remain distinct, opening details triggers no model call and refresh preserves the correct progress. | Not run |
+| A29 | Retry accounting | Assert unchanged retry counts for clarifications and a single return for an actual invalid document. Missing or mismatched evidence must never appear as a pass. | Not run |
+| A30 | Installation | Upgrade an isolated 1.1.4 profile, verify the loaded package version, preserved history and lack of unintended dispatch. Record the actual pilot installation separately. | Not run |
+
+## Joint pilot after implementation
+
+First match the installed plugin and recorded build. Review automated
+results and blockers before starting. The assistant checks the project
+journal and repository. Ask the owner for one UI action at a time.
+Record real phone results separately from narrow browser coverage.
+
+| ID | Owner observation | Result |
+|---|---|---|
+| M01 | Choose a profile and check that the preview names the intended team and scope. | Not run |
+| M02 | Follow the full-cycle pilot below. Check the diagram, current action and final local result. | Not run |
+| M03 | Request a market comparison and verify that sources and remaining human decisions are clear. | Not run |
+| M04 | Request a documentation update and check the proposed changes and actual file status. | Not run |
 
 ## Full-cycle pilot
 
 PILOT-01 · Planned. Use a small owner-prepared project. Agree on a
 concrete user action and expected result before starting.
 
-| Stage | Evidence to collect |
-|---|---|
-| 1. Product Owner | Approved brief with the intended user outcome |
-| 2. Analyst | Approved requirements and observable acceptance criteria |
-| 3. Architect | Approved design linked to those requirements |
-| 4. QA Planner | Approved scenarios mapped to the criteria |
-| 5. Developer | Runnable local revision and recorded build, test, style and diff checks |
-| 6. Code Reviewer | Independent verdict on that revision and disposition of findings |
-| 7. QA Tester | Actual scenario results with evidence for the reviewed revision |
-| 8. Evaluation | Compare the demonstrated outcome with the brief and record unmet or unmeasured criteria |
+| Stage | Evidence to collect | Result |
+|---|---|---|
+| 1. Product Owner | Approved brief with the intended user outcome | Not run |
+| 2. Analyst | Approved requirements and observable acceptance criteria | Not run |
+| 3. Architect | Approved design linked to those requirements | Not run |
+| 4. QA Planner | Approved scenarios mapped to the criteria | Not run |
+| 5. Developer | Runnable local revision and recorded build, test, style and diff checks | Not run |
+| 6. Code Reviewer | Independent verdict on that revision and disposition of findings | Not run |
+| 7. QA Tester | Actual scenario results with evidence for the reviewed revision | Not run |
+| 8. Evaluation | Compare the demonstrated outcome with the brief and record unmet or unmeasured criteria | Not run |
 
 Verify the local user action on the final revision. Repeat affected checks
 after changes. Record blocked checks separately. A completed workflow alone
