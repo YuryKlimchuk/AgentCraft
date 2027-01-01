@@ -216,3 +216,5 @@ that guard each addition are described in [`tests.md`](tests.md).
 See [ADR-0027](decisions/ADR-0027-background-execution.md) for Team 1.1.2 worker recovery and delegation limits.
 
 See [ADR-0028](decisions/ADR-0028-chat-task-control.md) for Team 1.1.3 composer controls and revision-bound decisions.
+
+See [ADR-0029](decisions/ADR-0029-team-workflows.md) for the planned Team 1.2.0 workflows and pilot boundaries.

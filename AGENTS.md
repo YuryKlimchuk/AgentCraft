@@ -139,7 +139,13 @@ Keep data, credentials, generated bundles and dependency directories out of Git.
 ## Team release history
 
 Before planning a revision, read the latest [release record](docs/releases/README.md)
-and its open follow-ups. For each Team release or pilot, update the index
+and the [shared backlog](docs/backlog.md). Review open follow-ups one
+decision at a time with the owner, recommending an option and explaining
+the trade-off. When work is deferred, add or update its backlog entry
+with a stable ID, source and reason if known. Link it from the release
+record. When accepted, move it into the target release notes. Before
+closing a release, return unfinished items to the backlog and preserve
+the original observations. For each Team release or pilot, update the index
 and keep three English Markdown files in `docs/releases/<version>/`.
 
 - `changes.md` records the date, revision or tag, previous version, user-visible
