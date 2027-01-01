@@ -1,6 +1,7 @@
 import {setTimeout as delay} from "node:timers/promises";
 import {withTicks,type Context} from "@earendil-works/pi-roam/v1";
 import type {WorkerRuntime} from "@earendil-works/pi-roam/v1/worker";
+import {focus} from "./routes.ts";
 import {Management} from "./plugin.ts";
 import type {Assignment} from "./roam.ts";
 import type {Project} from "./execution.ts";
@@ -15,7 +16,8 @@ export async function drive(runtime:WorkerRuntime,job:Assignment,context:Context
       if(!api) return false;
       const p:Project=JSON.parse(await api.execution({action:"inspect",version:0},c));
       if(p.session!==session || p.projectId!==job.project || p.owner!==job.person.person) return false;
-      const task=p.tasks.find(t=>t.id===job.task);
+      const first=p.tasks.find(t=>t.id===job.task);
+      const task=first?.batch?focus(p.tasks.filter(t=>t.batch?.id===first.batch?.id)):first;
       if(!task || changed()) return false;
       const automatic=task.status==="WAITING_FOR_HUMAN" && task.mode==="AUTONOMOUS" &&
         !!task.delegation && !task.questions.at(-1)?.personal;

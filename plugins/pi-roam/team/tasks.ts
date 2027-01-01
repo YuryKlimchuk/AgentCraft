@@ -1,18 +1,21 @@
+import {focus} from "./routes.ts";
+import {execFileSync} from "node:child_process";
 import {completion} from "./batch.ts";
 import {configured,runnerDiagnostic,type Runner} from "./runner.ts";
 import {repository,verifyCandidate} from "./repository.ts";
 import {homedir} from "node:os";
 import {ensure,type Definition,type Instance} from "./domain.ts";
-import {checkContent,control,recoverableBrief,resumeBrief,decide,delegated,enqueue,event,journal,next,packet,producer,type GateAction,type Input,type Mode,type Flow,type Binding} from "./execution.ts";
+import {projectDecisions,checkContent,control,recoverableBrief,resumeBrief,decide,delegated,enqueue,event,journal,next,packet,producer,type GateAction,type Input,type Mode,type Flow,type Binding} from "./execution.ts";
 import {approvable,gateIds,receive,parseResponse} from "./gates.ts";
 import type {manager} from "./roam.ts";
 import type {PiRoamPrincipal} from "@earendil-works/pi-roam/v1";
 
 type Ops=Awaited<ReturnType<ReturnType<typeof manager>["access"]>>;
 type Snapshot={problem?:string;teamId?:string;members:(Instance & {usage?:import("./execution.ts").Measurement;problem?:string;retryKey?:string;result?:string;run?:string})[]};
-export type Command={reviewRecord?:string;profileRevision?:number;draftId?:string;digest?:string;projectId?:string;action:"retry"|"card"|"dismiss"|"start"|"inspect"|"advance"|"pause"|"resume"|"cancel"|"answer"|"authorize"|"recheck"|"revoke"|"recommend";
+export type PlanRow={number?:number;goal:string;criteria:string;flow:Flow;dependencies:number[]};
+export type Command={decisions?:string[];plan?:PlanRow[];policy?:"pause-batch"|"continue-independent";snapshot?:string;reviewRecord?:string;profileRevision?:number;draftId?:string;digest?:string;projectId?:string;action:"retry"|"card"|"dismiss"|"start"|"inspect"|"advance"|"pause"|"resume"|"cancel"|"answer"|"authorize"|"recheck"|"revoke"|"recommend";
   version:number;product?:boolean;guide?:boolean;openSpec?:boolean;checklist?:boolean;metrics?:boolean;delegation?:Input["delegation"];task?:string;goal?:string;criteria?:string;mode?:Mode;flow?:Flow;question?:string;gate?:GateAction;answer?:string;grounds?:string};
-export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session:string,roles:Definition[]){
+export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session:string,roles:Definition[],selected?:import("./sources.ts").Selection,policy?:{version:string;rules:Partial<Record<Flow,import("./actions.ts").Milestone[]>>}){
   ensure(person.kind==="person","Person required");
   const projectId=ops.project();
   // machine-paths: private server storage, never a path in the session's workspace.
@@ -40,11 +43,13 @@ export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session
     const meta=await ops.chat();
     if(p && (p.session!==session || p.owner!==person.person))
       return JSON.stringify({main:meta.main,unavailable:true});
-    const task=p?.tasks.at(-1);
+    const task=p && focus(p.tasks);
     const proposal=meta.proposal?.id && !p?.tasks.some(t=>t.draftId===meta.proposal.id)?meta.proposal:undefined;
     const manual=meta.members.some(id=>!task?.bindings.some(b=>b.agentInstanceId===id));
     const active=task && !["CANCELLED","DONE"].includes(task.status);
-    return JSON.stringify({main:meta.main,projectId,revision:p?.revision??0,task,manual,native:meta.native,
+    const queue=task?.managedQueue && p?p.tasks.filter(t=>t.batch?.id===task.batch?.id).map(t=>({
+        id:t.id,goal:t.goal,source:t.source,status:t.status,step:t.steps[t.index],questions:t.questions.filter(q=>!q.answer && !q.obsolete).map(q=>q.text)})):undefined;
+      return JSON.stringify({main:meta.main,projectId,queue,revision:p?.revision??0,task,manual,native:meta.native,
       proposal:!active?proposal:undefined,capability:(proposal && !active || task?.runnerBlocked && task.status==="BLOCKED")?capability():undefined,
       recovery:p && task?recoverableBrief(p,task)?.id:undefined,
       suggestion:meta.suggestion,canApprove:task && approvable(task),
@@ -62,7 +67,7 @@ export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session
     ensure(ops.project()===projectId,"Project changed");
     store.save(p);
   };
-  const output=()=>JSON.stringify({...p,canApprove:p.tasks.length>0 && approvable(p.tasks.at(-1)!),capability:capability(),reports:p.tasks.map(t=>completion(p,t))});
+  const output=()=>JSON.stringify({...p,canApprove:p.tasks.length>0 && approvable(focus(p.tasks)!),capability:capability(),reports:p.tasks.map(t=>completion(p,t))});
   if(cmd.action==="inspect") return output();
   ensure(p.revision===cmd.version || (cmd.version===0 && p.revision===1 && !p.tasks.length),"Refresh execution");
   const status=async(measure?:number):Promise<Snapshot>=>{
@@ -87,15 +92,42 @@ export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session
         "Archive active team first. Manual teams are never adopted.");
     }
     ensure(!p.tasks.some(t=>!["DONE","CANCELLED"].includes(t.status)),"Finish or cancel the current task");
-    ensure(cmd.goal && cmd.criteria && cmd.flow,"Goal, criteria and workflow required");
-    p.policy.metrics=cmd.metrics===true;
-    const [created]=enqueue(p,[{product:cmd.product,guide:cmd.guide,openSpec:cmd.openSpec,checklist:cmd.checklist,delegation:cmd.delegation,goal:cmd.goal,source:"chat/"+crypto.randomUUID(),criteria:cmd.criteria,flow:cmd.flow,
-      constraints:"No publication. No credentials.",dependencies:[]}],cmd.mode??"SUPERVISED");
     ensure(folder,"Missing session folder");
-    await ops.validateStart([...new Set(created.steps.map(step=>producer[step]))].map(roleId=>selection(created.flow,roleId)),current.teamId??"");
-    created.folder=folder;created.draftId=cmd.draftId;
+    p.policy.metrics=cmd.metrics===true;
+    const inputs:Input[]=[];
+    const constraints="No publication. No credentials.";
+    if(cmd.plan){
+      ensure(!cmd.draftId && cmd.plan.length>0 && cmd.plan.length<=10,"Review one to ten tasks");
+      if(cmd.snapshot) ensure(selected && selected.snapshot===cmd.snapshot && selected.issues.length===cmd.plan.length,"Selection changed");
+      for(const row of cmd.plan){
+        const issue=selected?.issues[inputs.length];
+        ensure(issue?issue.number===row.number:!row.number && !cmd.snapshot,"Issue order or source changed");
+        ensure(new Set(row.dependencies).size===row.dependencies.length && row.dependencies.every(i=>Number.isSafeInteger(i) &&
+          i>0 && i<=inputs.length),"Dependencies must reference distinct earlier rows");
+        inputs.push({source:issue?selected!.repository+"#"+issue.number:"chat/"+crypto.randomUUID(),
+          goal:row.goal,criteria:row.criteria,flow:row.flow,dependencies:row.dependencies.map(i=>inputs[i-1].source),constraints});
+      }
+    }else{
+      ensure(cmd.goal && cmd.criteria && cmd.flow,"Goal, criteria and workflow required");
+      inputs.push({product:cmd.product,guide:cmd.guide,openSpec:cmd.openSpec,checklist:cmd.checklist,delegation:cmd.delegation,
+        goal:cmd.goal,source:"chat/"+crypto.randomUUID(),criteria:cmd.criteria,flow:cmd.flow,constraints,dependencies:[]});
+    }
+    const knowledge=projectDecisions(p,cmd.decisions??[]);
+    const tasks=enqueue(p,inputs,cmd.mode??"SUPERVISED",cmd.policy);
+    const [created]=tasks;
+    for(const entry of tasks){
+      await ops.validateStart([...new Set(entry.steps.map(step=>producer[step]))].map(roleId=>selection(entry.flow,roleId)),current.teamId??"");
+      entry.folder=folder;
+      if(knowledge.length) entry.knowledge=knowledge;
+      if(selected && policy){
+        entry.sourceVersion=policy.version;
+        entry.issueRules=policy.rules[entry.flow]??[];
+      }
+      if(entry.batch) entry.managedQueue=true;
+    }
+    created.draftId=cmd.draftId;
     if(members.length) created.retiring=current.teamId;
-    if(runner && created.steps.includes("implementation")){
+    if(!cmd.plan && runner && created.steps.includes("implementation")){
       try{repository(runner.repo).ready();created.runnerDigest=runner.digest}
       catch{created.runnerBlocked=true}
     }
@@ -110,6 +142,7 @@ export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session
   }
   const task=p.tasks.find(t=>t.id===cmd.task);
   ensure(task,"Missing task");
+  if(task.managedQueue) ensure(task===focus(p.tasks),"Only the current queue item is active");
   if(cmd.action==="retry"){
     ensure(task.status==="BLOCKED" && task.retry && folder===task.folder,"No confirmed retry");
     const role=producer[task.steps[task.index]];
@@ -231,14 +264,32 @@ export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session
     return true;
   }
   if(cmd.action==="advance") await consult();
+  if(task.managedQueue && task.dependencies.some(d=>p.tasks.some(x=>x.source===d && x.status==="CANCELLED"))){
+    task.reason="Dependency cancelled";
+    event(p,task,"worker","dependency-cancelled","CANCELLED");save();return output();
+  }
   if(next(p)!==task) return output();
   const block=(reason:string)=>{
     task.reason=reason;event(p,task,"worker","interrupted","BLOCKED");save();return output();
   };
   if(folder!==task.folder) return block("Session folder changed. Reconcile before continuing.");
+  if(task.managedQueue && !task.bindings.length && !task.retiring && task.status==="QUEUED"){
+    const previous=p.tasks.slice(0,p.tasks.indexOf(task)).findLast(t=>t.batch?.id===task.batch?.id && t.bindings.length);
+    if(previous){
+      if(previous.status!=="DONE" || previous.request || previous.commitIntent)
+        return block("The previous workspace needs reconciliation before reuse.");
+      try{
+        const changes=execFileSync("git",["--no-optional-locks","-c","core.fsmonitor=false","status","--porcelain","--untracked-files=all"],
+          {cwd:folder,timeout:5000,stdio:["ignore","pipe","ignore"]});
+        if(changes.length) return block("Previous workspace has pending changes. No handoff performed.");
+      }catch{return block("Cannot verify workspace isolation. No handoff performed.")}
+      const old=await status();
+      if(old.members.some(m=>m.phase!=="archived")) task.retiring=previous.bindings[0].teamId;
+    }
+  }
   if(task.retiring){
     const old=await status();
-    const previous=p.tasks[p.tasks.indexOf(task)-1];
+    const previous=p.tasks.slice(0,p.tasks.indexOf(task)).findLast(t=>t.bindings.length);
     if(old.teamId!==task.retiring || old.members.some(m=>m.phase!=="archived" &&
       !previous?.bindings.some(b=>b.agentInstanceId===m.agentInstanceId))) return block("Generation changed");
     if(old.members.some(m=>m.phase!=="archived"))

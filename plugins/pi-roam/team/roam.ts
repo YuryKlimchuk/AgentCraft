@@ -39,6 +39,10 @@ export const issueAccess=defineDoc<{current:IssueAccess|null}>({
   initial:()=>({current:null}),checkpointWhen:()=>true
 });
 type SourceEvent={at:number;event:"share"|"clear";repository:string;numbers:number[]};
+export const changeDoc=defineDoc<{json:string;ledger:string;history:string}>({
+  kind:teamPlugin.id("github-action"),scope:"session",version:1,
+  initial:()=>({json:"null",ledger:"{}",history:"[]"}),checkpointWhen:()=>true
+});
 export const issueSelection=defineDoc<{json:string;history?:SourceEvent[]}>({
   kind:teamPlugin.id("issue-selection"),scope:"session",version:1,
   initial:()=>({json:"null"}),checkpointWhen:()=>true
@@ -317,12 +321,40 @@ export function manager(session:SessionId,roles:Definition[],settings:Waiting<St
           proposal:JSON.parse((await durable.snapshot(draft,c))?.json??"null"),
           suggestion:JSON.parse((await durable.snapshot(advice,c))?.json??"null")};
       },
+      async issueChange(){
+        const doc=await durable.snapshot(changeDoc,c);
+        return {intent:JSON.parse(doc?.json??"null") as (import("./actions.ts").Intent & {url?:string})|null,
+          ledger:JSON.parse(doc?.ledger??"{}") as import("./github.ts").Ledger};
+      },
+      async stageMilestone(intent:import("./actions.ts").Intent){
+        await durable.commit(async tx=>{
+          const doc=await tx.doc(changeDoc);
+          ensure(doc.json==="null","Review the existing request first");
+          doc.json=JSON.stringify(intent);
+        },c);
+      },
+      async recordChange(id:string,ledger:import("./github.ts").Ledger,url?:string){
+        await durable.commit(async tx=>{
+          const doc=await tx.doc(changeDoc);
+          const intent=JSON.parse(doc.json);
+          ensure(intent?.id===id,"GitHub request changed");
+          doc.ledger=JSON.stringify(ledger);
+          const event={at:Date.now(),id,owner:intent.owner,project:intent.project,repository:intent.repository,
+            task:intent.task,milestone:intent.milestone?.at,operation:intent.change.operation,number:intent.change.number,url,state:url===undefined?"checkpoint":url?"confirmed":"dismissed"};
+          doc.history=JSON.stringify([...JSON.parse(doc.history),event].slice(-256));
+          if(url!==undefined) doc.json=JSON.stringify(url?{...intent,url}:null);
+        },c);
+      },
       async readAccess(){
         return (await durable.snapshot(issueAccess,c))?.current;
       },
       async setReadAccess(grant:{owner:string;version:string}|null){
         const current=grant?{...grant,id:uuidv7(),project:project(),session,main:state().main}:null;
         await durable.commit(async tx=>{(await tx.doc(issueAccess)).current=current},c);
+      },
+      async selectedIssues(){
+        return JSON.parse((await durable.snapshot(issueSelection,c))?.json??"null") as
+          {owner:string;project:string;version:string;selection:import("./sources.ts").Selection}|null;
       },
       async shareIssues(value:{project:string;owner:string;version:string;at:number;selection:import("./sources.ts").Selection}|null){
         await durable.commit(async tx=>{

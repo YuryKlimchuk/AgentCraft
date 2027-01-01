@@ -159,7 +159,43 @@ the connection. Sharing and clearing leave a bounded session history
 with the event, timestamp, repository and issue numbers. These operations
 do not create execution tasks or add usage to a running task.
 
-## Installing 1.1.4 in a disposable profile
+### Task queue and optional actions
+
+Use **Task queue** in Manage team to enter up to ten tasks. To start from
+GitHub, choose a workflow for every selected issue before sharing it.
+Review the generated rows, edit goals and criteria, and choose dependencies
+by earlier row number. Choose one execution mode for the queue. The default
+keeps all human decisions with the owner. Review the routes and confirm once.
+The journal freezes order, source, permissions and dependencies. A development
+task in a queue always requires separate authorization before implementation.
+
+A native session has one team and folder. A waiting task holds the folder.
+The separate worktree scheduler can skip blocked tasks when isolation is
+available. In a shared session, finish the active task first. The next task
+checks for pending edits and archives the completed team before registration.
+A cancelled dependency cancels the dependent item. A cancelled task with
+specialists or an uncertain workspace requires manual reconciliation.
+
+Write operations are optional. Keep them disabled for the joint pilot.
+The worker accepts a separate JSON array in `AGENTCRAFT_GITHUB_WRITE_GRANTS`.
+An example policy for simulated tests follows.
+
+~~~json
+[{"project":"project-id","owner":"editor-id","repository":"example/pilot","variable":"PILOT_GITHUB_TOKEN","limit":10,"chat":["create","comment","labels"],"workflow":[{"flow":"bug-fix","at":"start","operation":"labels","values":["in-progress"]}]}]
+~~~
+
+To propose a standalone action, enable session issue access and ask in main
+chat for a specific repository and operation. Check the preview by the
+composer before confirming. Label operations replace the entire set.
+Workflow rules support replacing labels or assignees at start or after
+acceptance. Each action needs confirmation. No grant here permits merging,
+closing, publishing a branch or opening a pull request. Confirmed results
+link to GitHub. A pending creation or comment uses a marker to reconcile
+a lost reply. If reconciliation fails, inspect GitHub before dismissing
+the preview. Dismissal does not undo a remote operation. The session
+ledger retains pending and confirmed receipts across restarts.
+
+## Installing 1.2.0 in a disposable profile
 
 1. Stop outstanding work. Save the previous bundle and a consistent offline
    copy of the disposable server and worker data, including the private
@@ -168,7 +204,7 @@ do not create execution tasks or add usage to a running task.
    disposable server's user plugin root. Keep previous versions outside that
    root. Do not copy the repository, development dependencies or demo there.
 3. In Plugins apply the change, enable AgentCraft Team and reopen the test
-   session. Check 1.1.4 in plugin.json and the dialog. Refresh must
+   session. Check 1.2.0 in plugin.json and the dialog. Refresh must
    succeed with the matching worker. Never load both versions at once.
 4. For rollback stop the disposable server and restore the old bundle and
    matching pre-upgrade data together. Restart and check IDs before sending.
@@ -281,8 +317,7 @@ diff gates separately. Limit paths to individual files. Path checks govern
 commits. They cannot sandbox native file tools or untrusted project code.
 Use an independently isolated verifier, without network or secrets.
 
-GitHub writes, unattended batch execution and merge remain disabled in
-Manage team. A PR cannot substitute for personal approval. Review begins
+Queue execution requires owner confirmation. GitHub changes need separate grants. A PR cannot substitute for personal approval. Review begins
 with a single verdict on line one. QA ends with the Exit criteria heading
 and one verdict line. Contradictions require rework.
 

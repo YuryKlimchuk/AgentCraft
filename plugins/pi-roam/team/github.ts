@@ -99,7 +99,7 @@ export function github(grant:Grant,request:Request,ledger:Ledger,save:()=>void){
       item=matches[0];
     }else{
       ensure(Object.keys(ledger).length<grant.maxWrites,"Write limit");
-      ledger[identity]={digest,state:"pending"};save();
+      ledger[identity]={digest,state:"pending"};await save();
       const result=await request(method,op==="project"?path:prefix+path,body) as Item & {
         errors?:unknown;merged?:boolean;data?:{updateProjectV2ItemFieldValue?:{projectV2Item?:{id:string}}}
       };
@@ -108,7 +108,7 @@ export function github(grant:Grant,request:Request,ledger:Ledger,save:()=>void){
       item=result;
     }
     ledger[identity]={digest,state:"confirmed",id:item.number??item.id,url:item.html_url};
-    save();
+    await save();
     return ledger[identity];
   };
 }

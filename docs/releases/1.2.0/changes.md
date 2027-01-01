@@ -1,8 +1,8 @@
 # Team 1.2.0 · From product idea to verified implementation
 
-Draft · 2027-01-02 · Previous release [1.1.4](../1.1.4/changes.md).
+Pilot candidate · 2027-01-02 · Previous release [1.1.4](../1.1.4/changes.md).
 The [workflow decision](../../decisions/ADR-0029-team-workflows.md)
-defines the planned routes. No release build or tag yet.
+defines the routes. The package now identifies itself as 1.2.0.
 
 ## Agreed pilot goal · Q16 · Full development cycle
 
@@ -86,6 +86,10 @@ Registration and resumption check specialist and conversation identifiers
 against the project's managed task history. A collision blocks delivery
 and records an interruption. This check covers the local project journal.
 
+Manage team can include up to ten selected owner decisions from completed
+tasks in the same project. The packet uses the earlier step and recipient
+role to filter them. Rework invalidates obsolete answers.
+
 Keep the existing managed task boundary. A specialist retains its
 conversation through retries, clarifications and rework in the same task.
 Start a fresh specialist conversation for each new managed task. Preserve
@@ -164,7 +168,16 @@ WF-05 can also maintain the project's reusable regression checklist.
 Running the full checklist before a release is a [deferred workflow](../../backlog.md#wf-06--pre-release-regression-testing).
 Development retains QA planning and testing for each task.
 
-### Proposed batch behavior
+### Team queue
+
+Manage team accepts one to ten local rows or the exact GitHub selection.
+Select workflows, review criteria and dependencies, and confirm once.
+Every implementation requires a separate runner approval. A shared
+session serializes tasks. The worktree adapter exercises independent
+continuation in isolation. Shared-folder tasks wait while their predecessor
+holds the workspace. A dirty tree prevents the next dispatch.
+
+### Intended batch behavior
 
 Treat a batch as a set of named tasks. Show the exact selection and
 count. If all tasks fit one workflow, display it once with its scope,
@@ -289,7 +302,14 @@ and updates `test-plan.md`. The Architect reads the approved plan to
 complete `tasks.md` without rewriting the plan. Package
 ownership alone grants no permission to write repository files.
 
-## Agreed direction · Q10 · GitHub actions in workflows and chat
+## Pilot · Q10 · GitHub actions in workflows and chat
+
+The [operator guide](../../../plugins/pi-roam/team/README.md#task-queue-and-optional-actions)
+covers separate write grants, owner confirmation, labels, assignments,
+comments and issue creation. A session ledger tracks receipt status and
+action history separately from execution. The live interface excludes
+publication, closure and merge. The adapter exercises publication with
+disposable remotes only.
 
 Use the same project connection and repository permissions for both
 entry points. The orchestrator interprets intent and AgentCraft checks

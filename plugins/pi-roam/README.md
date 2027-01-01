@@ -55,7 +55,7 @@ before promotion. Build a fresh candidate from plugins/pi-roam.
 ```
 
 For an explicitly requested installation, confirm the target Pi and finish
-pending tasks. Follow the [backup and rollback procedure](team/README.md#installing-114-in-a-disposable-profile)
+pending tasks. Follow the [backup and rollback procedure](team/README.md#installing-120-in-a-disposable-profile)
 with the server and worker stopped. Restart the target Pi.
 
 Pi Roam 1.12.0 refuses two folder sources claiming `agentcraft.team`.

@@ -14,7 +14,7 @@ export function sourceSettings(input:Source):Source{
   const {kind,url,variable,conventions}=input;
   ensure(kind==="github" && /^https:\/\/github\.com\/[a-zA-Z0-9-]+\/[a-zA-Z0-9_.-]+\/?$/.test(url) &&
     !url.includes("..") && !url.endsWith("/.") && url.length<=300,"Use https://github.com/owner/repository");
-  ensure(/^[A-Z][A-Z0-9_]{0,99}$/.test(variable) && variable!=="AGENTCRAFT_GITHUB_READ_GRANTS",
+  ensure(/^[A-Z][A-Z0-9_]{0,99}$/.test(variable) && !["AGENTCRAFT_GITHUB_READ_GRANTS","AGENTCRAFT_GITHUB_WRITE_GRANTS"].includes(variable),
     "Enter the approved environment variable name only");
   ensure(typeof conventions==="string" && conventions.length<=2000,"Invalid project conventions");
   const source={kind,url:url.replace(/\/$/,"").replace(/\.git$/,""),variable,conventions:conventions.trim()};

@@ -76,7 +76,13 @@ for(const [role,local] of [["editor",false],["editor",true],["viewer",false]] as
       el.dispatchEvent(new Event("input",{bubbles:true}));
     })()`);
     await seen("Business Analyst");
-    await seen("1.1.4");
+    await seen("1.2.0");
+    const queueSummary="[...document.querySelectorAll('dialog summary')].find(x=>x.innerText.includes('Task queue')).click()";
+    await b.evaluate(queueSummary);
+    await click("Add task");
+    await seen("Requires task 1");
+    await click("Remove last task");
+    await b.evaluate(queueSummary);
     if(local){
       await b.evaluate("[...document.querySelectorAll('dialog summary')].find(x=>x.innerText.includes('Team settings')).click()");
       await b.type('dialog input[aria-label="Repository URL"]',"https://github.com/fixture/pilot");

@@ -1,7 +1,6 @@
 # Team 1.2.0 · Verification record
 
-2027-01-02 · Development checks are underway. The disposable builds
-still use the previous manifest version. No 1.2.0 candidate has been
+2027-01-02 · The candidate manifest now identifies Team 1.2.0. No 1.2.0 candidate has been
 installed in the owner's session. The joint pilot has not started.
 
 ## Recorded runs
@@ -154,6 +153,34 @@ installed in the owner's session. The joint pilot has not started.
     These tests do not establish the quality of human review or any edits
     in the target repository.
 
+- 2027-01-02 · Queue, GitHub actions and candidate 1.2.0 from `3b7bd73`.
+  - PASS · Repository suites (132, 241, 252), npm run check (82 unit,
+    4 package), isolated SDK (80 overlapping unit, 15 server) and Chrome
+    (5). Local package checks reported EMFILE. The isolated watcher
+    checks passed. Chrome also added and removed a queue item.
+  - A30 · A temporary Pi loaded the 1.1.4 folder. The CLI removed the
+    registration and installed the freshly packaged 1.2.0 folder. The
+    enabled entry showed 1.2.0. No owner profile changes in this run.
+  - A06, A12 · A scripted eight-step run created a local JavaScript lesson
+    module. Four assertions exercised initial start, two resume cases and
+    lookup failure. Implementation, review and QA referenced the same
+    commit. Responses, approvals and product documents were fixtures.
+    No learner outcomes or independent product review were measured.
+  - A14 · A simulated GitHub creation lost its response. The second call
+    reconciled the existing issue and the third reused the receipt.
+    The active task did not change. Stale source and denied labels failed.
+  - A16, A18 · Two simulated native tasks reloaded journal state between
+    commands. An extra issue stayed outside the frozen selection. A clean
+    worktree allowed a fresh specialist. Pending edits prevented dispatch
+    and survived intact. No live GitHub account was used.
+  - A19 · Selected project decisions excluded obsolete, foreign and
+    incomplete answers and transcript-only text.
+  - A26 · Isolated copies of the owner's revision 76 and 11 journals
+    preserved four documents at blocked implementation and one at paused
+    brief. Reading and advancing made no changes. Direct authorization
+    failed. Live journals were unchanged. This used simulated session
+    operations with the copied real data.
+
 For each run append the date, check IDs, source revision or build, environment,
 command or action, outcome and evidence. Record failures and blockers with
 their follow-up. Update the matching rows below. Mark affected prior results
@@ -170,18 +197,18 @@ separately from individual test assertions.
 | A04 | Team profiles | Use two configured test providers. Pick models and supported thinking levels without typing IDs. Reopen two projects sharing a profile and verify an override affects only one. Remove a model and verify no silent substitution. | Partial · persistence and selection passed |
 | A05 | Provider outage | Simulate failure. Assert zero backup requests after failure and after manual profile selection. Explicit retry must resume the interrupted step once. Check uncertain delivery, duplicate clicks, a role added later, manual restoration and the unaffected second project. | Partial · simulated retry and native switch passed |
 | A06 | Full cycle | Request planning and development together. Verify the initial scope preview, required approvals and runner checks before Developer dispatch. | Partial · simulated confirmation passed |
-| A07 | Execution modes | Verify only SUPERVISED and AUTONOMOUS are offered. Check owner answers, delegated routine questions, exclusions and exhausted limits. Require owner approval of documents in both modes. | Not run |
-| A08 | Batch mode | Verify a single selector for the batch. All tasks retain the chosen mode across restart and resumption under either blocker policy. Reject conflicting per-task modes. | Partial · batch adapter only |
+| A07 | Execution modes | Verify only SUPERVISED and AUTONOMOUS are offered. Check owner answers, delegated routine questions, exclusions and exhausted limits. Require owner approval of documents in both modes. | Partial · delegation and approval tests |
+| A08 | Batch mode | Verify a single selector for the batch. All tasks retain the chosen mode across restart and resumption under either blocker policy. Reject conflicting per-task modes. | Partial · managed queue and scheduler |
 | A09 | Workflow selection | Cover an explicit choice, an obvious task and an ambiguous request. Check the preview and manual override. No specialist starts before confirmation. | Partial · shared preview route |
 | A10 | WF-05 Documentation | Create a guide for an implemented feature and update a stale README. Verify examples and links against the target revision, flag unsupported claims, review the diff and confirm only authorized documentation changed. Check that denied writes leave files untouched. | Partial · draft and review record |
 | A11 | WF-04 Market Research | With supplied sources, run a competitor comparison through the Product Owner. Verify evidence-only and optional brief paths, dated evidence, gaps, human handoffs and the brief check only when requested. Neither path starts development. | Partial · both handoffs and review records |
-| A12 | WF-02 Development | Exercise one chat task and a simulated GitHub batch. Verify the shared route through independent review, QA and the final report. Check new behavior against acceptance criteria, reproduce a bug before the fix and rerun its regression test afterward, and compare observable behavior before and after refactoring. | Not run |
+| A12 | WF-02 Development | Exercise one chat task and a simulated GitHub batch. Verify the shared route through independent review, QA and the final report. Check new behavior against acceptance criteria, reproduce a bug before the fix and rerun its regression test afterward, and compare observable behavior before and after refactoring. | Partial · scripted eight-step run |
 | A13 | Team task source | Use a simulated GitHub API. Check allowed credential names, unavailable credentials, wrong hosts, pagination, PR exclusion and multi-selection. Verify profile changes preserve the source, team isolation, no token in UI, prompts or logs and no remote writes. | Passed · simulated API and worker checks |
-| A14 | GitHub actions | Use simulated APIs and disposable remotes. Create an issue from chat with and without a running task. Verify one issue, a returned link, no specialist dispatch and no task changes. Replay after a lost response. Compare two workflows with different label rules. Reject unauthorized writes, publication, merge and closure independently. | Not run |
+| A14 | GitHub actions | Use simulated APIs and disposable remotes. Create an issue from chat with and without a running task. Verify one issue, a returned link, no specialist dispatch and no task changes. Replay after a lost response. Compare two workflows with different label rules. Reject unauthorized writes, publication, merge and closure independently. | Partial · lost receipt and grants |
 | A15 | Issue interpretation | Give two projects different meanings for the same label. Verify the orchestrator receives the correct conventions and can ask for clarification. Issue text and labels must never authorize actions. | Partial · scoped conventions and scripted handoff |
 | A16 | Batch proposal | Test a shared workflow, mixed issues and a conflicting explicit choice. Verify exact membership, one exception override and unchanged permissions. Add a new issue after confirmation and verify exclusion. | Partial · exact selection and route overrides |
 | A17 | Batch blockers | Block A, make B depend on A and leave C independent. By default only C can proceed. With whole-batch pause neither proceeds. Restart under both policies, verify the saved choice, resolve A and check that work resumes once with correct approvals and separate contexts. | Partial · scheduler and restart passed |
-| A18 | Workspace isolation | Leave pending edits in A. Verify C cannot inherit or overwrite them. If isolation is unavailable, show why C must wait. Verify owner and session bindings before resuming A. | Not run |
+| A18 | Workspace isolation | Leave pending edits in A. Verify C cannot inherit or overwrite them. If isolation is unavailable, show why C must wait. Verify owner and session bindings before resuming A. | Partial · shared folder isolation |
 | A19 | Task context | Compare specialist conversation IDs on retry and across two managed tasks. Verify the second task receives a relevant approved decision, excludes a transcript-only marker and cannot access another project's context through the handoff. Test manual reuse separately. | Partial · simulated managed isolation |
 | A20 | Context lookup | Verify deterministic input selection without a model call. Exercise a missing detail with and without OpenSpec, a denied source and a conflicting draft. Preserve approved inputs and role permissions. | Partial · selection and instructions |
 | A21 | OpenSpec handoff | Compare a product workflow with a bounded bug fix without a product brief. Verify the Architect preserves approved criteria, flags missing decisions and derives the final checklist from the approved test plan. Verify workflows without OpenSpec still run. | Partial · approved fixture handoff |
@@ -189,11 +216,11 @@ separately from individual test assertions.
 | A23 | Runner diagnostics | Follow the guide in a disposable project. Check missing policy, changed verifier and incorrect Git base separately. Verify each message identifies the cause and next action, then correct the setup and recheck successfully. | Passed · worked fixture and diagnostics |
 | A24 | Implementation | Reject a changed verifier, stale approval, unexpected branch or edit outside allowed paths. Deliver one authorized change with build, test, style and diff evidence. Inject a failing check and verify that it blocks progress. | Partial · stale authorization rejected |
 | A25 | Handoffs | Replay the Architect prefix and QA Planner array from 1.1.4. Expect one clarification each, zero document retries and no model call to classify either. Verify each prior result belongs to the exact input revision. | Passed · first increment |
-| A26 | Disposable SDK and server | Use scripted responses and isolated storage. Reopen a blocked 1.1.4 fixture. Verify no automatic dispatch, reject duplicate confirmations and check isolation from a second project. | Partial · legacy pilot fixture pending |
+| A26 | Disposable SDK and server | Use scripted responses and isolated storage. Reopen a blocked 1.1.4 fixture. Verify no automatic dispatch, reject duplicate confirmations and check isolation from a second project. | Partial · copied journals and SDK |
 | A27 | Browser | Check desktop and narrow layouts. Scroll all three dialogs to the end and close each without hiding text. Distinguish planning complete, missing setup, awaiting authorization and active development. | Partial · dialogs passed, status matrix pending |
 | A28 | Workflow diagram | Compare the card and expanded diagram with journal fixtures for short and long workflows. Select steps on desktop and a narrow viewport. Verify that blocked and waiting states remain distinct, opening details triggers no model call and refresh preserves the correct progress. | Partial · eight-step desktop and mobile passed |
 | A29 | Retry accounting | Assert unchanged retry counts for clarifications and a single return for an actual invalid document. Missing or mismatched evidence must never appear as a pass. | Passed · first increment |
-| A30 | Installation | Upgrade an isolated 1.1.4 profile, verify the loaded package version, preserved history and lack of unintended dispatch. Record the actual pilot installation separately. | Not run |
+| A30 | Installation | Upgrade an isolated 1.1.4 profile, verify the loaded package version, preserved history and lack of unintended dispatch. Record the actual pilot installation separately. | Partial · disposable upgrade passed |
 
 ## Joint pilot after implementation
 

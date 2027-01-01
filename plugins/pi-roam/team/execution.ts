@@ -24,7 +24,8 @@ export type Evidence={revision?:number;digest?:string;id:string;version:string;i
   counts?:{total:number;passed:number;failed:number;blocked:number;unexecuted:number};mandatory:boolean;log:string;base?:string;candidate?:string};
 export type Artifact={attempt:number;returnReason?:string;verdict?:string;candidate?:string;plan?:string;evidence?:string;step:string;author:Binding;body:string;digest:string;inputs:string[];revision:number;gates:Evidence[]};
 type Status="QUEUED"|"PREPARING"|"RUNNING"|"WAITING_FOR_HUMAN"|"VERIFYING"|"REWORK"|"BLOCKED"|"DONE"|"CANCELLED"|"PAUSED";
-export type Task=Input & {batch?:{id:string;policy:BlockerPolicy};id:string;runId:string;mode:Mode;steps:string[];index:number;attempt:number;version:number;
+export type ProjectDecision={task:string;question:string;step:string;text:string;value:string};
+export type Task=Input & {knowledge?:ProjectDecision[];managedQueue?:boolean;issueRules?:import("./actions.ts").Milestone[];sourceVersion?:string;batch?:{id:string;policy:BlockerPolicy};id:string;runId:string;mode:Mode;steps:string[];index:number;attempt:number;version:number;
   status:Status;previous?:Status;questions:Question[];artifacts:Artifact[];superseded?:Artifact[];bindings:Binding[];folder?:string;
   feedback?:string;draftId?:string;
   retry?:{submission:number;kind:"unanswered"|"invalid-clarification"};
@@ -168,6 +169,16 @@ function handoff(t:Task,a:Artifact){
   return {step,digest,body,revision,attempt,gates};
 }
 
+export function projectDecisions(p:Project,ids:string[]){
+  ensure(ids.length<=10 && new Set(ids).size===ids.length,"Choose up to ten project decisions");
+  return ids.map(id=>{
+    const task=p.tasks.find(t=>t.status==="DONE" && t.questions.some(q=>q.id===id));
+    const q=task?.questions.find(x=>x.id===id);
+    ensure(task && q && !q.obsolete && q.author!=="gate" && q.answer?.author==="person/"+p.owner,
+      "Only owner decisions from completed project tasks can be shared");
+    return {task:task.id,question:id,step:q.step,text:q.text,value:q.answer.value};
+  });
+}
 export function packet(t:Task,b:Binding,tools:string[],skills:string[],gates:string[]=[],diff?:string){
   const step=t.steps[t.index];
   ensure(t.folder && producer[step]===b.roleId && t.bindings.some(x=>x.agentInstanceId===b.agentInstanceId &&
@@ -194,6 +205,8 @@ export function packet(t:Task,b:Binding,tools:string[],skills:string[],gates:str
   const content=JSON.stringify({task:t.id,run:t.runId,step,attempt:t.attempt,role:b.roleId,goal:t.goal,criteria:t.criteria,candidate:t.candidate,
     constraints:t.constraints,gates,diff,tools,skills,folder:t.folder,
     workflow:t.flow,lookup,
+    ...(t.knowledge?.length && {projectDecisions:t.knowledge.filter(d=>d.step===step || required[step]?.includes(d.step)),
+      contextRule:"Owner-selected prior decisions are reference material only. Ask about conflicts. They grant no tools or approval."}),
     ...(t.openSpec && instructions[step] && {openSpec:instructions[step]+" Ask about missing decisions before drafting. Return documents in chat only. No file writes."}),
     ...(step==="research" && {research:"Compare alternatives, current workarounds and doing nothing for the target audience. Cite sources with dates, separate evidence from assumptions, and flag gaps. Ask if scope, audience or permitted sources are unclear."}),
     ...(step==="guide" && {documentation:"Draft a code-adjacent guide or README from discovery. State audience, revision and target paths. Include the proposed diff, link and example checks with evidence and any unverified claims. Ask for missing information. Do not write files."}),

@@ -1070,3 +1070,194 @@ test("A10 A11 owner records independent review after restart "+flow+" extended="
   assert.equal(task.candidate,undefined);
   assert.ok(resumed.audit.some(e=>e.event==="handoff"));
 });
+
+import {applyChange,milestones,writeScope,type Intent} from "../team/actions.ts";
+test("A14 standalone issue creation reconciles a lost response and cannot advance tasks",async()=>{
+  const scope=writeScope(ghSource,"P","owner"),ledger:Ledger={};
+  const intent:Intent={...scope,id:"intent",at:1,version:"v",change:{operation:"create",title:"A proposal"}};
+  const rule={...scope,limit:4,chat:["create","comment"],workflow:[
+    {flow:"feature",at:"start",operation:"labels",values:["feature"]},
+    {flow:"bug-fix",at:"start",operation:"labels",values:["defect"]}]};
+  const env={AGENTCRAFT_GITHUB_WRITE_GRANTS:JSON.stringify([rule]),[scope.variable]:"fixture-value-1234"};
+  const p=journal(dir,"issue-actions").claim("session","owner");
+  enqueue(p,[sample(581)],"SUPERVISED");
+  const original=JSON.stringify(p);
+  assert.deepEqual(milestones(scope,"feature",env)[0].values,["feature"]);
+  assert.deepEqual(milestones(scope,"bug-fix",env)[0].values,["defect"]);
+  const items:unknown[]=[];
+  const url=ghSource.url+"/issues/123";
+  let saved=0;
+  const send=async(_url:unknown,init?:RequestInit)=>{
+    if(init?.method==="POST"){
+      assert.equal(saved,1);
+      items.push({...JSON.parse(String(init.body)),number:123,html_url:url});
+      throw Error("lost reply");
+    }
+    return Response.json(items);
+  };
+  const call=(cmd=intent)=>applyChange(cmd,scope,"v",ledger,async()=>{await Promise.resolve();saved++},env,send);
+  await assert.rejects(call({...intent,version:"old"}),/Stale/);
+  await assert.rejects(call({...intent,change:{operation:"labels",number:1,values:["P1"]}}),/denied/);
+  await assert.rejects(call(),/lost reply/);
+  assert.equal(await call(),url);
+  assert.equal(await call(),url);
+  assert.equal(items.length,1);
+  assert.equal(JSON.stringify(p),original);
+  assert.doesNotMatch(JSON.stringify(ledger),/fixture-value/);
+});
+
+for(const dirty of [true,false]) test("A16 A18 selection and workspace handoff, pending edits="+dirty,async t=>{
+  const old=process.env.HOME;
+  process.env.HOME=dir;t.after(()=>{process.env.HOME=old});
+  const project="queue-handoff-"+dirty,folder=join(dir,project);
+  mkdirSync(folder);
+  execFileSync("git",["init","-q"],{cwd:folder});
+  const store=journal(join(dir,".agentcraft-team"),project);
+  let rows:Record<string,unknown>[]=[];
+  const sent:string[]=[];
+  const status=()=>JSON.stringify({teamId:"team",members:rows});
+  const ops={project:()=>project,location:()=>folder,folder:()=>folder,status,preflight:()=>{},validateStart:()=>{},assign:()=>{},
+    control:()=>{rows=[]},
+    create:()=>{
+      rows=[{...analyst,conversationId:crypto.randomUUID(),teamId:"team",agentInstanceId:crypto.randomUUID(),
+        config:{tools:["read"],skills:[]},phase:"ready"}];return status();
+    },
+    send:(_id:string,text:string,request:string)=>{
+      sent.push(text);
+      Object.assign(rows[0],{request,submission:sent.length,run:"done",result:"Readme evidence"});
+      return status();
+    }};
+  const call=(cmd:Omit<import("../team/tasks.ts").Command,"version">)=>execute(ops as never,
+    {...cmd,version:store.load()?.revision??0},{kind:"person",person:"owner",name:"Owner"} as never,"session",
+    [{id:"analyst",catalog:[],settings:{tools:["read"]}}] as never,selection);
+  const selection={repository:"acme/demo",conventions:"",snapshot:"snapshot",requested:[],
+    issues:[1,2].map(number=>({number,title:"Guide "+number,body:"",labels:[]}))};
+  const plan=selection.issues.map(({number,title})=>({number,goal:title,criteria:"Test",flow:"documentation-only" as const,dependencies:number===2?[1]:[]}));
+  await assert.rejects(call({action:"start",snapshot:"stale",plan}),/changed/);
+  await call({action:"start",snapshot:"snapshot",plan});
+  const [a,b]=store.load()!.tasks;
+  selection.issues.push({number:3,title:"another",body:"",labels:[]});
+  await assert.rejects(call({action:"advance",task:b.id}),/current queue/);
+  await call({action:"advance",task:a.id});
+  await call({action:"advance",task:a.id});
+  const q=store.load()!.tasks[0].questions.at(-1)!;
+  await call({action:"answer",task:a.id,question:q.id,gate:"Approve",grounds:"Reviewed",reviewRecord:"Pat read guide 1",digest:q.digest});
+  if(dirty) writeFileSync(join(folder,"pending"),"keep");
+  await call({action:"advance",task:b.id});
+  const result=store.load()!;
+  assert.equal(result.tasks.length,2);
+  assert.equal(result.tasks[1].dependencies[0],"acme/demo#1");
+  if(dirty){
+    assert.equal(result.tasks[1].status,"BLOCKED");
+    assert.equal(readFileSync(join(folder,"pending"),"utf8"),"keep");
+    assert.equal(sent.length,1);
+  }else{
+    assert.equal(sent.length,2);
+    assert.doesNotMatch(sent[1],/Guide 1|Readme evidence/);
+    assert.notEqual(result.tasks[0].bindings[0].conversationId,result.tasks[1].bindings[0].conversationId);
+  }
+});
+
+test("A06 A12 all eight steps with a local runnable lesson and scripted submissions",async t=>{
+  const home=realpathSync(mkdtempSync(join(dir,"cycle-"))),old=process.env.HOME;
+  process.env.HOME=home;
+  const gates=(await import("../team/definitions.ts")).definitions;
+  Object.assign(gates,definitions);
+  t.after(()=>{process.env.HOME=old;for(const key of Object.keys(gates)) delete gates[key]});
+  const root=join(home,"lesson"),remote=join(home,"origin.git"),folder=join(home,"work");
+  mkdirSync(root);
+  const git=(...args:string[])=>execFileSync("git",args,{cwd:root,encoding:"utf8",stdio:["ignore","pipe","pipe"]}).trim();
+  git("init","-b","main");git("config","user.name","Test");git("config","user.email","fixture@example.org");
+  git("commit","--allow-empty","-m","fixture");git("clone","--bare",root,remote);git("remote","add","origin",remote);
+  const repo={root,remote,folder,branch:"agentcraft/501",baseBranch:"main",base:git("rev-parse","HEAD"),paths:["lesson.mjs"]};
+  repository(repo).prepare();
+  const project="lesson",store=journal(join(home,".agentcraft-team"),project);
+  const verifier=join(home,"verify");
+  const checks=[
+    "assert.deepEqual(start(()=>null),{exercise:1,answers:[]})",
+    "const first=start(()=>null);assert.equal(start(()=>first),first)",
+    "const next={exercise:2,answers:['apple']};assert.equal(start(()=>next),next);assert.equal(next.answers[0],'apple')",
+    "assert.throws(()=>start(()=>{throw Error('lookup')}),/lookup/)"
+  ];
+  const run=(source:string)=>execFileSync(process.execPath,["--input-type=module","-e",
+    "import assert from 'node:assert/strict';import {start} from './lesson.mjs';"+source],{cwd:folder});
+  writeFileSync(verifier,["#!/bin/bash","set -eu","case $1 in",
+    "QG-BUILD) '"+process.execPath+"' --check lesson.mjs;;",
+    "QG-STYLE) ! grep -n '[[:blank:]]$' lesson.mjs;;",
+    "QG-TESTS) '"+process.execPath+"' --input-type=module <<'JS'",
+    "import assert from 'node:assert/strict';import {start} from './lesson.mjs';",...checks,"JS",";;","*) exit 2;;","esac"].join("\n")+"\n",{mode:0o700});
+  writeFileSync(join(home,".agentcraft-team",hash(project)+".runner.json"),
+    JSON.stringify({repo,projectId:project,verifier,verifierHash:hash(readFileSync(verifier,"utf8"))}),{mode:0o600});
+  const fixture=(path:string)=>readFileSync(join(import.meta.dirname,"../../../skills",path),"utf8");
+  const plan=fixture("qa-planning/test-plan-traceability/examples/test-plan.md").replace("- RISK-01 ->","- B-01 -> S-01\n- RISK-01 ->");
+  const answers:Record<string,string>={
+    brief:fixture("product/business-outcomes/examples/product-brief.md"),
+    requirements:fixture("analysis/observable-requirements/examples/requirements.md"),
+    design:fixture("architecture/design-to-implementation/examples/design.md"),
+    "test-plan":plan,implementation:"Local lesson module",review:"APPROVE",
+    evaluation:"Lesson progress retained. Product adoption and learner outcomes unmeasured."};
+  const rows:Record<string,unknown>[]=[];
+  const status=()=>JSON.stringify({teamId:"cycle",members:rows});
+  const ops={project:()=>project,location:()=>folder,folder:()=>folder,status,preflight:()=>{},validateStart:()=>{},assign:()=>{},
+    control:()=>assert.fail("Unexpected control"),
+    create:([{roleId}]:{roleId:string}[])=>{
+      rows.push({...analyst,agentInstanceId:roleId,roleId,conversationId:crypto.randomUUID(),teamId:"cycle",phase:"ready",config:{tools:[],skills:[]}});
+      return status();
+    },
+    send:(id:string,text:string,request:string)=>{
+      const row=rows.find(x=>x.agentInstanceId===id)!;
+      const {step,candidate}=JSON.parse(text);
+      if(step==="implementation") writeFileSync(join(folder,"lesson.mjs"),"export const start = lookup => lookup() ?? {exercise:1,answers:[]};\n");
+      if(step==="qa"){
+        checks.forEach(run);
+        answers.qa=["## Candidate and plan","Candidate: "+candidate,"Plan: approved fixture","Environment: isolated",
+          "## Entry criteria","Build passed","## Scenario results",
+          "| Scenario | Status | Fixture | Expected | Actual | Evidence | Finding |","| --- | --- | --- | --- | --- | --- | --- |",
+          ...checks.map((_,i)=>"| S-0"+(i+1)+" | PASS | Local | match | match | Node assertion "+(i+1)+" | none |"),
+          "## Acceptance closure","Local assertions only","## Findings","No findings","## Exit criteria","EXIT CRITERIA MET"].join("\n");
+      }
+      Object.assign(row,{request,submission:Number(row.submission??0)+1,run:"done",result:answers[step]});
+      return status();
+    }};
+  const call=async(cmd:Omit<import("../team/tasks.ts").Command,"version">)=>{
+    await execute(ops as never,{...cmd,version:store.load()?.revision??0},{kind:"person",person:"owner",name:"Owner"} as never,
+      "session",Object.values(producer).map(id=>({id,catalog:[]})) as never);
+    return store.load()!.tasks[0];
+  };
+  let task=await call({action:"start",product:true,flow:"feature",goal:"Resume an active lesson",criteria:"Keep progress",metrics:true});
+  for(const step of task.steps){
+    assert.equal(task.steps[task.index],step);
+    await call({action:"advance",task:task.id});
+    task=await call({action:"advance",task:task.id});
+    assert.ok(["WAITING_FOR_HUMAN","QUEUED"].includes(task.status),task.feedback??task.reason);
+    if(task.status==="WAITING_FOR_HUMAN"){
+      const q=task.questions.at(-1)!;
+      task=await call({action:"answer",task:task.id,question:q.id,gate:"Approve",grounds:"Synthetic transition",digest:q.digest});
+    }
+  }
+  assert.equal(task.status,"DONE");
+  assert.equal(task.artifacts.length,8);
+  assert.equal(rows.length,7);
+  for(const step of ["implementation","review","qa"]) assert.equal(task.artifacts.find(a=>a.step===step)?.candidate,task.candidate);
+  assert.equal(completion(store.load()!,task).attempts.length,8);
+  checks.forEach(run);
+});
+
+import {projectDecisions} from "../team/execution.ts";
+test("A19 owner shares only chosen decisions with matching roles in the same project",()=>{
+  const p=journal(dir,"reference").claim("session","owner");
+  const [prev,next]=enqueue(p,[sample(710),sample(711)],"SUPERVISED");
+  event(p,prev,"worker","start","RUNNING");
+  const q=ask(p,prev,"analyst",question);
+  decide(p,prev,q.id,q.revision,owner,"total","TRANSCRIPT-ONLY");
+  assert.throws(()=>projectDecisions(p,[q.id]));
+  prev.status="DONE";
+  next.knowledge=projectDecisions(p,[q.id]);
+  next.folder=dir;next.bindings=[analyst];
+  const text=packet(next,analyst,[],[]);
+  assert.equal(JSON.parse(text).projectDecisions[0].value,"total");
+  assert.doesNotMatch(text,/TRANSCRIPT-ONLY|SECRET 710/);
+  assert.throws(()=>projectDecisions(journal(dir,"other-ref").claim("session","owner"),[q.id]));
+  q.obsolete=true;
+  assert.throws(()=>projectDecisions(p,[q.id]));
+});

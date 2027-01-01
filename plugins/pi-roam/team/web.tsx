@@ -1,12 +1,12 @@
 import type {Source,IssueList,RouteChoice} from "./sources.ts";
-import {route} from "./routes.ts";
+import {focus,route} from "./routes.ts";
 import {ModelPicker,useSessionModels} from "@earendil-works/pi-roam/v1/web/providers";
 import type {ModelChoice} from "@earendil-works/pi-roam/v1/harness";
 import type {ModelMap,ProfileChange} from "./schema.ts";
 import type {ProfileView} from "./profiles.ts";
 import {Chat} from "./chat.tsx";
 import type {Project,Flow,Mode} from "./execution.ts";
-import type {Command} from "./tasks.ts";
+import type {Command,PlanRow} from "./tasks.ts";
 import { defineFacet,idOf,Translations,type SessionId } from "@earendil-works/pi-roam/v1";
 import { SkillsKind } from "@earendil-works/pi-roam/v1/prompt";
 import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
@@ -19,7 +19,7 @@ import type { Instance } from "./domain.ts";
 
 const messages=teamPlugin.messages({en:{manage:"AgentCraft: Manage team"}});
 const manage={id:teamPlugin.id("manage"),title:messages.message("manage")};
-type View={chatRead?:boolean;sourceIdentity?:{owner:string;project:string};retryTask?:{id:string;step:string;version:number};profiles?:ProfileView;managed?:boolean;
+type View={workflowRules?:Partial<Record<Flow,import("./actions.ts").Milestone[]>>;chatRead?:boolean;sourceIdentity?:{owner:string;project:string};retryTask?:{id:string;step:string;version:number};profiles?:ProfileView;managed?:boolean;
   proposal?:{goal:string;criteria:string;flow:Flow;product?:boolean};
   problem?:string;outcomes:{roleId:string;state:string;problem?:string}[];
   teamId?:string;warning:string;baseline?:Override;native:{disabled:boolean;local:boolean};
@@ -40,7 +40,44 @@ function Launcher({session,header=false}:{session:SessionId;header?:boolean}){
 function Header({session}:{session:SessionId}){return <Launcher session={session} header/>}
 type IssueCommand={action:"check"|"list"|"share"|"clear";snapshot?:string;numbers?:number[];requested?:RouteChoice[]};
 type IssueResult=Partial<IssueList> & {shared?:number[];checked?:boolean};
-function TaskSource({source,save,read,identity,chatRead,access}:{chatRead?:boolean;access:(allow:boolean)=>void;identity?:View["sourceIdentity"];source?:Source;save:(source?:Source)=>void;
+type Review={snapshot:string;plan:PlanRow[]};
+function QueueEditor({initial,start,disabled,rules}:{rules?:View["workflowRules"];initial?:{snapshot:string;plan:PlanRow[]};start:(cmd:Pick<Command,"plan"|"snapshot"|"mode"|"policy">)=>void;disabled:boolean}){
+  const blank=():PlanRow=>({goal:"",criteria:"",flow:"feature",dependencies:[]});
+  const [rows,setRows]=useState(initial?.plan??[blank()]);
+  const [mode,setMode]=useState<Mode>("SUPERVISED");
+  const [pause,setPause]=useState(false);
+  const [preview,setPreview]=useState(false);
+  const edit=(index:number,patch:Partial<PlanRow>)=>setRows(rows.map((row,i)=>i===index?{...row,...patch}:row));
+  const options=["feature","bug-fix","documentation-only","market-research"].map(x=><option key={x}>{x}</option>);
+  return <details open={!!initial}>
+    <summary style={{padding:8}}>Task queue · {rows.length}</summary>
+    <p>One workspace. A pending task holds this workspace until it is safe to continue. No publication. Approve a runner separately for each implementation.</p>
+    <fieldset disabled={preview}>
+      <label>Mode for all tasks<select value={mode} onChange={e=>setMode(e.target.value as Mode)}>
+        <option>SUPERVISED</option><option>AUTONOMOUS</option></select></label>
+      <p>Personal decisions always require approval. No routine decisions delegated in this queue.</p>
+      <label><input type="checkbox" checked={pause} onChange={e=>setPause(e.target.checked)}/>Pause entire batch on a blocker</label>
+      <label style={{display:"block"}}>Set workflow for all<select value="" onChange={e=>setRows(rows.map(row=>({...row,flow:e.target.value as Flow})))}>
+        <option value="" disabled>Choose…</option>{options}</select></label>
+      {rows.map((row,i)=><fieldset key={i}>
+        <legend>Task {i+1} {row.number && "· #"+row.number}</legend>
+        <select value={row.flow} onChange={e=>edit(i,{flow:e.target.value as Flow})}>{options}</select>
+        <label style={{display:"block"}}>Task goal<textarea aria-label={"Task goal "+(i+1)} value={row.goal} maxLength={8000} onChange={e=>edit(i,{goal:e.target.value})}/></label>
+        <label>Acceptance criteria<textarea aria-label={"Task criteria "+(i+1)} value={row.criteria} maxLength={4000} onChange={e=>edit(i,{criteria:e.target.value})}/></label>
+        {rows.slice(0,i).map((_,j)=><label key={j} style={{display:"block"}}><input type="checkbox" checked={row.dependencies.includes(j+1)}
+          onChange={e=>edit(i,{dependencies:e.target.checked?[...row.dependencies,j+1]:row.dependencies.filter(n=>n!==j+1)})}/>Requires task {j+1}</label>)}
+      </fieldset>)}
+      {!initial && <><button disabled={rows.length===10} onClick={()=>setRows([...rows,blank()])}>Add task</button>
+        <button disabled={rows.length===1} onClick={()=>setRows(rows.slice(0,-1))}>Remove last task</button></>}
+    </fieldset>
+    {preview?<><ol>{rows.map((row,i)=><li key={i}>{row.goal} · {route(row).join(" → ")}
+        {initial && rules?.[row.flow]?.map((r,n)=><div key={n}>Optional GitHub action after confirmation · {r.at} · replace {r.operation==="assign"?"assignees":"labels"} · {r.values.join(", ")}</div>)}</li>)}</ol>
+      <button onClick={()=>setPreview(false)}>Edit plan</button>
+      <button disabled={disabled} onClick={()=>start({plan:rows,snapshot:initial?.snapshot,mode,policy:pause?"pause-batch":"continue-independent"})}>Confirm and start {rows.length} tasks</button>
+    </>:<button disabled={rows.some(x=>!x.goal.trim() || !x.criteria.trim())} onClick={()=>setPreview(true)}>Review queue</button>}
+  </details>;
+}
+function TaskSource({review,source,save,read,identity,chatRead,access}:{review:(x:Review)=>void;chatRead?:boolean;access:(allow:boolean)=>void;identity?:View["sourceIdentity"];source?:Source;save:(source?:Source)=>void;
     read:(cmd:IssueCommand,done:(data:IssueResult)=>void)=>void}){
   const [url,setUrl]=useState(source?.url??"");
   const [variable,setVariable]=useState(source?.variable??"");
@@ -71,14 +108,20 @@ function TaskSource({source,save,read,identity,chatRead,access}:{chatRead?:boole
       if(cmd.action==="list"){
         setData(result);
         setNotice((result.issues?.length??0)+" open issues");
-      }else if(cmd.action==="share") setNotice("Shared with main chat · "+result.shared?.map(n=>"#"+n).join(", "));
+      }else if(cmd.action==="share"){
+        setNotice("Shared with main chat · "+result.shared?.map(n=>"#"+n).join(", "));
+        if(cmd.snapshot && requested.length===selected.length) review({snapshot:cmd.snapshot,plan:selected.map(number=>{
+          const issue=data!.issues!.find(x=>x.number===number)!;
+          return {number,flow:requested.find(x=>x.number===number)!.flow,goal:issue.title,criteria:"",dependencies:[]};
+        })});
+      }
       else if(cmd.action==="check") setNotice("Credential available in the worker. Repository access has not been tested.");
       else setNotice("Shared selection cleared");
     });
   };
   return <details>
     <summary style={{padding:8}}>Team settings · {source?source.url:"Task source"}</summary>
-    <p>GitHub Issues · Read only. Use a server-approved environment variable. Keep its value out of this form.</p>
+    <p>GitHub Issues · Read by default. Changes require separate confirmation. Use a server-approved environment variable. Keep its value out of this form.</p>
     {identity && <details><summary>Read grant identifiers</summary>
       <p>Project · {identity.project}<br/>Editor · {identity.owner}</p></details>}
     <label>Repository URL<input aria-label="Repository URL" style={control} maxLength={300} value={url}
@@ -110,7 +153,7 @@ function TaskSource({source,save,read,identity,chatRead,access}:{chatRead?:boole
         <details><summary>{issue.labels.join(" · ") || "Details"}</summary><p style={{whiteSpace:"pre-wrap"}}>{issue.body}</p></details>
       </div>)}
       {!!data?.issues?.length && <>
-        <p>Share up to ten selected issues and label conventions with this session. Ask the main chat for a workflow proposal. No task starts automatically.</p>
+        <p>Share up to ten selected issues and label conventions with this session. Ask the main chat for a workflow proposal. Choose every workflow to also prepare a queue below. No task starts automatically.</p>
         <button disabled={!selected.length} onClick={()=>action({action:"share",snapshot:data.snapshot,numbers:selected,requested})}>Share with main chat ({selected.length})</button>
       </>}
     </>}
@@ -198,7 +241,9 @@ function Panel({session,close,count}:{session:SessionId;close:()=>void;count:(n:
   const [basis,setBasis]=useState("");
   const [response,setResponse]=useState("");
   const [grounds,setGrounds]=useState("");
-  const active=project?.tasks?.at(-1);
+  const [decisions,setDecisions]=useState<string[]>([]);
+  const [initial,setInitial]=useState<Review>();
+  const active=project?.tasks && focus(project.tasks);
   const question=active?.questions.at(-1);
   // Observe only. The session worker continues without a connected client.
   useEffect(()=>{
@@ -210,11 +255,12 @@ function Panel({session,close,count}:{session:SessionId;close:()=>void;count:(n:
     if(!api) return;
     run(async c=>{
       setProject(JSON.parse(await api.execution({action,task:active?.id,version:project?.revision??0,
-        ...action==="start" && {goal,criteria,mode,flow,product,checklist,openSpec,guide:flow==="documentation-only" && guide,metrics,
+        ...action==="start" && {decisions,goal,criteria,mode,flow,product,checklist,openSpec,guide:flow==="documentation-only" && guide,metrics,
           ...mode==="AUTONOMOUS" && {delegation:{excluded:excluded.split("\n").map(v=>v.trim()).filter(Boolean),steps:steps.filter(step=>scope.includes(step)),limit,grounds:basis}}},
         ...action==="authorize" && {digest:active?.runnerPreview},
         ...action==="recommend" && {question:question?.id},
         ...action==="answer" && {question:question?.id,digest:question?.digest,...question?.author==="gate"?{gate:answer as Command["gate"]}:{answer},grounds}},c)));
+      if(action==="start") setDecisions([]);
       setResponse("");setGrounds("");
       return api.status({},c);
     });
@@ -337,7 +383,7 @@ function Panel({session,close,count}:{session:SessionId;close:()=>void;count:(n:
       <button style={{minHeight:44}} onClick={()=>dialog.current?.close()}>Close</button>
     </header>
     <div data-scroll-body="" style={{overflow:"auto",overscrollBehavior:"contain"}}>
-    <p>1.1.4 · {view?"My Team ("+members.length+")":"Manage team"}</p>
+    <p>1.2.0 · {view?"My Team ("+members.length+")":"Manage team"}</p>
     {members.length>0 && <p>{members.map(m=>m.roleId+" · "+m.phase).join(" / ")}</p>}
     {!api && <p>{ref.kind==="loading"?"Connecting…":"Session editor access required."}</p>}
     {restore && <p role="alert">{restore}</p>}
@@ -347,7 +393,7 @@ function Panel({session,close,count}:{session:SessionId;close:()=>void;count:(n:
     {api && <button style={buttonStyle} disabled={action.pending} onClick={()=>run(c=>api.status({},c))}>Refresh status and results</button>}
     {api && view && <fieldset disabled={action.pending} style={{border:0,padding:0,minWidth:0,margin:0}}>
       <p>Shared files and direct messages. Creation disables Home and Project Skills for the whole session.</p>
-      {view.profiles && <TaskSource key={"source-"+view.profiles.revision} source={view.profiles.source} identity={view.sourceIdentity}
+      {view.profiles && <TaskSource review={setInitial} key={"source-"+view.profiles.revision} source={view.profiles.source} identity={view.sourceIdentity}
         chatRead={view.chatRead} access={allow=>run(c=>api.readAccess({revision:view.profiles!.revision,allow},c))}
         save={source=>run(c=>api.source({revision:view.profiles!.revision,settings:source &&
           {url:source.url,variable:source.variable,conventions:source.conventions}},c))}
@@ -355,6 +401,13 @@ function Panel({session,close,count}:{session:SessionId;close:()=>void;count:(n:
           const result=await api.issues({...cmd,revision:view.profiles!.revision},c);
           done(JSON.parse(result));
         })}}/>}
+      {!managed && <QueueEditor rules={view.workflowRules} key={JSON.stringify(initial)??"local"} initial={initial} disabled={!view.native.disabled}
+        start={input=>run(async c=>{
+          const state=JSON.parse(await api.execution({action:"inspect",version:0},c));
+          setProject(JSON.parse(await api.execution({action:"start",...input,projectId:state.projectId,version:state.revision??0},c)));
+          setInitial(undefined);
+          return api.status({},c);
+        })}/>}
       {view.profiles && <Profiles key={view.profiles.revision} session={session} view={view} profiles={view.profiles}
         locked={!!managed && !view.retryTask} save={cmd=>run(c=>api.profile(cmd,c))}
         retry={()=>run(async c=>{
@@ -373,6 +426,14 @@ function Panel({session,close,count}:{session:SessionId;close:()=>void;count:(n:
           {view.proposal && <button style={buttonStyle} onClick={()=>{
             setGoal(view.proposal!.goal);setCriteria(view.proposal!.criteria);setFlow(view.proposal!.flow);setProduct(!!view.proposal!.product);
           }}>Use main agent draft</button>}
+          <details><summary>Reference decisions from completed tasks ({decisions.length})</summary>
+            {project.tasks?.filter(t=>t.status==="DONE").flatMap(t=>t.questions.filter(q=>q.author!=="gate" &&
+              !q.obsolete && q.answer?.author==="person/"+project.owner).map(q=>
+              <label key={q.id} style={{display:"block"}}><input type="checkbox" checked={decisions.includes(q.id)}
+                disabled={decisions.length>=10 && !decisions.includes(q.id)}
+                onChange={e=>setDecisions(e.target.checked?[...decisions,q.id]:decisions.filter(id=>id!==q.id))}/>
+                {t.id.slice(0,8)} · {q.text} · {q.answer!.value}</label>))}
+          </details>
           <label style={{display:"block",padding:6}}>Goal<textarea style={{maxWidth:"100%"}} value={goal} onChange={e=>setGoal(e.target.value)}/></label>
           <label style={{display:"block",padding:6}}>Criteria<textarea style={{maxWidth:"100%"}} value={criteria} onChange={e=>setCriteria(e.target.value)}/></label>
           <label style={{display:"block",padding:6}}>Workflow<select style={{maxWidth:"100%"}} value={flow} onChange={e=>setFlow(e.target.value as Flow)}>

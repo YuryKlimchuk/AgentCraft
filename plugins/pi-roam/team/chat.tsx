@@ -10,7 +10,7 @@ import type {Command} from "./tasks.ts";
 import {Management} from "./plugin.ts";
 
 type Draft={id:string;goal:string;criteria:string;flow:Flow;product:boolean;guide?:boolean;openSpec?:boolean;proposals?:string;questions?:string};
-type Card={main:string;projectId:string;revision:number;task?:Task;proposal?:Draft;manual:boolean;unavailable?:boolean;
+type Card={queue?:{id:string;goal:string;source:string;step:string;status:string;questions:string[]}[];intent?:import("./actions.ts").Intent & {url?:string};main:string;projectId:string;revision:number;task?:Task;proposal?:Draft;manual:boolean;unavailable?:boolean;
   native:{disabled:boolean;local:boolean;user?:boolean;project?:boolean};
   capability?:{diagnostic:string;folder:string;digest?:string;branch?:string;base?:string;paths?:string[]};canApprove:boolean;
   recovery?:string;
@@ -56,7 +56,17 @@ function Current({session,conversation}:{session:SessionId;conversation:string})
     void poll();
     return ()=>{live=false;clearTimeout(timer)};
   },[api,read.run,write.pending,tick]);
-  if(!api || !card || card.main!==conversation || card.unavailable || !card.proposal && !card.task) return null;
+  if(!api || !card || card.main!==conversation || card.unavailable || !card.proposal && !card.task && !card.intent) return null;
+  const github=(confirm:boolean)=>{
+    if(!card.intent) return;
+    const id=card.intent.id;
+    fail("");serial.current++;
+    void write.run(c=>api.issueChange({id,confirm},c)).then(result=>{
+      if(result.kind==="failed") fail(result.error);
+      wake(n=>n+1);
+    });
+  };
+  const intent=card.intent;
   const send=(cmd:Omit<Command,"version">)=>{
     serial.current++;fail("");
     void write.run(c=>api.execution({...cmd,projectId:card.projectId,version:card.revision},c)).then(result=>{
@@ -68,6 +78,19 @@ function Current({session,conversation}:{session:SessionId;conversation:string})
 
     {error && <p role="alert">{error}</p>}
     <fieldset disabled={write.pending} style={{padding:0,margin:0,border:0,minWidth:0}}>
+      {intent && <div>
+        <strong>GitHub · {intent.repository} {intent.change.number && "#"+intent.change.number}</strong>
+        {intent.url?<p><a href={intent.url} target="_blank" rel="noreferrer">Результат на GitHub</a></p>:<>
+          <p>{{create:"Создать задачу",comment:"Добавить комментарий",labels:"Заменить все метки",assign:"Заменить исполнителей"}[intent.change.operation]}</p>
+          <div style={text}>{intent.change.title} {intent.change.text} {intent.change.values?.join(", ")}</div>
+          <button type="button" style={primary} onClick={()=>github(true)}>Подтвердить изменение в GitHub</button>
+        </>}
+        <button type="button" style={button} onClick={()=>github(false)}>{intent.url?"Закрыть":"Отменить"}</button>
+      </div>}
+      {!intent && card.task?.issueRules?.map((row,index)=>row.at===(card.task?.status==="DONE"?"accepted":"start") && card.task?.status!=="CANCELLED" &&
+        <button style={button} key={index} onClick={()=>void write.run(c=>api.milestone({task:card.task!.id,index,version:card.revision},c)).then(r=>{
+          if(r.kind==="failed") fail(r.error);wake(n=>n+1);
+        })}>GitHub · {row.operation} · {row.values.join(", ")} · Предпросмотр</button>)}
       {card.proposal?<Proposal key={card.proposal.id} session={session} card={card} send={send}/>:
         card.task && <Progress key={card.task.id} card={card} send={send}/>}
     </fieldset>
@@ -250,6 +273,10 @@ function Progress({card,send}:Props){
   return <>
     <small>AgentCraft · {t.id.slice(0,8)} · {t.mode} · {status}</small>
     <div role="status"><strong>{t.index+1}/{t.steps.length} · {role} · {t.status==="RUNNING"?"Готовит "+names[step]:names[step]}</strong> · попытка {t.attempt}</div>
+    {card.queue && <details><summary>Очередь · {card.queue.length} · {t.batch?.policy==="pause-batch"?"Общая пауза":"Продолжать при наличии изоляции"}</summary>
+      {card.queue.map(row=><p key={row.id}>{row.id.slice(0,8)} · {row.source.startsWith("chat/")?"":row.source} {row.goal} · {row.status} · {names[row.step]} {row.questions.join(" · ")}</p>)}
+      <p>Одна рабочая папка. Пока текущая задача использует её, остальные ждут.</p>
+    </details>}
     <Workflow key={t.id} task={t} status={status}/>
     {["QUEUED","RUNNING"].includes(t.status) && q?.answer && q.step===step && !q.obsolete &&
       <div role="status">Ответы сохранены. Работа продолжается.</div>}
