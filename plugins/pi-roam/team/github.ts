@@ -19,7 +19,7 @@ export function transport(token:string,send:typeof fetch=fetch):Request{
     return res.status===204?{}:res.json();
   };
 }
-type Item={id?:number;number?:number;body?:string;html_url?:string;head?:{sha:string;ref:string};base?:{ref:string};pull_request?:unknown};
+type Item={state?:string;id?:number;number?:number;body?:string;html_url?:string;head?:{sha:string;ref:string};base?:{ref:string};pull_request?:unknown};
 type Payload={number?:number;title?:string;text?:string;values?:string[];head?:string;base?:string;sha?:string;
   status?:{projectId:string;itemId:string;fieldId:string;optionId:string}};
 export function github(grant:Grant,request:Request,ledger:Ledger,save:()=>void){
@@ -31,7 +31,16 @@ export function github(grant:Grant,request:Request,ledger:Ledger,save:()=>void){
     ensure(grant.actions.includes(op),"GitHub operation denied");
     const n=data.number;
     if(!["list","create","pull","checks","project"].includes(op)) ensure(n && Number.isSafeInteger(n) && n>0,"Invalid number");
-    if(op==="list") return (await get("/issues?state=open&per_page=100") as Item[]).filter(x=>!x.pull_request);
+    if(op==="list"){
+      const issues:Item[]=[];
+      for(let page=1;page<=10;page++){
+        const rows=await get("/issues?state=open&per_page=100&page="+page) as Item[];
+        ensure(Array.isArray(rows) && rows.length<=100,"Incomplete issue list");
+        issues.push(...rows.filter(x=>x.state==="open" && !x.pull_request));
+        if(rows.length<100) return issues;
+      }
+      throw Error("Incomplete issue list");
+    }
     if(op==="read") return get("/issues/"+n);
     if(["checks","merge","pull"].includes(op)) ensure(data.sha && /^[a-f0-9]{40}$/.test(data.sha),"Missing pinned head");
     if(op==="checks") return get("/commits/"+data.sha+"/check-runs");

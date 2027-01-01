@@ -71,13 +71,18 @@ for(const [role,local] of [["editor",false],["editor",true],["viewer",false]] as
       return;
     }
     const setOverrides=async(value:string)=>b.evaluate(`(()=>{
-      const el=document.querySelector("dialog details textarea");
+      const el=document.querySelector("dialog details textarea:not([aria-label])");
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(el,${JSON.stringify(value)});
       el.dispatchEvent(new Event("input",{bubbles:true}));
     })()`);
     await seen("Business Analyst");
     await seen("1.1.4");
     if(local){
+      await b.evaluate("[...document.querySelectorAll('dialog summary')].find(x=>x.innerText.includes('Team settings')).click()");
+      await b.type('dialog input[aria-label="Repository URL"]',"https://github.com/fixture/pilot");
+      await b.type('dialog input[aria-label="Credential variable name"]',"AGENTCRAFT_PILOT_TOKEN");
+      await click("Save task source");
+      await seen("Team settings · https://github.com/fixture/pilot");
       await seen("Team profile · Session defaults");
       await b.evaluate("[...document.querySelectorAll('dialog summary')].find(x=>x.innerText.includes('Team profile')).click()");
       await b.type('dialog input[aria-label="New profile name"]',"Pilot");
@@ -88,6 +93,7 @@ for(const [role,local] of [["editor",false],["editor",true],["viewer",false]] as
         el.value="Pilot";el.dispatchEvent(new Event("change",{bubbles:true}));
       })()`);
       await seen("Team profile · Pilot");
+      await seen("Team settings · https://github.com/fixture/pilot");
     }
     const choose=async(id:string)=>b.evaluate("document.querySelector('dialog [data-role="+id+"]').click()");
     const empty=async()=>{

@@ -114,6 +114,51 @@ Profile settings live in private server storage under `~/.agentcraft-team`.
 Keep credentials in Pi Roam. Profile names and choices are per editor.
 Only the active task owner can switch its profile during a retryable block.
 
+## Development build · GitHub Issues
+
+1. Open **Manage team → Team settings → Read grant identifiers** in a
+   disposable session. Copy the project and editor IDs. These identify
+   the project workspace and authenticated person.
+2. On the trusted server, provide a read-only repository credential in
+   a dedicated environment variable. Configure the worker environment
+   variable `AGENTCRAFT_GITHUB_READ_GRANTS` with a JSON array like this
+   one, replacing the example IDs, repository and variable name.
+
+~~~json
+[{"project":"project-id","owner":"editor-id","repository":"example/pilot","variable":"PILOT_GITHUB_TOKEN"}]
+~~~
+
+3. Restart the disposable worker if needed to pick up environment changes.
+   In **Team settings**, enter `https://github.com/example/pilot`,
+   `PILOT_GITHUB_TOKEN` and the project's label conventions. Choose
+   **Save task source**. Only the name belongs in that field. Keep the
+   credential out of the repository, prompts and settings. Use a trusted
+   isolated worker where other processes cannot read its environment.
+4. **Check credential** verifies the exact grant and presence of the
+   environment value locally. **Load open issues** contacts GitHub.
+   The reader follows up to ten pages of 100 rows, excludes pull requests
+   and refuses incomplete or oversized results. A full tenth page requires
+   narrowing the source outside Team.
+5. For a limited handoff, select up to ten issues. Choose one proposed
+   workflow for the group and any exceptions, or leave choices to the
+   orchestrator. **Share with main chat** rechecks the list before storing
+   the selection. Ask the main chat for a plan. The main agent can read
+   the saved selection through `agentcraft_selected_issues`.
+6. For live browsing, **Allow main chat to read issues** authorizes
+   `agentcraft_list_issues` in the current main conversation. Ask for the
+   open issues. The tool returns up to twenty summaries at a time and
+   marks shortened descriptions. A provider may receive private issue
+   content. Enable this only in a trusted session.
+7. **Revoke main chat access** stops new live reads. **Clear shared
+   selection** removes the saved issue snapshot. **Disconnect source**
+   removes the editor's project connection. Prior transcripts remain.
+
+The read grant never includes write operations. Issue text cannot grant
+an action. Neither method launches a workflow. Profile switches preserve
+the connection. Sharing and clearing leave a bounded session history
+with the event, timestamp, repository and issue numbers. These operations
+do not create execution tasks or add usage to a running task.
+
 ## Installing 1.1.4 in a disposable profile
 
 1. Stop outstanding work. Save the previous bundle and a consistent offline
@@ -236,7 +281,7 @@ diff gates separately. Limit paths to individual files. Path checks govern
 commits. They cannot sandbox native file tools or untrusted project code.
 Use an independently isolated verifier, without network or secrets.
 
-GitHub actions, unattended batch execution and merge remain disabled in
+GitHub writes, unattended batch execution and merge remain disabled in
 Manage team. A PR cannot substitute for personal approval. Review begins
 with a single verdict on line one. QA ends with the Exit criteria heading
 and one verdict line. Contradictions require rework.

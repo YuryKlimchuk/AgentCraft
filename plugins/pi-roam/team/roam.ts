@@ -33,6 +33,16 @@ export const assignment=defineDoc<{current:Assignment|null}>({
   kind:teamPlugin.id("execution-owner"),scope:"session",version:1,
   initial:()=>({current:null}),checkpointWhen:()=>true
 });
+type IssueAccess={id:string;session:string;main:string;project:string;owner:string;version:string};
+export const issueAccess=defineDoc<{current:IssueAccess|null}>({
+  kind:teamPlugin.id("issue-read-access"),scope:"session",version:1,
+  initial:()=>({current:null}),checkpointWhen:()=>true
+});
+type SourceEvent={at:number;event:"share"|"clear";repository:string;numbers:number[]};
+export const issueSelection=defineDoc<{json:string;history?:SourceEvent[]}>({
+  kind:teamPlugin.id("issue-selection"),scope:"session",version:1,
+  initial:()=>({json:"null"}),checkpointWhen:()=>true
+});
 export const draft=defineDoc<{json:string}>({
   kind:teamPlugin.id("draft"),scope:"session",version:1,
   initial:()=>({json:"null"}),checkpointWhen:()=>true
@@ -306,6 +316,26 @@ export function manager(session:SessionId,roles:Definition[],settings:Waiting<St
           members:team?.members.filter(m=>m.phase!=="archived").map(m=>m.agentInstanceId)??[],
           proposal:JSON.parse((await durable.snapshot(draft,c))?.json??"null"),
           suggestion:JSON.parse((await durable.snapshot(advice,c))?.json??"null")};
+      },
+      async readAccess(){
+        return (await durable.snapshot(issueAccess,c))?.current;
+      },
+      async setReadAccess(grant:{owner:string;version:string}|null){
+        const current=grant?{...grant,id:uuidv7(),project:project(),session,main:state().main}:null;
+        await durable.commit(async tx=>{(await tx.doc(issueAccess)).current=current},c);
+      },
+      async shareIssues(value:{project:string;owner:string;version:string;at:number;selection:import("./sources.ts").Selection}|null){
+        await durable.commit(async tx=>{
+          const doc=await tx.doc(issueSelection);
+          const prior=JSON.parse(doc.json);
+          const selection:import("./sources.ts").Selection|undefined=value?.selection??prior?.selection;
+          if(selection){
+            const entry:SourceEvent={event:value?"share":"clear",at:value?.at??Date.now(),
+              repository:selection.repository,numbers:selection.issues.map(x=>x.number)};
+            doc.history=[...(doc.history??[]),entry].slice(-32);
+          }
+          doc.json=JSON.stringify(value);
+        },c);
       },
       async dismiss(id:string){
         await durable.commit(async tx=>{

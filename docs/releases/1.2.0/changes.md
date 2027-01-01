@@ -98,7 +98,7 @@ execution route. The chat preview shows the expected result, roles
 and stop conditions. Chat supports evidence-only Market Research and
 research with a Product Brief. Documentation still ends at discovery.
 The batch adapter records one mode and blocker policy for the selected
-tasks. A batch launch screen and the GitHub source remain pending.
+tasks. GitHub selection is available for planning. Batch launch remains pending.
 
 ### Workflow library for one task or a batch
 
@@ -182,7 +182,16 @@ Run one task at a time in the first pilot. Both options preserve approval
 requirements. If pending edits or an uncertain operation prevent safe
 isolation, leave that workspace untouched and explain why work is waiting.
 
-## Agreed direction · Q5 · Task sources in AgentCraft team settings
+## Development build · Q5 · Task sources in AgentCraft team settings
+
+The [operator guide](../../../plugins/pi-roam/team/README.md#development-build--github-issues)
+covers the project and editor read grant. The owner can share an exact
+selection with requested routes or separately authorize live issue
+summaries for the main conversation. The worker checks access before
+resolving the named variable. GitHub writes and automatic batch launch
+remain outside this increment.
+
+### Agreed behavior
 
 Configure the issue source in **Manage Team → Team settings**, alongside
 the team profile selector for the current project. Start with GitHub

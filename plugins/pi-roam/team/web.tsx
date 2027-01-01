@@ -1,3 +1,4 @@
+import type {Source,IssueList,RouteChoice} from "./sources.ts";
 import {route} from "./routes.ts";
 import {ModelPicker,useSessionModels} from "@earendil-works/pi-roam/v1/web/providers";
 import type {ModelChoice} from "@earendil-works/pi-roam/v1/harness";
@@ -18,7 +19,7 @@ import type { Instance } from "./domain.ts";
 
 const messages=teamPlugin.messages({en:{manage:"AgentCraft: Manage team"}});
 const manage={id:teamPlugin.id("manage"),title:messages.message("manage")};
-type View={retryTask?:{id:string;step:string;version:number};profiles?:ProfileView;managed?:boolean;
+type View={chatRead?:boolean;sourceIdentity?:{owner:string;project:string};retryTask?:{id:string;step:string;version:number};profiles?:ProfileView;managed?:boolean;
   proposal?:{goal:string;criteria:string;flow:Flow;product?:boolean};
   problem?:string;outcomes:{roleId:string;state:string;problem?:string}[];
   teamId?:string;warning:string;baseline?:Override;native:{disabled:boolean;local:boolean};
@@ -37,6 +38,84 @@ function Launcher({session,header=false}:{session:SessionId;header?:boolean}){
   </>;
 }
 function Header({session}:{session:SessionId}){return <Launcher session={session} header/>}
+type IssueCommand={action:"check"|"list"|"share"|"clear";snapshot?:string;numbers?:number[];requested?:RouteChoice[]};
+type IssueResult=Partial<IssueList> & {shared?:number[];checked?:boolean};
+function TaskSource({source,save,read,identity,chatRead,access}:{chatRead?:boolean;access:(allow:boolean)=>void;identity?:View["sourceIdentity"];source?:Source;save:(source?:Source)=>void;
+    read:(cmd:IssueCommand,done:(data:IssueResult)=>void)=>void}){
+  const [url,setUrl]=useState(source?.url??"");
+  const [variable,setVariable]=useState(source?.variable??"");
+  const [conventions,setConventions]=useState(source?.conventions??"");
+  const [data,setData]=useState<IssueResult>();
+  const [selected,setSelected]=useState<number[]>([]);
+  const [notice,setNotice]=useState("");
+  const [all,setAll]=useState<Flow|"">("");
+  const [choices,setChoices]=useState<Record<number,Flow|"">>({});
+  const options=<>
+    <option value="">Ask orchestrator</option>
+    <option value="feature">Development · Feature or refactoring</option>
+    <option value="bug-fix">Development · Bug fix</option>
+    <option value="documentation-only">Documentation</option>
+    <option value="market-research">Market Research</option>
+  </>;
+  const requested=selected.flatMap(number=>{
+    const flow=choices[number]??all;
+    return flow?[{number,flow}]:[];
+  });
+  const changed=source?.url!==url || source?.variable!==variable || source?.conventions!==conventions;
+  const valid=/^[A-Z][A-Z0-9_]{0,99}$/.test(variable) && /^https:\/\/github\.com\/[a-zA-Z0-9-]+\/[a-zA-Z0-9_.-]+\/?$/.test(url);
+  const control={display:"block",width:"100%",boxSizing:"border-box" as const,padding:7};
+  const action=(cmd:IssueCommand)=>{
+    setNotice("");
+    if(cmd.action==="list"){setSelected([]);setData(undefined);setAll("");setChoices({})}
+    read(cmd,result=>{
+      if(cmd.action==="list"){
+        setData(result);
+        setNotice((result.issues?.length??0)+" open issues");
+      }else if(cmd.action==="share") setNotice("Shared with main chat · "+result.shared?.map(n=>"#"+n).join(", "));
+      else if(cmd.action==="check") setNotice("Credential available in the worker. Repository access has not been tested.");
+      else setNotice("Shared selection cleared");
+    });
+  };
+  return <details>
+    <summary style={{padding:8}}>Team settings · {source?source.url:"Task source"}</summary>
+    <p>GitHub Issues · Read only. Use a server-approved environment variable. Keep its value out of this form.</p>
+    {identity && <details><summary>Read grant identifiers</summary>
+      <p>Project · {identity.project}<br/>Editor · {identity.owner}</p></details>}
+    <label>Repository URL<input aria-label="Repository URL" style={control} maxLength={300} value={url}
+      placeholder="https://github.com/owner/repository" onChange={e=>setUrl(e.target.value)}/></label>
+    <label>Credential variable name<input aria-label="Credential variable name" style={control} maxLength={100}
+      autoComplete="off" placeholder="GITHUB_TOKEN" value={variable} onChange={e=>setVariable(e.target.value)}/></label>
+    <label>Project label conventions<textarea aria-label="Project label conventions" style={control} maxLength={2000}
+      value={conventions} onChange={e=>setConventions(e.target.value)}/></label>
+    <button disabled={!valid || !changed} onClick={()=>save({kind:"github",url,variable,conventions})}>Save task source</button>
+    {source && <button onClick={()=>save()}>Disconnect source</button>}
+    {source && !changed && <>
+      <p>Allow the main chat in this session to read open issues on request. Issue text may reach the model and anyone with access to the transcript.</p>
+      <button onClick={()=>access(!chatRead)}>{chatRead?"Revoke main chat access":"Allow main chat to read issues"}</button>
+      <button onClick={()=>action({action:"check"})}>Check credential</button>
+      <button onClick={()=>action({action:"list"})}>Load open issues</button>
+      <button onClick={()=>action({action:"clear"})}>Clear shared selection</button>
+      {notice && <p role="status">{notice}</p>}
+      {!!data?.issues?.length && <label>Workflow for all selected issues
+        <select style={control} value={all} onChange={e=>{setAll(e.target.value as Flow|"");setChoices({})}}>{options}</select>
+      </label>}
+      {data?.issues?.map(issue=><div key={issue.number}>
+        <label style={{display:"block",padding:6}}>
+          <input type="checkbox" checked={selected.includes(issue.number)} disabled={selected.length>=10 && !selected.includes(issue.number)}
+            onChange={e=>setSelected(e.target.checked?[...selected,issue.number]:selected.filter(n=>n!==issue.number))}/>
+          #{issue.number} · {issue.title}
+        </label>
+        {selected.includes(issue.number) && <select style={control} aria-label={"Workflow for #"+issue.number}
+          value={choices[issue.number]??all} onChange={e=>setChoices({...choices,[issue.number]:e.target.value as Flow|""})}>{options}</select>}
+        <details><summary>{issue.labels.join(" · ") || "Details"}</summary><p style={{whiteSpace:"pre-wrap"}}>{issue.body}</p></details>
+      </div>)}
+      {!!data?.issues?.length && <>
+        <p>Share up to ten selected issues and label conventions with this session. Ask the main chat for a workflow proposal. No task starts automatically.</p>
+        <button disabled={!selected.length} onClick={()=>action({action:"share",snapshot:data.snapshot,numbers:selected,requested})}>Share with main chat ({selected.length})</button>
+      </>}
+    </>}
+  </details>;
+}
 function Profiles({session,view,profiles,save,locked,retry}:{retry:()=>void;session:SessionId;view:View;profiles:ProfileView;save:(cmd:ProfileChange)=>void;locked:boolean}){
   const models=useSessionModels(session,"own");
   const [name,setName]=useState("");
@@ -151,7 +230,7 @@ function Panel({session,close,count}:{session:SessionId;close:()=>void;count:(n:
         setCustom("{}");
       }
       count(state.members.filter(m=>m.phase!=="archived").length);
-      setView({...state,profiles:state.profiles??view?.profiles,managed:state.managed??view?.managed});
+      setView({...state,chatRead:state.chatRead??view?.chatRead,sourceIdentity:state.sourceIdentity??view?.sourceIdentity,profiles:state.profiles??view?.profiles,managed:state.managed??view?.managed});
       setConfirm("");
     });
   }
@@ -265,6 +344,14 @@ function Panel({session,close,count}:{session:SessionId;close:()=>void;count:(n:
     {api && <button style={buttonStyle} disabled={action.pending} onClick={()=>run(c=>api.status({},c))}>Refresh status and results</button>}
     {api && view && <fieldset disabled={action.pending} style={{border:0,padding:0,minWidth:0,margin:0}}>
       <p>Shared files and direct messages. Creation disables Home and Project Skills for the whole session.</p>
+      {view.profiles && <TaskSource key={"source-"+view.profiles.revision} source={view.profiles.source} identity={view.sourceIdentity}
+        chatRead={view.chatRead} access={allow=>run(c=>api.readAccess({revision:view.profiles!.revision,allow},c))}
+        save={source=>run(c=>api.source({revision:view.profiles!.revision,settings:source &&
+          {url:source.url,variable:source.variable,conventions:source.conventions}},c))}
+        read={(cmd,done)=>{void action.run(async c=>{
+          const result=await api.issues({...cmd,revision:view.profiles!.revision},c);
+          done(JSON.parse(result));
+        })}}/>}
       {view.profiles && <Profiles key={view.profiles.revision} session={session} view={view} profiles={view.profiles}
         locked={!!managed && !view.retryTask} save={cmd=>run(c=>api.profile(cmd,c))}
         retry={()=>run(async c=>{

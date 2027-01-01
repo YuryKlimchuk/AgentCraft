@@ -6,6 +6,11 @@ decisions describe plans and do not establish implementation status.
 
 ## Implementation follow-ups
 
+- 2027-01-02 · Q4 and Q5 · Connect the reviewed issue selection to the
+  batch launch confirmation after the workspace isolation check. Verify
+  the owner can correct conflicting workflow choices in the proposal.
+  Keep live list access separate from explicit handoff of a selection.
+
 - 2027-01-02 · BUG-01 · Malformed question fields now block the step
   before verification. The profile increment adds an explicit retry
   through Team profile. Verify the complete recovery in the pilot.

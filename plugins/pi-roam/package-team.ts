@@ -58,7 +58,7 @@ export function packTeam(out:string,root=join(import.meta.dirname,"../..")){
   const roles=registry(root,JSON.parse(read("config.json")));
   mkdirSync(out,{mode:0o700});
   const save=(file:string,obj:unknown)=>writeFileSync(join(out,file),JSON.stringify(obj,null,2)+"\n");
-  for(const file of ["chat.tsx","profiles.ts","routes.ts","background.ts","batch.ts","runner.ts","repository.ts","github.ts","tasks.ts","execution.ts","gates.ts","domain.ts","state.ts","schema.ts","plugin.ts","worker.ts","roam.ts","web.tsx","plugin.json","README.md"])
+  for(const file of ["chat.tsx","profiles.ts","sources.ts","routes.ts","background.ts","batch.ts","runner.ts","repository.ts","github.ts","tasks.ts","execution.ts","gates.ts","domain.ts","state.ts","schema.ts","plugin.ts","worker.ts","roam.ts","web.tsx","plugin.json","README.md"])
     copyFileSync(join(source,file),join(out,file));
   for(const file of ["package.json","tsconfig.json"]) copyFileSync(join(import.meta.dirname,file),join(out,file));
   const pkg=JSON.parse(readFileSync(join(out,"package.json"),"utf8"));

@@ -1,13 +1,14 @@
 import {linkSync,lstatSync,mkdirSync,readFileSync,readdirSync,unlinkSync,writeFileSync} from "node:fs";
+import {sourceSettings,type Source} from "./sources.ts";
 import {randomUUID} from "node:crypto";
 import {checkContent,hash} from "./execution.ts";
 import {ensure,unique} from "./domain.ts";
 import {override,type ProfileChange,type ModelMap} from "./schema.ts";
 
 type Profile={name:string;models:ModelMap};
-type Selection={project:string;name:string;custom:Profile[]};
+type Selection={source?:Source;sourceVersion?:string;project:string;name:string;custom:Profile[]};
 type Library={schema:1;revision:number;profiles:Profile[];projects:Selection[]};
-export type ProfileView={revision:number;profiles:Profile[];name:string;custom:ModelMap;effective:ModelMap};
+export type ProfileView={source?:Source;sourceVersion?:string;revision:number;profiles:Profile[];name:string;custom:ModelMap;effective:ModelMap};
 
 // Names and provider IDs belong to one authenticated editor. Never expose other project selections.
 export function profileStore(root:string,owner:string,project:string,roles:string[]){
@@ -34,16 +35,19 @@ export function profileStore(root:string,owner:string,project:string,roles:strin
     const custom=selection?.custom.find(x=>x.name===name)?.models??{};
     const profile=data.profiles.find(x=>x.name===name);
     ensure(!name || profile,"Missing saved profile");
-    return {revision:data.revision,profiles:data.profiles,name,custom,effective:{...profile?.models,...custom}};
+    return {source:selection?.source,sourceVersion:selection?.sourceVersion,revision:data.revision,profiles:data.profiles,name,custom,effective:{...profile?.models,...custom}};
   }
-  function change(cmd:ProfileChange){
+  function change(cmd:ProfileChange|{revision:number;action:"source";source?:Source}){
     const data=load();
     ensure(cmd.revision===data.revision,"Profiles changed. Refresh status.");
-    const name=cmd.name.trim();
+    const name=cmd.action==="source"?"":cmd.name.trim();
     checkContent(JSON.stringify(cmd));
-    const selection=data.projects.find(x=>x.project===key)??{project:key,name:"",custom:[] as Profile[]};
+    const selection:Selection=data.projects.find(x=>x.project===key)??{project:key,name:"",custom:[] as Profile[]};
     if(!data.projects.includes(selection)) data.projects.push(selection);
-    if(cmd.action==="select"){
+    if(cmd.action==="source"){
+      selection.sourceVersion=cmd.source?randomUUID():undefined;
+      selection.source=cmd.source?sourceSettings(cmd.source):undefined;
+    }else if(cmd.action==="select"){
       ensure(!name || data.profiles.some(x=>x.name===name),"Unknown profile");
       selection.name=name;
     }else{

@@ -103,6 +103,27 @@ installed in the owner's session. The joint pilot has not started.
     approval allowed execution. New optional preview digests and the
     runner-checked event distinguish readiness from runner-confirmed.
 
+- 2027-01-02 · GitHub source increment on `release/1.2.0` from `7f4064c`.
+  macOS, Node 26.15.1, Pi Roam 1.12.0. No external GitHub calls or writes.
+  - PASS · Repository checks (132 assets, 241 validator tests, 252 setup checks),
+    npm run check (70 unit and 4 package tests), disposable SDK (68 overlapping
+    unit and 15 server tests), and 5 Chrome checks. Local packaging warned
+    about EMFILE. All four isolated watcher cycles released every handle.
+  - A13, A15, A16 · Synthetic REST responses covered a full first page
+    with pull requests, a second page, wrong host and grant, unavailable
+    variables, sensitive responses, list changes, duplicate choices and
+    distinct meanings of P1 in two projects. A shared selection carried
+    two requested routes without the variable name or token.
+  - A03, A26 · The installed disposable worker resolved a synthetic
+    environment variable and toggled main chat access. A separately
+    seeded selection reached the scripted main agent without credentials.
+    Its issue body asked for a merge. Reading it created no task draft
+    or specialist. The session document records share and clear events.
+    Task journal and step metrics remain separate from source selection.
+  - The simulated REST tests and the installed worker test use separate
+    fixtures. Live account access and a complete browser-to-GitHub round
+    trip remain unverified.
+
 For each run append the date, check IDs, source revision or build, environment,
 command or action, outcome and evidence. Record failures and blockers with
 their follow-up. Update the matching rows below. Mark affected prior results
@@ -125,10 +146,10 @@ separately from individual test assertions.
 | A10 | WF-05 Documentation | Create a guide for an implemented feature and update a stale README. Verify examples and links against the target revision, flag unsupported claims, review the diff and confirm only authorized documentation changed. Check that denied writes leave files untouched. | Not run |
 | A11 | WF-04 Market Research | With supplied sources, run a competitor comparison through the Product Owner. Verify evidence-only and optional brief paths, dated evidence, gaps, human handoffs and the brief check only when requested. Neither path starts development. | Partial · route selection only |
 | A12 | WF-02 Development | Exercise one chat task and a simulated GitHub batch. Verify the shared route through independent review, QA and the final report. Check new behavior against acceptance criteria, reproduce a bug before the fix and rerun its regression test afterward, and compare observable behavior before and after refactoring. | Not run |
-| A13 | Team task source | Use a simulated GitHub API. Check allowed credential names, unavailable credentials, wrong hosts, pagination, PR exclusion and multi-selection. Verify profile changes preserve the source, team isolation, no token in UI, prompts or logs and no remote writes. | Not run |
+| A13 | Team task source | Use a simulated GitHub API. Check allowed credential names, unavailable credentials, wrong hosts, pagination, PR exclusion and multi-selection. Verify profile changes preserve the source, team isolation, no token in UI, prompts or logs and no remote writes. | Passed · simulated API and worker checks |
 | A14 | GitHub actions | Use simulated APIs and disposable remotes. Create an issue from chat with and without a running task. Verify one issue, a returned link, no specialist dispatch and no task changes. Replay after a lost response. Compare two workflows with different label rules. Reject unauthorized writes, publication, merge and closure independently. | Not run |
-| A15 | Issue interpretation | Give two projects different meanings for the same label. Verify the orchestrator receives the correct conventions and can ask for clarification. Issue text and labels must never authorize actions. | Not run |
-| A16 | Batch proposal | Test a shared workflow, mixed issues and a conflicting explicit choice. Verify exact membership, one exception override and unchanged permissions. Add a new issue after confirmation and verify exclusion. | Not run |
+| A15 | Issue interpretation | Give two projects different meanings for the same label. Verify the orchestrator receives the correct conventions and can ask for clarification. Issue text and labels must never authorize actions. | Partial · scoped conventions and scripted handoff |
+| A16 | Batch proposal | Test a shared workflow, mixed issues and a conflicting explicit choice. Verify exact membership, one exception override and unchanged permissions. Add a new issue after confirmation and verify exclusion. | Partial · exact selection and route overrides |
 | A17 | Batch blockers | Block A, make B depend on A and leave C independent. By default only C can proceed. With whole-batch pause neither proceeds. Restart under both policies, verify the saved choice, resolve A and check that work resumes once with correct approvals and separate contexts. | Partial · scheduler and restart passed |
 | A18 | Workspace isolation | Leave pending edits in A. Verify C cannot inherit or overwrite them. If isolation is unavailable, show why C must wait. Verify owner and session bindings before resuming A. | Not run |
 | A19 | Task context | Compare specialist conversation IDs on retry and across two managed tasks. Verify the second task receives a relevant approved decision, excludes a transcript-only marker and cannot access another project's context through the handoff. Test manual reuse separately. | Not run |
