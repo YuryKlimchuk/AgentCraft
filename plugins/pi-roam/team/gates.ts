@@ -2,7 +2,7 @@ import {spawnSync} from "node:child_process";
 import {realpathSync,mkdtempSync,writeFileSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {definitions} from "./definitions.ts";
-import {checkContent,hash,ask,event,rework,producer,type Project,type Task,type Evidence,type Binding} from "./execution.ts";
+import {documentInputs,checkContent,hash,ask,event,rework,producer,type Project,type Task,type Evidence,type Binding} from "./execution.ts";
 import {ensure} from "./domain.ts";
 
 const documents:Record<string,string>={brief:"PRODUCT-BRIEF",requirements:"REQUIREMENTS",design:"DESIGN","test-plan":"TEST-PLAN",qa:"TEST-REPORT"};
@@ -54,6 +54,45 @@ export function verdict(step:string,body:string,counts?:Evidence["counts"]){
     counts && counts.total>0 && counts.total===counts.passed && !counts.failed && !counts.blocked && !counts.unexecuted)
     return "EXIT CRITERIA MET";
 }
+const marker=/^\s*\[PERSONAL\]\s*/;
+const nonempty=(x:unknown):x is string=>typeof x==="string" && !!x.trim();
+type Clarification={text:string;options:string[];consequences:string;recommendation?:string;personal:boolean};
+
+export function parseResponse(body:string):{artifact:string;explicit:boolean}|{error:string}|{questions:Clarification[]}{
+  const document={artifact:body,explicit:false};
+  const payload=body.replace(marker,"");
+  let message;
+  try{message=JSON.parse(payload)}catch{
+    if(/^\s*\{\s*"questions?"/.test(payload)) return {error:"question JSON"};
+    return document;
+  }
+  if(!message || typeof message!=="object" || !("questions" in message || "question" in message))
+    return typeof message?.artifact==="string"?{artifact:String(message.artifact),explicit:true}:document;
+  if("artifact" in message) return {error:"artifact"};
+  const grouped="questions" in message;
+  if(grouped && "question" in message) return {error:"question"};
+  const group=grouped?message.questions:[message];
+  if(!Array.isArray(group) || !group.length || group.length>8) return {error:"questions"};
+  const questions:Clarification[]=[];
+  for(const [i,x] of group.entries()){
+    const path=grouped?"questions["+i+"].":"";
+    const text=nonempty(x?.question)?x.question.replace(marker,""):"";
+    if(!text.trim()) return {error:path+"question"};
+    if(!Array.isArray(x.options) || !x.options.length || x.options.length>16) return {error:path+"options"};
+    const invalid=x.options.findIndex((v:unknown)=>!nonempty(v) || v.length>1000);
+    if(invalid>=0) return {error:path+"options["+invalid+"]"};
+    const list=Array.isArray(x.consequences);
+    const values=list?x.consequences:[x.consequences];
+    if(!values.length) return {error:path+"consequences"};
+    const bad=values.findIndex((v:unknown)=>!nonempty(v));
+    if(bad>=0) return {error:path+"consequences"+(list?"["+bad+"]":"")};
+    questions.push({text,options:x.options,consequences:values.join("\n"),
+      recommendation:typeof x.recommendation==="string"?x.recommendation:undefined,
+      personal:payload!==body || text!==x.question || (message.personal??false)!==false || (x.personal!==undefined && x.personal!==false)});
+  }
+  return {questions};
+}
+
 export function receive(p:Project,t:Task,b:Binding,version:number,body:string,runner?:{
   candidate:string;base:string;verify:()=>Evidence[]
 },source=definitions){
@@ -64,41 +103,32 @@ export function receive(p:Project,t:Task,b:Binding,version:number,body:string,ru
   checkContent(body);
   ensure(body.trim() && body.length<=200000,"Missing or oversized response");
   t.request=undefined;
-  let message;
-  try{message=JSON.parse(body)}catch{/* Ordinary Markdown. */}
-  if(Array.isArray(message?.questions)){
-    const group=message.questions;
-    if(!group.length || group.length>8 || !group.every((x:Record<string,unknown>)=>
-      typeof x?.question==="string" && x.question.trim() && typeof x.consequences==="string" && x.consequences.trim() &&
-      Array.isArray(x.options) && x.options.length && x.options.length<=16 &&
-      x.options.every((v:unknown)=>typeof v==="string" && v.trim() && v.length<=1000)))
-      return rework(p,t,"Return one to eight complete questions with options and consequences.");
-    for(const x of group){
+  const parsed=parseResponse(body);
+  if("error" in parsed){
+    t.reason="Invalid clarification field "+parsed.error;
+    return event(p,t,b.conversationId,"invalid-clarification "+parsed.error,"BLOCKED");
+  }
+  if("questions" in parsed){
+    for(const {personal,...details} of parsed.questions){
       t.status="RUNNING";
-      ask(p,t,b.conversationId,{text:x.question,options:x.options,consequences:x.consequences,
-        recommendation:typeof x.recommendation==="string"?x.recommendation:undefined},x.personal!==undefined && x.personal!==false);
+      ask(p,t,b.conversationId,details,personal);
     }
-    for(const q of t.questions.slice(-group.length)) q.revision=t.version;
+    for(const q of t.questions.slice(-parsed.questions.length)) q.revision=t.version;
     return;
   }
-  if(typeof message?.question==="string" && Array.isArray(message.options) && typeof message.consequences==="string"){
-    ask(p,t,b.conversationId,{text:message.question,options:message.options,consequences:message.consequences,
-      recommendation:typeof message.recommendation==="string"?message.recommendation:undefined},message.personal!==undefined && message.personal!==false);
-    return;
-  }
-  if(typeof message?.artifact==="string"){
-    ensure(message.artifact.trim(),"Empty artifact");
-    body=message.artifact;
-  }
+  ensure(parsed.artifact?.trim(),"Empty artifact");
+  body=parsed.artifact;
   t.feedback=undefined;t.reason=undefined;
   event(p,t,b.conversationId,"finish","VERIFYING");
-  const artifact=(key:string)=>t.artifacts.findLast(a=>a.step===key)?.body;
-  const inputs=[...step==="design" || step==="test-plan"?[artifact("requirements")!]:step==="qa"?[artifact("test-plan")!]:[],
-    body,...step==="test-plan" && artifact("brief")?[artifact("brief")!]:[]];
+  const inputs=documentInputs(t.artifacts,step,body);
   const gates=step==="implementation" && runner?runner.verify():gateIds(step).map(id=>runGate(id,inputs,{definitions:source}));
   const result={step,attempt:t.attempt,candidate:runner?.candidate,verdict:verdict(step,body,gates[0]?.counts),
     plan:t.artifacts.findLast(a=>a.step==="test-plan")?.digest,
     evidence:hash(JSON.stringify(t.artifacts.flatMap(a=>a.gates))),author:b,body,digest:hash(body),revision:t.version,inputs:t.artifacts.map(a=>a.digest),gates};
+  for(const g of gates) if(g.id.endsWith("-STRUCTURE")){
+    g.revision=result.revision;
+    g.digest=result.digest;
+  }
   t.artifacts.push(result);
   for(const g of gates) event(p,t,"worker","gate "+g.id+" "+g.result,"VERIFYING");
   if(step==="implementation"){
@@ -147,10 +177,9 @@ export function approvable(t:Task,source=definitions){
   const prior=t.artifacts.slice(0,-1);
   if(JSON.stringify(a.inputs)!==JSON.stringify(prior.map(x=>hash(x.body))) ||
     a.evidence!==hash(JSON.stringify(prior.flatMap(x=>x.gates)))) return false;
-  const artifact=(key:string)=>prior.findLast(x=>x.step===key)?.body;
-  const inputs=[...["design","test-plan"].includes(a.step)?[artifact("requirements")]:a.step==="qa"?[artifact("test-plan")]:[],
-    a.body,...a.step==="test-plan" && artifact("brief")?[artifact("brief")]:[]];
+  const inputs=documentInputs(prior,a.step,a.body);
   const ids=gateIds(a.step);
   return ids.length===a.gates.length && ids.every(id=>a.gates.some(g=>g.id===id && g.mandatory && g.result==="PASS" &&
+    (g.revision===undefined && g.digest===undefined || g.revision===a.revision && g.digest===a.digest) &&
     g.code===0 && source[id] && g.version===hash(source[id]) && g.input===hash(JSON.stringify([null,null,...inputs]))));
 }

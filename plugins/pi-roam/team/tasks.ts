@@ -4,7 +4,7 @@ import {repository,verifyCandidate} from "./repository.ts";
 import {homedir} from "node:os";
 import {ensure,type Definition,type Instance} from "./domain.ts";
 import {checkContent,control,recoverableBrief,resumeBrief,decide,delegated,enqueue,event,journal,next,packet,producer,type GateAction,type Input,type Mode,type Flow,type Binding} from "./execution.ts";
-import {approvable,gateIds,receive} from "./gates.ts";
+import {approvable,gateIds,receive,parseResponse} from "./gates.ts";
 import type {manager} from "./roam.ts";
 import type {PiRoamPrincipal} from "@earendil-works/pi-roam/v1";
 
@@ -265,9 +265,9 @@ export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session
         if(record) record.usage??=m.usage;
       }
       let verification;
-      let artifact=false;
-      try{artifact=typeof JSON.parse(m.result)?.artifact==="string"}catch{/* Plain document. */}
-      if(runner && ["implementation","review","qa"].includes(step) && (artifact || !m.result.trimStart().startsWith("{"))){
+      const parsed=parseResponse(m.result);
+      if(runner && ["implementation","review","qa"].includes(step) && "artifact" in parsed && parsed.artifact.trim() &&
+        (parsed.explicit || !m.result.trimStart().startsWith("{"))){
         const {repo,verifier}=runner;
         ensure(repo.folder===task.folder,"Runner folder mismatch");
         const local=repository(repo);

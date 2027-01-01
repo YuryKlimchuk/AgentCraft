@@ -206,9 +206,10 @@ test("P06 P07 ten local worktrees and simulated issue and PR transport",async t=
         assert.equal(packet.task,id);
         assert.equal(packet.folder,repo.folder);
         const first=task.source.endsWith("#21") && !task.questions.length;
-        if(task.index===3) writeFileSync(join(repo.folder,"feature"),"tested\n");
+        const clarify=task.index===3 && task.source.endsWith("#22") && !task.questions.some(q=>q.step==="implementation");
+        if(task.index===3 && !clarify) writeFileSync(join(repo.folder,"feature"),"tested\n");
         Object.assign(row,{request,submission:Number(row.submission??0)+1,run:"done",
-          result:first?JSON.stringify({question:question.text,options:question.options,consequences:question.consequences,personal:true}):answers[task.index]});
+          result:clarify?"[PERSONAL] "+JSON.stringify({...question,question:question.text}):first?JSON.stringify({question:question.text,options:question.options,consequences:question.consequences,personal:true}):answers[task.index]});
         return status();
       }};
     await execute(ops as never,{action:"advance",task:id,version:p.revision,...cmd},
@@ -233,6 +234,14 @@ test("P06 P07 ten local worktrees and simulated issue and PR transport",async t=
         task=await advance(task.id);
       }
       task=await advance(task.id);
+      if(index===3 && task.source.endsWith("#22")){
+        assert.equal(task.status,"BLOCKED");
+        assert.equal(task.candidate,undefined);
+        assert.ok(!p.audit.some(e=>e.task===task.id && e.event==="commit-intent"));
+        task=await advance(task.id,{action:"answer",question:task.questions.at(-1)!.id,answer:"total",grounds:"Fixture"});
+        task=await advance(task.id);
+        task=await advance(task.id);
+      }
       assert.notEqual(task.status,"REWORK",task.reason);
       if(task.status==="WAITING_FOR_HUMAN" || (task.status==="BLOCKED" && task.questions.at(-1)?.personal)){
         const current=task.questions.at(-1)!;
@@ -659,4 +668,73 @@ test("BUG-03 owner rework after three failures keeps history and bounds the next
   assert.equal(t.status,"BLOCKED");
   assert.equal(recoverableBrief(p,t),undefined);
   assert.equal(next(p),undefined);
+});
+
+for(const roleId of ["architect","qa-planner"]) test("A25 clarification survives restart for "+roleId,()=>{
+  const store=journal(dir,roleId),p=store.claim("session","owner");
+  p.policy.metrics=roleId==="architect";
+  const [t]=enqueue(p,[sample(101)],"AUTONOMOUS");
+  const b={...analyst,roleId};
+  t.bindings=[b];t.index=roleId==="architect"?1:2;
+  t.delegation={steps:[t.steps[t.index]],limit:3,grounds:"Routine"};
+  const item={question:"Which total?",options:["Gross","Net"],consequences:"Layout",personal:false};
+  const raw=roleId==="architect"?"[PERSONAL]\n"+JSON.stringify({questions:[item,{...item,question:"Which tax?"}]}):
+    JSON.stringify({...item,question:"[PERSONAL] Which total?",consequences:["Layout","Tax"]});
+  event(p,t,"worker","start","RUNNING");
+  receive(p,t,b,t.version,raw,undefined,definitions);
+  store.save(p);
+  const reopened=store.load()!;
+  const task=reopened.tasks[0];
+  assert.equal(task.status,"BLOCKED");
+  assert.deepEqual(reopened.audit,p.audit);
+  assert.equal(reopened.metrics.filter(m=>m.event==="question").length,p.policy.metrics?task.questions.length:0);
+  assert.doesNotMatch(JSON.stringify(reopened.metrics),/Which|Gross|Layout/);
+  assert.equal(task.questions.length,roleId==="architect"?2:1);
+  assert.ok(task.questions.every(q=>q.personal && q.revision===task.version));
+  assert.equal(task.questions[0].text,item.question);
+  assert.deepEqual(task.questions[0].options,item.options);
+  assert.equal(task.questions[0].consequences,roleId==="architect"?"Layout":"Layout\nTax");
+  assert.equal(task.artifacts.length,0);
+  assert.deepEqual(task.automaticReturns??{},{});
+  assert.deepEqual(reopened.audit.slice(-task.questions.length).map(x=>x.event),task.questions.map(()=>"question"));
+});
+test("A25 invalid group names the field without a partial question or a document retry",()=>{
+  const p=journal(dir,"invalid-group").claim("session","owner");
+  const [t]=enqueue(p,[sample(102)],"SUPERVISED");
+  t.bindings=[analyst];
+  event(p,t,"worker","start","RUNNING");
+  const item={question:"Which?",options:["A"],consequences:"Layout"};
+  receive(p,t,analyst,t.version,JSON.stringify({questions:[item,{...item,consequences:["Layout",null]}]}));
+  assert.match(t.reason??"",/questions\[1\]\.consequences\[1\]/);
+  assert.equal(t.questions.length+t.artifacts.length,0);
+  assert.deepEqual(t.automaticReturns??{},{});
+});
+test("A25 input evidence is bound to the checked document and excludes verifier logs",()=>{
+  const p=journal(dir,"proof").claim("session","owner");
+  const [t]=enqueue(p,[{...sample(103),product:true}],"SUPERVISED");
+  const b={...analyst,roleId:"product-owner"};
+  t.folder=dir;t.bindings=[b,analyst];
+  const body=readFileSync(join(import.meta.dirname,"../../../skills/product/business-outcomes/examples/product-brief.md"),"utf8");
+  event(p,t,"worker","start","RUNNING");
+  receive(p,t,b,t.version,body,undefined,definitions);
+  const a=t.artifacts[0],g=a.gates[0];
+  const q=t.questions[0];
+  g.revision=0;
+  assert.equal(approvable(t,definitions),false);
+  g.revision=a.revision;
+  decide(p,t,q.id,t.version,owner,"","Reviewed","Approve");
+  g.log="PRIVATE LOG";
+  const read=()=>JSON.parse(packet(t,analyst,[],[],["QG-REQUIREMENTS-STRUCTURE"]));
+  assert.match(read().verification,/QG-REQUIREMENTS-STRUCTURE/);
+  assert.deepEqual(read().inputs[0].gates,[{id:g.id,result:"PASS",version:g.version,input:g.input,revision:a.revision,digest:a.digest}]);
+  a.revision++;
+  assert.deepEqual(read().inputs[0].gates,[]);
+  a.revision--;
+  const input=g.input;
+  g.input="stale";
+  assert.deepEqual(read().inputs[0].gates,[]);
+  g.input=input;
+  delete g.digest;
+  delete g.revision;
+  assert.deepEqual(read().inputs[0].gates,[]);
 });

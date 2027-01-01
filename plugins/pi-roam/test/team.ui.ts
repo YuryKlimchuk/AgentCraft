@@ -11,6 +11,18 @@ import { openPage,DESKTOP,owner,person,testHarness,TEST_MODEL_PROVIDER,builtInPl
 
 import { packTeam } from "../package-team.ts";
 
+const scrollDialog=`(()=>{
+  const dialog=document.querySelector("dialog[open]");
+  const body=dialog.querySelector("[data-scroll-body]");
+  const close=dialog.querySelector("header button");
+  const before=close.getBoundingClientRect();
+  body.scrollTop=body.scrollHeight;
+  const after=close.getBoundingClientRect();
+  return before.top===after.top && after.top>=0 && after.bottom<=body.getBoundingClientRect().top &&
+    body.scrollTop+body.clientHeight>=body.scrollHeight-1 && body.scrollWidth<=body.clientWidth &&
+    dialog.scrollHeight<=dialog.clientHeight+1 && body.getBoundingClientRect().bottom<=innerHeight;
+})()`;
+
 for(const [role,local] of [["editor",false],["editor",true],["viewer",false]] as const) test("Team dialog as "+role+" local="+local,{timeout:60000},async t=>{
   const folder=mkdtempSync(join(tmpdir(),"team-ui-")) as FolderPath;
   const dir=join(folder,"agentcraft-team");
@@ -100,6 +112,7 @@ for(const [role,local] of [["editor",false],["editor",true],["viewer",false]] as
       await b.size(viewport);
       await b.evaluate("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))");
       assert.ok(await b.evaluate("(()=>{const d=document.querySelector('dialog');return d.scrollWidth<=d.clientWidth && d.getBoundingClientRect().right<=innerWidth})()"));
+      assert.ok(await b.evaluate(scrollDialog));
       await b.screenshot("/private/tmp/ac-after-"+viewport.width+".png");
     }
     await b.size(DESKTOP);
@@ -262,7 +275,7 @@ for(const grouped of [false,true]) test(grouped?"BUG-02 three questions in deskt
     await click("Готово");
     await b.screenshot("/private/tmp/estbot-draft.png");
     await click("Запустить");
-    await seen("Задача запущена");
+    await seen("1/8 · Product Owner");
     await b.open("about:blank");
     await new Promise(resolve=>setTimeout(resolve,2500));
     if(grouped) await b.size(DESKTOP);
@@ -321,8 +334,9 @@ for(const grouped of [false,true]) test(grouped?"BUG-02 three questions in deskt
     await b.enter();
     await wait("document.querySelector('.ac-chat dialog[open]')?.innerText.includes('EstBot')");
     await b.screenshot("/private/tmp/estbot-document.png");
-    assert.ok(await b.evaluate("(()=>{const d=document.querySelector('.ac-chat dialog[open]');return d.scrollHeight>d.clientHeight && d.scrollWidth<=d.clientWidth})()"));
-    await b.escape();
+    assert.ok(await b.evaluate("(()=>{const d=document.querySelector('.ac-chat dialog[open] [data-scroll-body]');return d.scrollHeight>d.clientHeight && d.scrollWidth<=d.clientWidth})()"));
+    assert.ok(await b.evaluate(scrollDialog));
+    await click("Закрыть");
     await b.type(".ac-chat textarea","Включи историю смет, подписку пока оставь за рамками");
     await click("Вернуть на доработку");
     await seen("версия 3");
@@ -331,6 +345,7 @@ for(const grouped of [false,true]) test(grouped?"BUG-02 three questions in deskt
     await click("Изменения");
     await wait("document.querySelector('.ac-chat dialog[open]')?.innerText.includes('История смет')");
     await b.screenshot("/private/tmp/estbot-diff.png");
+    assert.ok(await b.evaluate(scrollDialog));
     await b.escape();
     await b.type(".ac-chat textarea","История включена");
     await click("Согласовать");

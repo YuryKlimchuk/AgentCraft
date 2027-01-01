@@ -4,6 +4,12 @@
 The [1.1.4 observations](../1.1.4/next.md) remain available. These
 decisions describe plans and do not establish implementation status.
 
+## Implementation follow-ups
+
+- 2027-01-02 · BUG-01 · Malformed question fields now block the step
+  before verification. Add an explicit retry for this block before
+  the pilot. Keep the existing answers and document retry budget.
+
 ## Owner discussion queue · 2027-01-02
 
 Discuss one decision at a time. Present the recommended option first,

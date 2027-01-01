@@ -29,7 +29,7 @@ export type GateAction="Approve"|"Rework"|"Stop";
 export type Question={digest?:string;artifactRevision?:number;advising?:boolean;advice?:string;obsolete?:boolean;id:string;step:string;revision:number;author:string;text:string;options:string[];recommendation?:string;
   consequences:string;personal:boolean;consulting?:boolean;created:number;answer?:{action?:GateAction;author:string;value:string;grounds:string;at:number}};
 export type Measurement={tokens:number|null;cost:number|null;turns:number;tools:number};
-export type Evidence={id:string;version:string;input:string;code:number|null;result:"PASS"|"FAIL"|"BLOCKED"|"NOT RUN";
+export type Evidence={revision?:number;digest?:string;id:string;version:string;input:string;code:number|null;result:"PASS"|"FAIL"|"BLOCKED"|"NOT RUN";
   counts?:{total:number;passed:number;failed:number;blocked:number;unexecuted:number};mandatory:boolean;log:string;base?:string;candidate?:string};
 export type Artifact={attempt:number;returnReason?:string;verdict?:string;candidate?:string;plan?:string;evidence?:string;step:string;author:Binding;body:string;digest:string;inputs:string[];revision:number;gates:Evidence[]};
 type Status="QUEUED"|"PREPARING"|"RUNNING"|"WAITING_FOR_HUMAN"|"VERIFYING"|"REWORK"|"BLOCKED"|"DONE"|"CANCELLED"|"PAUSED";
@@ -154,6 +154,22 @@ export function next(p:Project){
     p.tasks.find(t=>["QUEUED","REWORK"].includes(t.status) &&
       t.dependencies.every(d=>p.tasks.some(x=>x.source===d && x.status==="DONE")));
 }
+export function documentInputs(prior:Artifact[],step:string,body:string){
+  const artifact=(key:string)=>prior.findLast(a=>a.step===key)?.body;
+  return [...step==="design" || step==="test-plan"?[artifact("requirements")!]:step==="qa"?[artifact("test-plan")!]:[],
+    body,...step==="test-plan" && artifact("brief")?[artifact("brief")!]:[]];
+}
+
+function handoff(t:Task,a:Artifact){
+  const {step,digest,body,revision,attempt}=a;
+  const inputs=documentInputs(t.artifacts.slice(0,t.artifacts.indexOf(a)),step,body);
+  const fingerprint=hash(JSON.stringify([null,null,...inputs]));
+  // Legacy records without a revision binding cannot establish a current pass.
+  const gates=hash(body)!==digest?[]:a.gates.filter(g=>g.revision===revision && g.digest===digest && g.input===fingerprint)
+    .map(({id,result,version,input})=>({id,result,version,input,revision,digest}));
+  return {step,digest,body,revision,attempt,gates};
+}
+
 export function packet(t:Task,b:Binding,tools:string[],skills:string[],gates:string[]=[],diff?:string){
   const step=t.steps[t.index];
   ensure(t.folder && producer[step]===b.roleId && t.bindings.some(x=>x.agentInstanceId===b.agentInstanceId &&
@@ -164,10 +180,12 @@ export function packet(t:Task,b:Binding,tools:string[],skills:string[],gates:str
     evaluation:["brief","qa"],requirements:["brief"],brief:["research"]};
   const inputs=t.artifacts.filter(a=>required[step]?.includes(a.step));
   const content=JSON.stringify({task:t.id,run:t.runId,step,attempt:t.attempt,role:b.roleId,goal:t.goal,criteria:t.criteria,candidate:t.candidate,
-    constraints:t.constraints,gates,diff,tools,skills,folder:t.folder,inputs:inputs.map(({step,digest,body,revision,attempt})=>({step,digest,body,revision,attempt})),
+    constraints:t.constraints,gates,diff,tools,skills,folder:t.folder,inputs:inputs.map(a=>handoff(t,a)),
     decisions:t.questions.filter(q=>q.answer && !q.obsolete).map(q=>[q.text,q.answer!.value]),feedback:t.feedback,
     ...(step==="brief" && {verification:"Team runs the packaged QG-PRODUCT-BRIEF-STRUCTURE check after submission. Do not look for quality-gates files in the workspace or ask the owner for a path or a verifier. Submit the brief for checking. Never claim a pass before machine evidence."}),
-    response:(step==="review"?"Start with a single verdict line APPROVE, APPROVE WITH FINDINGS or REQUEST CHANGES. ":step==="qa"?"End with ## Exit criteria followed by one line EXIT CRITERIA MET or NOT MET. ":"")+"Return the exact document alone or JSON {artifact: markdown, message: conversationalText}. Keep conversational prefixes such as [PERSONAL] outside artifact. For clarification return JSON {question, options, consequences, recommendation, personal}. Use personal=true when human approval is required. Group related clarifications in {questions: [...]} with at most eight entries."});
+    ...(step!=="brief" && {verification:(gates.length?"Team runs "+gates.join(", ")+" after submission. ":"")+
+      "Use recorded input gates for their exact revision and digest only. Approval is not a pass. Do not ask the owner for gate paths or repeat verification. Missing evidence is unknown."}),
+    response:(step==="review"?"Start with a single verdict line APPROVE, APPROVE WITH FINDINGS or REQUEST CHANGES. ":step==="qa"?"End with ## Exit criteria followed by one line EXIT CRITERIA MET or NOT MET. ":"")+"Return the exact document alone or JSON {artifact: markdown, message: conversationalText}. Keep conversational prefixes such as [PERSONAL] outside artifact. For clarification return JSON {question, options, consequences, recommendation, personal}. Use string options and a nonempty consequences string. Do not prefix JSON. Use personal=true when human approval is required. Group related clarifications in {questions: [...]} with at most eight entries."});
   checkContent(content);
   return content;
 }
@@ -178,7 +196,7 @@ export function ask(p:Project,t:Task,author:string,details:Ask,personal=false){
   const step=t.steps[t.index];
   const q:Question={...details,author,step,id:randomUUID(),revision:t.version+1,personal,created:Date.now()};
   t.questions.push(q);
-  const blocked=t.mode==="AUTONOMOUS" && (personal || !delegated(t,q));
+  const blocked=t.mode==="AUTONOMOUS" && t.questions.some(x=>!x.obsolete && !x.answer && x.step===step && !delegated(t,x));
   if(blocked) t.reason="Personal decision or delegation required";
   event(p,t,author,"question",blocked?"BLOCKED":"WAITING_FOR_HUMAN");
   return q;
@@ -212,9 +230,8 @@ export function decide(p:Project,t:Task,id:string,revision:number,actor:{kind:"p
   t.request=undefined;
   const pending=t.questions.filter(x=>!x.obsolete && !x.answer && x.step===q.step);
   if(pending.length){
-    const next=pending.at(-1)!;
     t.questions=[...t.questions.filter(x=>!pending.includes(x)),...pending];
-    const blocked=t.mode==="AUTONOMOUS" && !delegated(t,next);
+    const blocked=t.mode==="AUTONOMOUS" && pending.some(x=>!delegated(t,x));
     if(blocked) t.reason="Personal decision or delegation required";
     event(p,t,q.answer.author,"answer",blocked?"BLOCKED":"WAITING_FOR_HUMAN");
     for(const entry of pending) entry.revision=t.version;

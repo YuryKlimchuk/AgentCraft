@@ -13,9 +13,18 @@ owner involvement and available model costs. The pilot ends at evaluation.
 It excludes publishing a pull request, merging and production deployment.
 See the [acceptance criteria](tests.md#full-cycle-pilot).
 
-## Planned fixes from the 1.1.4 pilot
+## Fixes from the 1.1.4 pilot
 
-These are release targets. Implementation and verification are pending.
+The first development increment implements the question and evidence
+fixes below, separate dialog headers and task state labels. The chat
+card explains when the runner blocks development. Further runner
+diagnostics and the joint pilot remain pending. See [check results](tests.md).
+
+The journal records the document revision and digest on new structural
+checks. Handoffs omit logs and results that lack this binding, including
+older entries. A malformed clarification blocks the task and records
+the invalid field without recording the rejected answer in metrics.
+No automatic correction request is sent.
 
 - **BUG-01 · Questions treated as documents.** Recognize the Architect's
   question group with a leading `[PERSONAL]` marker and the QA Planner's

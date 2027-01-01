@@ -158,8 +158,10 @@ function difference(old:string,body:string){
 function Document({title,body}:{title:string;body:string}){
   const ref=useRef<HTMLDialogElement>(null);
   return <><button style={button} type="button" onClick={()=>ref.current?.showModal()}>{title}</button>
-    <dialog style={{...panel,width:"min(700px, 94vw)",maxHeight:"85dvh",margin:"auto",background:"Canvas",color:"CanvasText"}} ref={ref} aria-label={title}><button type="button" style={{...button,position:"sticky",top:0,background:"Canvas"}}
-      onClick={()=>ref.current?.close()}>Закрыть</button><pre style={text}>{body}</pre></dialog></>;
+    <dialog style={{...panel,width:"min(700px, 94vw)",maxHeight:"85dvh",overflow:"hidden",margin:"auto",background:"Canvas",color:"CanvasText"}} ref={ref} aria-label={title}>
+      <header style={{textAlign:"right"}}><button type="button" style={button} onClick={()=>ref.current?.close()}>Закрыть</button></header>
+      <pre data-scroll-body="" tabIndex={0} style={{...text,margin:0,maxHeight:"calc(85dvh - 78px)",overflow:"auto",overscrollBehavior:"contain"}}>{body}</pre>
+    </dialog></>;
 }
 function Evidence({rows}:{rows:Artifact[]}){
   return <details><summary style={{padding:"7px 0",cursor:"pointer"}}>История проверок ({rows.length})</summary>
@@ -178,11 +180,14 @@ function Progress({card,send}:Props){
   const current=q && !q.answer && !q.obsolete && q.revision===t.version && q.step===step &&
     ["WAITING_FOR_HUMAN","BLOCKED"].includes(t.status);
   const role=roleNames[step];
+  const needsRunner=t.status==="BLOCKED" && t.runnerBlocked && step==="implementation";
+  const status={QUEUED:"В очереди",PREPARING:"Подготовка",RUNNING:"В работе",VERIFYING:"Проверка",
+    REWORK:"На доработке",WAITING_FOR_HUMAN:"Ожидает решения",PAUSED:"Пауза",DONE:"Завершено",
+    CANCELLED:"Отменено",BLOCKED:needsRunner?"Разработка не началась":"Заблокировано"}[t.status];
   const brief=t.artifacts.find(x=>x.step==="brief");
   return <>
-    <small>AgentCraft · {t.id.slice(0,8)} · {t.mode} · {card.report?"Итог":"Задача запущена"}</small>
-    <div role="status"><strong>{t.index+1}/{t.steps.length} · {role} · {current?names[step]:t.status==="PAUSED"?"Пауза":
-      card.report?t.status:t.status==="BLOCKED"?"Приостановлено":"Готовит "+names[step]}</strong> · попытка {t.attempt}</div>
+    <small>AgentCraft · {t.id.slice(0,8)} · {t.mode} · {status}</small>
+    <div role="status"><strong>{t.index+1}/{t.steps.length} · {role} · {t.status==="RUNNING"?"Готовит "+names[step]:names[step]}</strong> · попытка {t.attempt}</div>
     {["QUEUED","RUNNING"].includes(t.status) && q?.answer && q.step===step && !q.obsolete &&
       <div role="status">Ответы сохранены. Работа продолжается.</div>}
     {step==="requirements" && brief && <p style={{margin:"6px 0"}}>Product Brief · версия {brief.attempt} → Analyst</p>}
@@ -190,7 +195,7 @@ function Progress({card,send}:Props){
       <p>Лимит автоматических исправлений остановил вашу доработку. Замечание сохранено.</p>
       <p style={text}>{t.feedback}</p>
       <button type="button" style={primary} onClick={()=>send({action:"resume",task:t.id,question:card.recovery,digest:q?.digest})}>Продолжить доработку</button>
-    </div>:t.status==="BLOCKED" && t.reason && <p style={{margin:"6px 0"}}>{t.reason}</p>}
+    </div>:t.status==="BLOCKED" && t.reason && <p style={{margin:"6px 0"}}>{needsRunner?"Настройте среду запуска проверок проекта и нажмите «Проверить runner».":t.reason}</p>}
     {current && q && <Questions key={step} card={card} send={send}/>}
     {(old.length>0 || a) && <Evidence rows={[...old,...a?[a]:[]]}/>}
     <details><summary style={{padding:"7px 0",cursor:"pointer"}}>Ход работы и решения</summary>
@@ -201,7 +206,7 @@ function Progress({card,send}:Props){
     </details>
     {card.report?<details><summary style={{padding:"7px 0",cursor:"pointer"}}>Итоговый отчёт</summary><p style={{margin:"6px 0"}}>{card.report.state} · {card.report.criteria}</p>
       <p style={{margin:"6px 0"}}>{card.report.risks.join(" · ")}</p><p style={{margin:"6px 0"}}>{card.report.next}</p></details>:<>
-      {t.runnerBlocked && <button style={button} type="button" onClick={()=>send({action:"recheck",task:t.id})}>Проверить runner</button>}
+      {needsRunner && <button style={button} type="button" onClick={()=>send({action:"recheck",task:t.id})}>Проверить runner</button>}
       {t.delegation && <button style={button} type="button" onClick={()=>send({action:"revoke",task:t.id})}>Отозвать полномочия</button>}
       <button style={button} type="button" onClick={()=>send({action:t.status==="PAUSED"?"resume":"pause",task:t.id})}>{t.status==="PAUSED"?"Продолжить":"Пауза"}</button>
       {(!current || q?.author!=="gate") && <button style={button} type="button" onClick={()=>send({action:"cancel",task:t.id})}>Остановить</button>}

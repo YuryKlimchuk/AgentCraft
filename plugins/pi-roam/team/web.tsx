@@ -201,9 +201,13 @@ function Panel({session,close,count}:{session:SessionId;close:()=>void;count:(n:
   }
   const managed=view?.managed || active && !["DONE","CANCELLED"].includes(active.status);
   const buttonStyle={minHeight:44,maxWidth:"100%",padding:"6px 12px",margin:"3px 4px 3px 0",borderRadius:8,whiteSpace:"normal" as const};
-  return <dialog className="agentcraft" ref={dialog} onClose={close} style={{width:"min(760px,90vw)",maxHeight:"85vh",overflow:"auto",boxSizing:"border-box",overflowWrap:"anywhere",padding:16,borderRadius:12}}>
-    <button style={{float:"right",minHeight:44}} onClick={()=>dialog.current?.close()}>Close</button>
-    <h2 style={{margin:0}}>AgentCraft Team</h2>
+  return <dialog className="agentcraft" ref={dialog} onClose={close} style={{width:"min(760px,90vw)",maxHeight:"85dvh",overflow:"hidden",boxSizing:"border-box",overflowWrap:"anywhere",padding:16,borderRadius:12}}>
+    <div style={{display:"flex",flexDirection:"column",maxHeight:"calc(85dvh - 38px)"}}>
+    <header style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}>
+      <h2 style={{margin:0}}>AgentCraft Team</h2>
+      <button style={{minHeight:44}} onClick={()=>dialog.current?.close()}>Close</button>
+    </header>
+    <div data-scroll-body="" style={{overflow:"auto",overscrollBehavior:"contain"}}>
     <p>1.1.4 · {view?"My Team ("+members.length+")":"Manage team"}</p>
     {members.length>0 && <p>{members.map(m=>m.roleId+" · "+m.phase).join(" / ")}</p>}
     {!api && <p>{ref.kind==="loading"?"Connecting…":"Session editor access required."}</p>}
@@ -338,6 +342,7 @@ function Panel({session,close,count}:{session:SessionId;close:()=>void;count:(n:
         </article>)}
       </>}
     </fieldset>}
+    </div></div>
   </dialog>;
 }
 export default defineFacet((_host,self)=>{

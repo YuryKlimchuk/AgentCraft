@@ -1,7 +1,8 @@
 # Team 1.2.0 · Verification record
 
-2027-01-02 · Planning baseline. No 1.2.0 candidate has been built,
-installed or tested. The joint pilot has not started.
+2027-01-02 · Development checks are underway. The disposable builds
+still use the previous manifest version. No 1.2.0 candidate has been
+installed in the owner's session. The joint pilot has not started.
 
 ## Recorded runs
 
@@ -9,6 +10,33 @@ installed or tested. The joint pilot has not started.
   backlog review instructions. `bash tests/run.sh` passed on macOS with
   132 asset checks, 241 validator tests and 252 setup checks. Documentation
   only. No runtime journal changes. These counts do not verify 1.2.0 features.
+
+- 2027-01-02 · First increment on `release/1.2.0` from `9972bec`.
+  Plugin diff fingerprint `573d6ef07cb05f83ab9ba8c73de9516d1ebd709d`
+  from `git diff -- plugins/pi-roam | git hash-object --stdin` before staging.
+  macOS, Node 26.15.1, Pi Roam 1.12.0. Disposable tests use scripted responses.
+  - A01 · `bash tests/run.sh` passed 132 asset checks, 241 validator
+    tests and 252 setup checks. No failures.
+  - A02 · `npm run check` passed type checking, plugin and CLI validation,
+    61 unit tests and 4 package tests. Local package checks reported
+    `EMFILE` for configuration watchers. Check isolated watcher results
+    separately before relying on live reload.
+  - A03, A25, A29 · Four new regression tests failed on the baseline and
+    passed after the fixes. Architect and QA Planner questions survived
+    journal reload with human approval required and unchanged return
+    counts. Metrics on and off preserved the same audit semantics.
+    Invalid groups produced a field-specific block. Stale and unbound
+    checks were omitted. The ten-worktree fixture also confirmed that a
+    Developer question creates no commit intent before the owner's reply.
+    Existing invalid brief checks still triggered rework.
+  - A26, A27 · Initial disposable runs of `bash scripts/run-roam-integration.sh`
+    and its `--ui` mode passed 59 overlapping package and unit tests, four
+    watcher cycles, 15 server tests and 5 Chrome scenarios. The browser
+    checked the separate Close controls in Manage Team, document and
+    revision views. The final rerun after parser and fixture changes
+    passed with the same counts. All 29 isolated watchers closed with
+    zero errors. A separate `npm run team:build` in a temporary directory
+    packaged 7 roles and 36 skills.
 
 For each run append the date, check IDs, source revision or build, environment,
 command or action, outcome and evidence. Record failures and blockers with
@@ -20,9 +48,9 @@ separately from individual test assertions.
 
 | ID | Area | Expected evidence | Candidate result |
 |---|---|---|---|
-| A01 | Repository | Run the asset, validator and setup suites on the candidate revision. | Not run |
-| A02 | Plugin | Run type checking, plugin validation, unit and package tests. Report overlapping runs separately. | Not run |
-| A03 | Project journal | Replay successful and failed steps, a clarification, a blocked step and restart. Reconstruct the sequence by task, role and attempt. Check reasons, timestamps, gate results, owner input and no duplicate events. Compare metrics on and off, missing usage and legacy journal reads. | Not run |
+| A01 | Repository | Run the asset, validator and setup suites on the candidate revision. | Passed · first increment |
+| A02 | Plugin | Run type checking, plugin validation, unit and package tests. Report overlapping runs separately. | Passed with watcher warning |
+| A03 | Project journal | Replay successful and failed steps, a clarification, a blocked step and restart. Reconstruct the sequence by task, role and attempt. Check reasons, timestamps, gate results, owner input and no duplicate events. Compare metrics on and off, missing usage and legacy journal reads. | Partial · clarification replay |
 | A04 | Team profiles | Use two configured test providers. Pick models and supported thinking levels without typing IDs. Reopen two projects sharing a profile and verify an override affects only one. Remove a model and verify no silent substitution. | Not run |
 | A05 | Provider outage | Simulate failure. Assert zero backup requests after failure and after manual profile selection. Explicit retry must resume the interrupted step once. Check uncertain delivery, duplicate clicks, a role added later, manual restoration and the unaffected second project. | Not run |
 | A06 | Full cycle | Request planning and development together. Verify the initial scope preview, required approvals and runner checks before Developer dispatch. | Not run |
@@ -44,11 +72,11 @@ separately from individual test assertions.
 | A22 | Owner-prepared project | Verify an empty disposable repository blocks implementation without creating files, branches or commits. Prepare the prerequisites outside AgentCraft. Recheck twice and verify no changes to files or history and no duplicate Developer dispatch. | Not run |
 | A23 | Runner diagnostics | Follow the guide in a disposable project. Check missing policy, changed verifier and incorrect Git base separately. Verify each message identifies the cause and next action, then correct the setup and recheck successfully. | Not run |
 | A24 | Implementation | Reject a changed verifier, stale approval, unexpected branch or edit outside allowed paths. Deliver one authorized change with build, test, style and diff evidence. Inject a failing check and verify that it blocks progress. | Not run |
-| A25 | Handoffs | Replay the Architect prefix and QA Planner array from 1.1.4. Expect one clarification each, zero document retries and no model call to classify either. Verify each prior result belongs to the exact input revision. | Not run |
-| A26 | Disposable SDK and server | Use scripted responses and isolated storage. Reopen a blocked 1.1.4 fixture. Verify no automatic dispatch, reject duplicate confirmations and check isolation from a second project. | Not run |
-| A27 | Browser | Check desktop and narrow layouts. Scroll all three dialogs to the end and close each without hiding text. Distinguish planning complete, missing setup, awaiting authorization and active development. | Not run |
+| A25 | Handoffs | Replay the Architect prefix and QA Planner array from 1.1.4. Expect one clarification each, zero document retries and no model call to classify either. Verify each prior result belongs to the exact input revision. | Passed · first increment |
+| A26 | Disposable SDK and server | Use scripted responses and isolated storage. Reopen a blocked 1.1.4 fixture. Verify no automatic dispatch, reject duplicate confirmations and check isolation from a second project. | Partial · legacy pilot fixture pending |
+| A27 | Browser | Check desktop and narrow layouts. Scroll all three dialogs to the end and close each without hiding text. Distinguish planning complete, missing setup, awaiting authorization and active development. | Partial · dialogs passed, status matrix pending |
 | A28 | Workflow diagram | Compare the card and expanded diagram with journal fixtures for short and long workflows. Select steps on desktop and a narrow viewport. Verify that blocked and waiting states remain distinct, opening details triggers no model call and refresh preserves the correct progress. | Not run |
-| A29 | Retry accounting | Assert unchanged retry counts for clarifications and a single return for an actual invalid document. Missing or mismatched evidence must never appear as a pass. | Not run |
+| A29 | Retry accounting | Assert unchanged retry counts for clarifications and a single return for an actual invalid document. Missing or mismatched evidence must never appear as a pass. | Passed · first increment |
 | A30 | Installation | Upgrade an isolated 1.1.4 profile, verify the loaded package version, preserved history and lack of unintended dispatch. Record the actual pilot installation separately. | Not run |
 
 ## Joint pilot after implementation
