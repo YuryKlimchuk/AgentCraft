@@ -66,17 +66,37 @@ export function receive(p:Project,t:Task,b:Binding,version:number,body:string,ru
   t.request=undefined;
   let message;
   try{message=JSON.parse(body)}catch{/* Ordinary Markdown. */}
+  if(Array.isArray(message?.questions)){
+    const group=message.questions;
+    if(!group.length || group.length>8 || !group.every((x:Record<string,unknown>)=>
+      typeof x?.question==="string" && x.question.trim() && typeof x.consequences==="string" && x.consequences.trim() &&
+      Array.isArray(x.options) && x.options.length && x.options.length<=16 &&
+      x.options.every((v:unknown)=>typeof v==="string" && v.trim() && v.length<=1000)))
+      return rework(p,t,"Return one to eight complete questions with options and consequences.");
+    for(const x of group){
+      t.status="RUNNING";
+      ask(p,t,b.conversationId,{text:x.question,options:x.options,consequences:x.consequences,
+        recommendation:typeof x.recommendation==="string"?x.recommendation:undefined},x.personal!==undefined && x.personal!==false);
+    }
+    for(const q of t.questions.slice(-group.length)) q.revision=t.version;
+    return;
+  }
   if(typeof message?.question==="string" && Array.isArray(message.options) && typeof message.consequences==="string"){
     ask(p,t,b.conversationId,{text:message.question,options:message.options,consequences:message.consequences,
       recommendation:typeof message.recommendation==="string"?message.recommendation:undefined},message.personal!==undefined && message.personal!==false);
     return;
   }
+  if(typeof message?.artifact==="string"){
+    ensure(message.artifact.trim(),"Empty artifact");
+    body=message.artifact;
+  }
+  t.feedback=undefined;t.reason=undefined;
   event(p,t,b.conversationId,"finish","VERIFYING");
   const artifact=(key:string)=>t.artifacts.findLast(a=>a.step===key)?.body;
   const inputs=[...step==="design" || step==="test-plan"?[artifact("requirements")!]:step==="qa"?[artifact("test-plan")!]:[],
     body,...step==="test-plan" && artifact("brief")?[artifact("brief")!]:[]];
   const gates=step==="implementation" && runner?runner.verify():gateIds(step).map(id=>runGate(id,inputs,{definitions:source}));
-  const result={step,candidate:runner?.candidate,verdict:verdict(step,body,gates[0]?.counts),
+  const result={step,attempt:t.attempt,candidate:runner?.candidate,verdict:verdict(step,body,gates[0]?.counts),
     plan:t.artifacts.findLast(a=>a.step==="test-plan")?.digest,
     evidence:hash(JSON.stringify(t.artifacts.flatMap(a=>a.gates))),author:b,body,digest:hash(body),revision:t.version,inputs:t.artifacts.map(a=>a.digest),gates};
   t.artifacts.push(result);
@@ -112,7 +132,25 @@ export function receive(p:Project,t:Task,b:Binding,version:number,body:string,ru
     return event(p,t,"worker","handoff","BLOCKED");
   }
   if(t.index===t.steps.length-1 || ["brief","requirements","design","test-plan"].includes(step)){
-    ask(p,t,"gate",{text:"Approve "+step+" "+result.digest+"?",options:["Approve","Rework","Stop"],
+    const q=ask(p,t,"gate",{text:"Approve "+step+" "+result.digest+"?",options:["Approve","Rework","Stop"],
       consequences:"Approval advances the current revision."},true);
+    q.digest=result.digest;q.artifactRevision=result.revision;
   }else{t.index++;t.attempt=1;event(p,t,"worker","advance","QUEUED")}
+}
+
+// Rebuild the input identity from the journal, never from a model verdict.
+export function approvable(t:Task,source=definitions){
+  const q=t.questions.at(-1),a=t.artifacts.at(-1);
+  if(!q || q.author!=="gate" || q.answer || q.obsolete || q.revision!==t.version ||
+    !a || q.step!==t.steps[t.index] || a.step!==q.step || a.attempt!==t.attempt ||
+    q.artifactRevision!==a.revision || a.digest!==q.digest || hash(a.body)!==a.digest) return false;
+  const prior=t.artifacts.slice(0,-1);
+  if(JSON.stringify(a.inputs)!==JSON.stringify(prior.map(x=>hash(x.body))) ||
+    a.evidence!==hash(JSON.stringify(prior.flatMap(x=>x.gates)))) return false;
+  const artifact=(key:string)=>prior.findLast(x=>x.step===key)?.body;
+  const inputs=[...["design","test-plan"].includes(a.step)?[artifact("requirements")]:a.step==="qa"?[artifact("test-plan")]:[],
+    a.body,...a.step==="test-plan" && artifact("brief")?[artifact("brief")]:[]];
+  const ids=gateIds(a.step);
+  return ids.length===a.gates.length && ids.every(id=>a.gates.some(g=>g.id===id && g.mandatory && g.result==="PASS" &&
+    g.code===0 && source[id] && g.version===hash(source[id]) && g.input===hash(JSON.stringify([null,null,...inputs]))));
 }

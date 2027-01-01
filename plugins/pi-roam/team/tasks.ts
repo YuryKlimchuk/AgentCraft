@@ -4,13 +4,13 @@ import {repository,verifyCandidate} from "./repository.ts";
 import {homedir} from "node:os";
 import {ensure,type Definition,type Instance} from "./domain.ts";
 import {checkContent,control,decide,delegated,enqueue,event,journal,next,packet,producer,type GateAction,type Input,type Mode,type Flow,type Binding} from "./execution.ts";
-import {gateIds,receive} from "./gates.ts";
+import {approvable,gateIds,receive} from "./gates.ts";
 import type {manager} from "./roam.ts";
 import type {PiRoamPrincipal} from "@earendil-works/pi-roam/v1";
 
 type Ops=Awaited<ReturnType<ReturnType<typeof manager>["access"]>>;
 type Snapshot={problem?:string;teamId?:string;members:(Instance & {usage?:import("./execution.ts").Measurement;problem?:string;retryKey?:string;result?:string;run?:string})[]};
-export type Command={action:"start"|"inspect"|"advance"|"pause"|"resume"|"cancel"|"answer"|"recheck"|"revoke"|"recommend";
+export type Command={draftId?:string;digest?:string;projectId?:string;action:"card"|"dismiss"|"start"|"inspect"|"advance"|"pause"|"resume"|"cancel"|"answer"|"recheck"|"revoke"|"recommend";
   version:number;product?:boolean;checklist?:boolean;metrics?:boolean;delegation?:Input["delegation"];task?:string;goal?:string;criteria?:string;mode?:Mode;flow?:Flow;question?:string;gate?:GateAction;answer?:string;grounds?:string};
 export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session:string,roles:Definition[]){
   ensure(person.kind==="person","Person required");
@@ -35,6 +35,25 @@ export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session
     }
     return {folder,diagnostic,configured:!!runner,branch:runner?.repo.branch,base:runner?.repo.base,paths:runner?.repo.paths};
   };
+  if(cmd.projectId!==undefined) ensure(cmd.projectId===projectId,"Project changed");
+  if(cmd.action==="card"){
+    const meta=await ops.chat();
+    if(p && (p.session!==session || p.owner!==person.person))
+      return JSON.stringify({main:meta.main,unavailable:true});
+    const task=p?.tasks.at(-1);
+    const proposal=meta.proposal?.id && !p?.tasks.some(t=>t.draftId===meta.proposal.id)?meta.proposal:undefined;
+    const manual=meta.members.some(id=>!task?.bindings.some(b=>b.agentInstanceId===id));
+    const active=task && !["CANCELLED","DONE"].includes(task.status);
+    return JSON.stringify({main:meta.main,projectId,revision:p?.revision??0,task,manual,native:meta.native,
+      proposal:!active?proposal:undefined,capability:proposal && !active?capability():undefined,
+      suggestion:meta.suggestion,canApprove:task && approvable(task),
+      report:p && task && !active?completion(p,task):undefined});
+  }
+  if(cmd.action==="dismiss"){
+    ensure(!p || p.owner===person.person && p.session===session,"Execution owner required");
+    await ops.dismiss(cmd.draftId??"");
+    return "{}";
+  }
   if(!p) return JSON.stringify({projectId,capability:capability()});
   ensure(p.owner===person.person,"Execution owner required");
   if(p.session!==session) return JSON.stringify({projectId,openSession:p.session});
@@ -42,7 +61,7 @@ export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session
     ensure(ops.project()===projectId,"Project changed");
     store.save(p);
   };
-  const output=()=>JSON.stringify({...p,capability:capability(),reports:p.tasks.map(t=>completion(p,t))});
+  const output=()=>JSON.stringify({...p,canApprove:p.tasks.length>0 && approvable(p.tasks.at(-1)!),capability:capability(),reports:p.tasks.map(t=>completion(p,t))});
   if(cmd.action==="inspect") return output();
   ensure(p.revision===cmd.version || (cmd.version===0 && p.revision===1 && !p.tasks.length),"Refresh execution");
   const status=async(measure?:number):Promise<Snapshot>=>{
@@ -51,6 +70,7 @@ export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session
     return snapshot;
   };
   if(cmd.action==="start"){
+    if(cmd.draftId) ensure((await ops.chat()).proposal?.id===cmd.draftId && !p.tasks.some(t=>t.draftId===cmd.draftId),"Draft expired");
     const current=await status();
     const previous=p.tasks.at(-1);
     const members=current.members.filter(m=>m.phase!=="archived");
@@ -66,7 +86,7 @@ export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session
       constraints:"No publication. No credentials.",dependencies:[]}],cmd.mode??"SUPERVISED");
     ensure(folder,"Missing session folder");
     await ops.validateStart([...new Set(created.steps.map(step=>producer[step]))].map(roleId=>({roleId})),current.teamId??"");
-    created.folder=folder;
+    created.folder=folder;created.draftId=cmd.draftId;
     if(members.length) created.retiring=current.teamId;
     if(runner && created.steps.includes("implementation")){
       try{repository(runner.repo).ready();created.runnerDigest=runner.digest}
@@ -85,6 +105,7 @@ export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session
   ensure(task,"Missing task");
   if(cmd.action==="recommend"){
     const q=task.questions.at(-1);
+    ensure(task.questions.filter(x=>!x.answer && !x.obsolete).length===1,"Select one question before requesting advice");
     ensure(task.mode==="SUPERVISED" && task.status==="WAITING_FOR_HUMAN" && q && q.id===cmd.question &&
       q.author!=="gate" && !q.answer && !q.advice && !q.advising && q.revision===task.version,"No current clarification");
     q.advising=true;
@@ -98,7 +119,7 @@ export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session
     const q=task.questions.at(-1);
     if(q && !q.answer){q.consulting=false;task.reason="Delegation revoked"}
     event(p,task,p.owner,"revoked",q && !q.answer?"BLOCKED":task.status);
-    if(q && !q.answer) q.revision=task.version;
+    for(const open of task.questions) if(!open.answer && !open.obsolete) open.revision=task.version;
     save();return output();
   }
   if(cmd.action==="recheck"){
@@ -115,6 +136,11 @@ export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session
   }
   if(cmd.action==="answer"){
     ensure(!task.questions.at(-1)?.consulting,"Main decision in progress");
+    if(cmd.gate){
+      const q=task.questions.at(-1);
+      ensure(q?.digest && q.digest===cmd.digest && q.artifactRevision===task.artifacts.at(-1)?.revision,"Document changed");
+      if(cmd.gate==="Approve") ensure(approvable(task),"Current gate evidence required");
+    }
     if(task.candidate && cmd.gate==="Approve"){
       ensure(runner && runner.digest===task.runnerDigest,"Runner changed");
       repository(runner.repo).verify(task.candidate);
@@ -233,7 +259,9 @@ export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session
         if(record) record.usage??=m.usage;
       }
       let verification;
-      if(runner && ["implementation","review","qa"].includes(step) && !m.result.trimStart().startsWith("{")){
+      let artifact=false;
+      try{artifact=typeof JSON.parse(m.result)?.artifact==="string"}catch{/* Plain document. */}
+      if(runner && ["implementation","review","qa"].includes(step) && (artifact || !m.result.trimStart().startsWith("{"))){
         const {repo,verifier}=runner;
         ensure(repo.folder===task.folder,"Runner folder mismatch");
         const local=repository(repo);

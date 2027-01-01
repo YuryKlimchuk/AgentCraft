@@ -1,0 +1,252 @@
+import {useEffect,useRef,useState} from "react";
+import type {SessionId} from "@earendil-works/pi-roam/v1";
+import {idOf} from "@earendil-works/pi-roam/v1";
+import {SkillsKind} from "@earendil-works/pi-roam/v1/prompt";
+import {useAction,useHeld,useThing,useThings,useWorkspace} from "@earendil-works/pi-roam/v1/web";
+import type {ComposerButtonProps} from "@earendil-works/pi-roam/v1/web/transcript";
+import type {Task,Flow,Artifact} from "./execution.ts";
+import type {Command} from "./tasks.ts";
+import {Management} from "./plugin.ts";
+
+type Draft={id:string;goal:string;criteria:string;flow:Flow;product:boolean;proposals?:string;questions?:string};
+type Card={main:string;projectId:string;revision:number;task?:Task;proposal?:Draft;manual:boolean;unavailable?:boolean;
+  native:{disabled:boolean;local:boolean;user?:boolean;project?:boolean};
+  capability?:{diagnostic:string;folder:string};canApprove:boolean;
+  suggestion?:{task:string;version:number;question:string;kind:string;comment:string};
+  report?:{state:string;criteria:string;risks:string[];next:string}};
+const names:Record<string,string>={brief:"Product Brief",requirements:"Требования",design:"Архитектура","test-plan":"План тестирования",
+  checklist:"План реализации",implementation:"Разработка",review:"Проверка кода",qa:"Отчёт QA",evaluation:"Оценка результата",
+  discovery:"Анализ документации",research:"Исследование рынка"};
+const roleNames:Record<string,string>={brief:"Product Owner",requirements:"Analyst",design:"Architect",checklist:"Architect",implementation:"Developer",qa:"QA Tester",
+  "test-plan":"QA Planner",review:"Code Reviewer",research:"Product Owner",evaluation:"Product Owner",discovery:"Analyst"};
+const panel={font:"14px/1.4 system-ui",border:"1px solid #87909c88",borderRadius:14,padding:"9px 11px",
+  width:"min(640px, calc(100vw - 32px))",maxWidth:"100%",minWidth:0,boxSizing:"border-box",overflowWrap:"anywhere",
+  whiteSpace:"normal",textAlign:"left",maxHeight:"48dvh",overflow:"auto",overscrollBehavior:"contain"} as const;
+const button={font:"inherit",cursor:"pointer",minHeight:39,padding:"7px 10px",margin:"3px 4px 3px 0",
+  borderRadius:9,color:"inherit",background:"#87909c18",border:"1px solid #87909c88",whiteSpace:"normal",maxWidth:"100%"} as const;
+const primary={...button,background:"#17604d",color:"white"};
+const field={display:"block",width:"100%",font:"16px/1.35 system-ui",padding:7,boxSizing:"border-box",
+  border:"1px solid #87909c",borderRadius:8,background:"transparent",color:"inherit"} as const;
+const text={whiteSpace:"pre-wrap",overflowWrap:"anywhere",font:"14px/1.55 system-ui"} as const;
+export function Chat({where}:ComposerButtonProps){
+  return where.session && where.conversation?<Current key={where.session+":"+where.conversation} session={where.session} conversation={where.conversation}/>:null;
+}
+function Current({session,conversation}:{session:SessionId;conversation:string}){
+  const access=useHeld(Management,{session},[]);
+  const held=access.kind==="ready"?access.held:undefined;
+  const api=held?.can.configure;
+  const read=useAction(held),write=useAction(held);
+  const [card,set]=useState<Card>();
+  const [error,fail]=useState("");
+  const [tick,wake]=useState(0);
+  const serial=useRef(0);
+  useEffect(()=>{
+    if(!api || write.pending) return;
+    let live=true,timer:ReturnType<typeof setTimeout>;
+    async function poll(){
+      const n=++serial.current;
+      const result=await read.run(c=>api!.execution({action:"card",version:0},c));
+      if(!live) return;
+      if(n===serial.current && result.kind==="done") set(JSON.parse(result.value));
+      if(result.kind==="failed") set(undefined);
+      timer=setTimeout(poll,1200);
+    }
+    void poll();
+    return ()=>{live=false;clearTimeout(timer)};
+  },[api,read.run,write.pending,tick]);
+  if(!api || !card || card.main!==conversation || card.unavailable || !card.proposal && !card.task) return null;
+  const send=(cmd:Omit<Command,"version">)=>{
+    serial.current++;fail("");
+    void write.run(c=>api.execution({...cmd,projectId:card.projectId,version:card.revision},c)).then(result=>{
+      if(result.kind==="failed") fail(result.error);
+      wake(n=>n+1);
+    });
+  };
+  return <section className="ac-chat" style={panel} aria-label="AgentCraft" onKeyDown={e=>e.stopPropagation()} onClick={e=>e.stopPropagation()}>
+
+    {error && <p role="alert">{error}</p>}
+    <fieldset disabled={write.pending} style={{padding:0,margin:0,border:0,minWidth:0}}>
+      {card.proposal?<Proposal key={card.proposal.id} session={session} card={card} send={send}/>:
+        card.task && <Progress key={card.task.id} card={card} send={send}/>}
+    </fieldset>
+  </section>;
+}
+type Props={card:Card;send:(cmd:Omit<Command,"version">)=>void};
+function Proposal({session,card,send}:Props & {session:SessionId}){
+  const proposal=card.proposal!;
+  const [draft,edit]=useState(proposal);
+  const [editing,change]=useState(false);
+  const [autonomous,auto]=useState(false);
+  const [rule,setRule]=useState("");
+  const [limit,setLimit]=useState(5);
+  const [steps,setSteps]=useState<string[]>([]);
+  const [excluded,exclude]=useState("");
+  const [confirm,ask]=useState(false);
+  const workspace=useWorkspace(session,["info"]);
+  const list=useThings(session,{kind:SkillsKind,from:"here"});
+  const row=list.kind==="ready"?list.rows[0]:undefined;
+  const skill=useThing(SkillsKind,session,row?idOf(SkillsKind,row):undefined,["user","project"]);
+  const update=useAction();
+  const native=card.native;
+  const scope=draft.flow==="market-research"?["research"]:draft.flow==="documentation-only"?["discovery"]:
+    [...draft.product?["brief","evaluation"]:[],"requirements","design","test-plan","implementation","review","qa"];
+  const allowed=steps.filter(step=>scope.includes(step));
+  return <>
+    <strong>AgentCraft · Черновик · {draft.flow}{draft.product?" · Product Brief":""}</strong>
+    <p style={{margin:"6px 0"}}>{draft.goal}</p>
+    <details><summary style={{padding:"7px 0",cursor:"pointer"}}>Цель и критерии</summary>{draft.criteria}</details>
+    {draft.proposals && <p style={{margin:"6px 0"}}>Предложено · {draft.proposals}</p>}
+    {draft.questions && <p style={{margin:"6px 0"}}>Открытые вопросы · {draft.questions}</p>}
+    {editing && <>
+      <label style={{display:"block",margin:"5px 0"}}>Цель<textarea style={field} value={draft.goal} onChange={e=>edit({...draft,goal:e.target.value})}/></label>
+      <label style={{display:"block",margin:"5px 0"}}>Критерии для запуска<textarea style={field} value={draft.criteria} onChange={e=>edit({...draft,criteria:e.target.value})}/></label>
+      <label style={{display:"block",margin:"5px 0"}}>Сценарий<select style={button} value={draft.flow} onChange={e=>edit({...draft,flow:e.target.value as Flow,product:e.target.value==="feature"})}>
+        {["feature","bug-fix","documentation-only","market-research"].map(f=><option key={f}>{f}</option>)}</select></label>
+      {draft.flow==="feature" && <label style={{display:"block",margin:"5px 0"}}><input type="checkbox" checked={draft.product} onChange={e=>edit({...draft,product:e.target.checked})}/>Product Brief</label>}
+    </>}
+    {["feature","bug-fix"].includes(draft.flow)?<p style={{margin:"6px 0"}}>{card.capability?.diagnostic.startsWith("Local verifier")?
+      "Локальная разработка · "+card.capability.folder:"Дойдём до плана тестирования. Для разработки потребуется runner."}</p>:
+      <p style={{margin:"6px 0"}}>После исследования или анализа потребуется участие человека.</p>}
+    <select style={button} aria-label="Режим" value={autonomous?"AUTONOMOUS":"SUPERVISED"} onChange={e=>auto(e.target.value==="AUTONOMOUS")}>
+      <option>SUPERVISED</option><option>AUTONOMOUS</option></select>
+    {autonomous && <div>
+      <p style={{margin:"6px 0"}}>Разрешить уточнения на выбранных этапах. Личные согласования остаются за вами.</p>
+      {scope.map(step=><label key={step}><input type="checkbox" checked={allowed.includes(step)}
+        onChange={e=>setSteps(e.target.checked?[...steps,step]:steps.filter(x=>x!==step))}/>{names[step]}</label>)}
+      <label style={{display:"block",margin:"5px 0"}}>Правило<textarea style={field} value={rule} onChange={e=>setRule(e.target.value)}/></label>
+      <label style={{display:"block",margin:"5px 0"}}>Только для человека, по одному варианту на строку<textarea style={field} value={excluded} onChange={e=>exclude(e.target.value)}/></label>
+      <label style={{display:"block",margin:"5px 0"}}>Лимит<input style={field} type="number" min={1} max={50} value={limit} onChange={e=>setLimit(Number(e.target.value))}/></label>
+    </div>}
+    {card.manual?<p style={{margin:"6px 0"}}>В сессии есть ручная команда. Сохраните её и откройте чистую сессию проекта.</p>:!native.disabled && <div>
+      <p style={{margin:"6px 0"}}>Нужно отключить Home и Project Skills только в этой сессии, включая основной чат. Восстановление вручную. Источник · {native.local?"локальный":"унаследованный"}</p>
+      {update.error && <p role="alert">{update.error}</p>}
+      <button style={button} type="button" disabled={update.pending || list.kind!=="ready"} onClick={()=>{
+        if(!confirm){ask(true);return}
+        void update.run(async c=>{
+          const input={user:false,project:false};
+          if(!row && !native.local && workspace.kind==="ready" && workspace.held.can.make)
+            return void await workspace.held.can.make.makeThing({kind:SkillsKind.name,name:"Skills",input},c);
+          if(!native.local || skill.kind!=="ready" || !skill.held.can.edit ||
+            native.user!==skill.held.data.user || native.project!==skill.held.data.project) throw Error("Проверьте настройки сессии");
+          await skill.held.can.edit.set(input,c);
+        });
+      }}>{confirm?"Подтвердить отключение":"Настроить Skills"}</button>
+    </div>}
+    <div><button style={primary} type="button" disabled={!draft.goal.trim() || !draft.criteria.trim() || card.manual || !native.disabled ||
+      autonomous && (!allowed.length || !rule.trim() || !Number.isInteger(limit) || limit<1 || limit>50)}
+      onClick={()=>send({action:"start",draftId:draft.id,flow:draft.flow,product:draft.product,goal:draft.goal,criteria:draft.criteria,
+        mode:autonomous?"AUTONOMOUS":"SUPERVISED",...autonomous && {delegation:{steps:allowed,limit,grounds:rule,excluded:excluded.split("\n").filter(x=>x.trim())}}})}>Запустить</button>
+    <button style={button} type="button" onClick={()=>change(!editing)}>{editing?"Готово":"Изменить"}</button>
+    <button style={button} type="button" onClick={()=>send({action:"dismiss",draftId:draft.id})}>Отменить черновик</button></div>
+  </>;
+}
+function difference(old:string,body:string){
+  const before=old.split("\n"),after=body.split("\n");
+  const missing=(lines:string[],other:string[])=>{
+    const counts=new Map<string,number>();
+    for(const s of other) counts.set(s,(counts.get(s)??0)+1);
+    return lines.filter(s=>{
+      const n=counts.get(s)??0;
+      if(n) counts.set(s,n-1);
+      return !n;
+    });
+  };
+  return [...missing(before,after).map(s=>"− "+s),...missing(after,before).map(s=>"+ "+s)].join("\n") ||
+    (old===body?"Без изменений":"Изменён порядок строк");
+}
+function Document({title,body}:{title:string;body:string}){
+  const ref=useRef<HTMLDialogElement>(null);
+  return <><button style={button} type="button" onClick={()=>ref.current?.showModal()}>{title}</button>
+    <dialog style={{...panel,width:"min(700px, 94vw)",maxHeight:"85dvh",margin:"auto",background:"Canvas",color:"CanvasText"}} ref={ref} aria-label={title}><button type="button" style={{...button,position:"sticky",top:0,background:"Canvas"}}
+      onClick={()=>ref.current?.close()}>Закрыть</button><pre style={text}>{body}</pre></dialog></>;
+}
+function Evidence({rows}:{rows:Artifact[]}){
+  return <details><summary style={{padding:"7px 0",cursor:"pointer"}}>История проверок ({rows.length})</summary>
+    {rows.map(a=><div key={a.revision}>Попытка {a.attempt} · {a.digest.slice(0,8)}
+      {a.gates.map(g=><pre key={g.id}>{g.id} · {g.result} · {g.log}</pre>)}
+      {a.returnReason && <p style={{margin:"6px 0"}}>Причина возврата · {a.returnReason}</p>}
+      <Document title={"Версия "+a.attempt} body={a.body}/>
+    </div>)}
+  </details>;
+}
+function Progress({card,send}:Props){
+  const t=card.task!,step=t.steps[t.index],q=t.questions.at(-1);
+  const a=t.artifacts.findLast(x=>x.step===step);
+  const old=t.superseded?.filter(x=>x.step===step)??[];
+  const previous=old.at(-1);
+  const current=q && !q.answer && !q.obsolete && q.revision===t.version && q.step===step &&
+    ["WAITING_FOR_HUMAN","BLOCKED"].includes(t.status);
+  const role=roleNames[step];
+  const brief=t.artifacts.find(x=>x.step==="brief");
+  return <>
+    <small>AgentCraft · {t.id.slice(0,8)} · {t.mode} · {card.report?"Итог":"Задача запущена"}</small>
+    <div role="status"><strong>{t.index+1}/{t.steps.length} · {role} · {current?names[step]:t.status==="PAUSED"?"Пауза":
+      card.report?t.status:t.status==="BLOCKED"?"Приостановлено":"Готовит "+names[step]}</strong> · попытка {t.attempt}</div>
+    {step==="requirements" && brief && <p style={{margin:"6px 0"}}>Product Brief · версия {brief.attempt} → Analyst</p>}
+    {t.status==="BLOCKED" && t.reason && <p style={{margin:"6px 0"}}>{t.reason}</p>}
+    {current && q && <Questions key={q.id} card={card} send={send}/>}
+    {(old.length>0 || a) && <Evidence rows={[...old,...a?[a]:[]]}/>}
+    <details><summary style={{padding:"7px 0",cursor:"pointer"}}>Ход работы и решения</summary>
+      <p style={{margin:"6px 0"}}>{t.goal}</p>
+      {t.artifacts.map(x=><Document key={x.revision} body={x.body} title={names[x.step]+" · "+x.attempt}/>)}
+      {t.questions.filter(x=>x.answer).map(x=><p key={x.id}>{x.obsolete?"Предыдущая версия · ":""}{x.author==="gate"?names[x.step]:x.text} · {x.answer?.author} · {x.answer?.value} · {x.answer?.grounds}</p>)}
+      {previous?.returnReason && <p style={{margin:"6px 0"}}>{previous.returnReason}</p>}
+    </details>
+    {card.report?<details><summary style={{padding:"7px 0",cursor:"pointer"}}>Итоговый отчёт</summary><p style={{margin:"6px 0"}}>{card.report.state} · {card.report.criteria}</p>
+      <p style={{margin:"6px 0"}}>{card.report.risks.join(" · ")}</p><p style={{margin:"6px 0"}}>{card.report.next}</p></details>:<>
+      {t.runnerBlocked && <button style={button} type="button" onClick={()=>send({action:"recheck",task:t.id})}>Проверить runner</button>}
+      {t.delegation && <button style={button} type="button" onClick={()=>send({action:"revoke",task:t.id})}>Отозвать полномочия</button>}
+      <button style={button} type="button" onClick={()=>send({action:t.status==="PAUSED"?"resume":"pause",task:t.id})}>{t.status==="PAUSED"?"Продолжить":"Пауза"}</button>
+      {(!current || q?.author!=="gate") && <button style={button} type="button" onClick={()=>send({action:"cancel",task:t.id})}>Остановить</button>}
+    </>}
+  </>;
+}
+function Questions({card,send}:Props){
+  const task=card.task!;
+  const pending=task.questions.filter(x=>!x.answer && !x.obsolete && x.step===task.steps[task.index]);
+  const [chosen,select]=useState("");
+  const pick=pending.length>1 && task.mode==="SUPERVISED";
+  const q=pick?pending.find(x=>x.id===chosen):pending.at(-1);
+  return <>
+    {pick && <label>Выберите вопрос
+      <select style={button} value={q?.id??""} onChange={e=>select(e.target.value)}>
+        <option value="">Ожидают ответа · {pending.length}</option>
+        {pending.map((x,i)=><option key={x.id} value={x.id}>{i+1}. {x.text}</option>)}
+      </select></label>}
+    {q && <Decision key={q.id} q={q} grouped={pick} card={card} send={send}/>}
+  </>;
+}
+function Decision({card,send,q,grouped}:Props & {q:Task["questions"][number];grouped:boolean}){
+  const t=card.task!,a=t.artifacts.at(-1);
+  const prior=t.superseded?.findLast(x=>x.step===q.step);
+  const hint=card.suggestion;
+  const suggestion=hint?.task===t.id && hint.question===q.id && hint.version===t.version?hint:undefined;
+  const [basis,setBasis]=useState<string>();
+  const [response,setResponse]=useState<string>();
+  const gate=q.author==="gate";
+  const grounds=basis??(gate?suggestion?.comment:undefined)??"";
+  const value=response??(!gate?suggestion?.comment:undefined)??"";
+  const answer=(input:{answer:string}|{gate:Command["gate"]})=>send({action:"answer",question:q.id,task:t.id,digest:q.digest,grounds,...input});
+  if(q.consulting) return <p style={{margin:"6px 0"}}>Главный агент рассматривает вопрос · {q.text}</p>;
+  return <>
+    {gate && a?<><p style={{margin:"6px 0"}}><strong>{names[q.step]} · версия {a.attempt} · нужно ваше решение</strong></p>
+      <p style={{margin:"6px 0"}}>{card.canApprove?(a.gates.length?"Проверка пройдена · PASS · попытка "+a.attempt:"Личное согласование"):"Нет подтверждения текущей проверки"}</p>
+      <Document body={a.body} title="Открыть документ"/>
+      {prior && <Document body={difference(prior.body,a.body)} title="Изменения"/>}
+    </>:<>
+      <p style={{margin:"6px 0"}}><strong>{q.text}</strong></p><p style={{margin:"6px 0"}}>{q.consequences}</p>
+      {q.recommendation && <p style={{margin:"6px 0"}}>Рекомендация исполнителя · {q.recommendation}</p>}
+      {q.advice && <p style={{margin:"6px 0"}}>Рекомендация оркестратора · {q.advice}</p>}
+      {t.mode==="SUPERVISED" && !grouped && !q.advice && <button style={button} type="button" disabled={q.advising}
+        onClick={()=>send({action:"recommend",task:t.id,question:q.id})}>Запросить рекомендацию</button>}
+      <label style={{display:"block",margin:"5px 0"}}>Свой ответ<textarea style={field} rows={1} value={value} onChange={e=>setResponse(e.target.value)}/></label>
+    </>}
+    <label style={{display:"block",margin:"5px 0"}}>Основание или замечание<textarea style={field} rows={1} value={grounds} onChange={e=>setBasis(e.target.value)}/></label>
+    {gate?<div>{(["Approve","Rework","Stop"] as const).map((v,i)=>
+      <button style={v===(suggestion?.kind??"Approve")?primary:button} type="button" key={v}
+        disabled={!grounds.trim() || v==="Approve" && !card.canApprove} onClick={()=>answer({gate:v})}>
+        {["Согласовать","Вернуть на доработку","Остановить"][i]}</button>)}</div>:
+      <div>{q.options.map((x,i)=><button style={button} type="button" key={i} disabled={!grounds.trim()} onClick={()=>answer({answer:x})}>{x}</button>)}
+        <button style={primary} type="button" disabled={!grounds.trim() || !value.trim()} onClick={()=>answer({answer:value})}>Ответить</button></div>}
+  </>;
+}

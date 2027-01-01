@@ -64,7 +64,7 @@ for(const [role,local] of [["editor",false],["editor",true],["viewer",false]] as
       el.dispatchEvent(new Event("input",{bubbles:true}));
     })()`);
     await seen("Business Analyst");
-    await seen("1.1.2");
+    await seen("1.1.3");
     const choose=async(id:string)=>b.evaluate("document.querySelector('dialog [data-role="+id+"]').click()");
     const empty=async()=>{
       assert.equal(await b.evaluate("document.querySelectorAll('dialog [data-role]:checked').length"),0,"AC-18 empty selection");
@@ -179,4 +179,141 @@ for(const [role,local] of [["editor",false],["editor",true],["viewer",false]] as
     await seen("QG-REQUIREMENTS-STRUCTURE");
     await seen("attempt 5");
   }finally{await h.close(ctx);await page.close(ctx)}
+});
+
+import {sessionOf,withTicks,type SessionId} from "@earendil-works/pi-roam/v1";
+import {Management} from "../team/plugin.ts";
+import type {Command} from "../team/tasks.ts";
+import {makeWorkspace} from "@earendil-works/pi-roam/v1/server";
+import {SessionWorkspace} from "@earendil-works/pi-roam/v1/sessions";
+import {testModelProvider,callAnswer} from "@earendil-works/pi-roam/v1/testing";
+import {readFileSync} from "node:fs";
+
+test("EstBot composer without Manage team", {timeout:90000},async t=>{
+  const folder=mkdtempSync(join(tmpdir(),"estbot-")) as FolderPath;
+  const dir=join(folder,"agentcraft-team");
+  packTeam(dir);
+  t.after(()=>rmSync(folder,{recursive:true,force:true}));
+  const goal="Хочу Telegram-бота, чтобы мастер составлял смету из материалов и работ и отправлял клиенту PDF. Подписку рассмотрим позже";
+  const draft={goal,flow:"feature",product:true,criteria:"Смета и PDF",proposals:"Дробные количества",questions:"Нужна ли история смет?"};
+  const brief=readFileSync(join(import.meta.dirname,"../../../skills/product/business-outcomes/examples/product-brief.md"),"utf8")
+    .replace(/^# .*/,"# EstBot · Сметы для мастеров")
+    .replace(/## Problem and goal[\s\S]*?## Success criteria/,"## Problem and goal\n\nПодготовить смету в Telegram.\n\n## Users and evidence\n\nЧастные мастера, нужна проверка спроса.\n\n## Alternatives\n\nРучная смета.\n\n## MVP scope\n\n### In scope\n\n- Материалы, работы и PDF.\n\n### Out of scope\n\n- Подписка.\n\n## Priorities\n\n1. Составить смету.\n\n## Success criteria")
+    .replace(/\| B-01[\s\S]*/,"| B-01 | pre-release | 10 мастеров | Выпуск PDF | Нет данных до запуска | 8 из 10 | 5 минут | Проверка PDF |\n| B-02 | post-release | Мастера | Повторный заказ | Нет данных до запуска | 20% | 7 дней | Опрос |\n\n## Risks and assumptions\n\nНужно проверить спрос.\n\n## Decisions\n\nПодписка отложена.");
+  let path="",session!:SessionId;
+  const page=await openPage({plugins:[dir,TEST_MODEL_PROVIDER],viewport:{width:390,height:844,phone:true},ownServer:"EstBot",as:async(server,c)=>{
+    const by=await owner(server,c);
+    const pi=await server.host.root(async root=>(await root.get(Things,{})).pi({},root),c);
+    const provider=await testModelProvider(server,{workspace:pi,by,script:[
+      callAnswer("agentcraft_propose_task",draft),"[PERSONAL] Черновик готов.",
+      JSON.stringify({artifact:brief,message:"[PERSONAL] Готово"}),
+      JSON.stringify({artifact:brief.replace("- Материалы","- История смет.\n- Материалы")}),
+      JSON.stringify({question:"Округлять строки или итог?",options:["Строки","Итог"],consequences:"Суммы могут различаться."})
+    ]},c);
+    await server.host.root(async root=>{
+      const machine=await until((await root.get(OneThing,{kind:ThisDevice.name})).thing,id=>!!id,root) as MachineId;
+      const things=await root.get(Things,{});
+      const author={kind:"person" as const,person:by.person};
+      const {workspace}=await makeWorkspace(things,SessionWorkspace,{workspace:pi,name:"EstBot",input:{
+        model:{provider,model:"faux-1" as never,thinking:"off"},location:{kind:"folder",location:{machine,folder}}},by:author},root);
+      await makeThing(things,SkillsKind,{workspace,name:"Skills",input:{user:true,project:false},by:author},root);
+      session=sessionOf(workspace);
+      path="/w/"+pi+"/"+session+"?app=pi.coding.app";
+    },c);
+    return by;
+  }},ctx);
+  const b=page.browser;
+  const wait=async(expression:string)=>{
+    for(let i=0;i<120;i++){
+      if(await b.evaluate(expression))return;
+      await new Promise(resolve=>setTimeout(resolve,125));
+    }
+    await b.screenshot("/private/tmp/estbot-problem.png");
+    assert.fail(expression+" "+JSON.stringify(b.errors).slice(-600)+" "+await b.evaluate("document.body.innerText.slice(-900)"));
+  };
+  const seen=(s:string)=>wait("document.querySelector('.ac-chat')?.innerText.includes("+JSON.stringify(s)+")");
+  const click=async(s:string)=>{
+    const find="[...document.querySelectorAll('.ac-chat button')].find(x=>x.innerText==="+JSON.stringify(s)+" && !x.disabled && x.offsetWidth)";
+    await wait("!!"+find);await b.evaluate(find+".click()");
+  };
+  try{
+    await page.open(path);
+    await wait("!!document.querySelector('[contenteditable=true]')");
+    await b.type("[contenteditable=true]",goal);await b.click("[data-composer-send]");
+    await seen("Запустить");
+    const by=await owner(page.server,ctx);
+    const client=async(user:typeof by)=>{
+      const host=await page.server.client(user,ctx);
+      return (cmd:Command)=>host.root(async c=>{
+        const api=withTicks(await c.get(Management,{session}),"configure");
+        assert.ok(api,"Editor required");
+        return JSON.parse(await api.execution(cmd,c));
+      },ctx);
+    };
+    const first=await client(by);
+    const read={action:"card",version:0} as const;
+    assert.equal((await first(read)).proposal.goal,goal);
+    await click("Настроить Skills");
+    await click("Подтвердить отключение");
+    await wait("![...document.querySelectorAll('.ac-chat button')].some(x=>x.innerText.includes('отключение'))");
+    await click("Изменить");
+    await seen("Критерии для запуска");
+    await click("Готово");
+    await b.screenshot("/private/tmp/estbot-draft.png");
+    await click("Запустить");
+    await seen("Задача запущена");
+    await b.open("about:blank");
+    await new Promise(resolve=>setTimeout(resolve,2500));
+    await page.open(path);
+    await seen("версия 2");
+    await seen("PASS");
+    assert.equal(await b.evaluate("document.querySelector('.ac-chat').innerText.includes('FAILED:')"),false);
+    assert.ok(await b.evaluate("(()=>{const x=document.querySelector('.ac-chat');return x.scrollWidth<=x.clientWidth && x.getBoundingClientRect().right<=innerWidth})()"));
+    const before=await first(read);
+    assert.equal(before.canApprove,true);
+    assert.equal(before.task.artifacts[0].body,brief);
+    await b.screenshot("/private/tmp/estbot-pass.png");
+    await b.evaluate("[...document.querySelectorAll('.ac-chat button')].find(x=>x.innerText==='Открыть документ').focus()");
+    await b.enter();
+    await wait("document.querySelector('.ac-chat dialog[open]')?.innerText.includes('EstBot')");
+    await b.screenshot("/private/tmp/estbot-document.png");
+    assert.ok(await b.evaluate("(()=>{const d=document.querySelector('.ac-chat dialog[open]');return d.scrollHeight>d.clientHeight && d.scrollWidth<=d.clientWidth})()"));
+    await b.escape();
+    await b.type(".ac-chat textarea","Включи историю смет, подписку пока оставь за рамками");
+    await click("Вернуть на доработку");
+    await seen("версия 3");
+    await b.screenshot("/private/tmp/estbot-revised.png");
+    await b.size({width:360,height:800,phone:true});
+    await click("Изменения");
+    await wait("document.querySelector('.ac-chat dialog[open]')?.innerText.includes('История смет')");
+    await b.screenshot("/private/tmp/estbot-diff.png");
+    await b.escape();
+    await b.type(".ac-chat textarea","История включена");
+    await click("Согласовать");
+    await seen("2/8 · Analyst");
+    await b.open("about:blank");
+    await new Promise(resolve=>setTimeout(resolve,2500));
+    const second=await client(by);
+    const current=await second(read);
+    assert.equal(current.task.index,1);
+    assert.equal(current.task.bindings[0].conversationId,before.task.bindings[0].conversationId);
+    await page.open(path);
+    await seen("Округлять");
+    await b.screenshot("/private/tmp/estbot-analyst.png");
+    assert.ok(await b.evaluate("(()=>{const x=document.querySelector('.ac-chat');return x.scrollWidth<=x.clientWidth && x.getBoundingClientRect().right<=innerWidth})()"));
+    const question=current.task.questions.at(-1);
+    const command:Command={action:"answer",projectId:current.projectId,task:current.task.id,version:current.revision,
+      question:question.id,answer:"Stop",grounds:"Button label"};
+    const viewer=await client(await person(page.server,{name:"Viewer",in:[session],role:"viewer"},ctx));
+    await assert.rejects(viewer(command));
+    await assert.rejects(first({...command,version:before.revision}));
+    const race=await Promise.allSettled([first(command),second(command)]);
+    assert.equal(race.filter(x=>x.status==="fulfilled").length,1);
+    const after=await second(read);
+    assert.equal(after.task.questions.filter((q:{id:string})=>q.id===question.id).length,1);
+    assert.equal(after.task.questions.find((q:{id:string})=>q.id===question.id).answer.value,"Stop");
+    assert.notEqual(after.task.status,"CANCELLED");
+    assert.equal(await b.evaluate("document.querySelectorAll('.ac-chat').length"),1);
+    assert.equal(await b.evaluate("!!document.querySelector('dialog.agentcraft')"),false);
+  }finally{await page.close(ctx)}
 });

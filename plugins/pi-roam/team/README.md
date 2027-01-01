@@ -66,7 +66,7 @@ with a trusted runner and no secrets. No shell filtering is claimed here.
 
 ## Recovery and limits
 
-The management RPC is version 5. Install matching web and worker facets.
+The management RPC is version 6. Install matching web and worker facets.
 Use fresh test sessions. Version 2 bindings are written on the first mutation. A valid version 1
 document is copied to the session bindings-backup document in the same transaction.
 Unknown archived profiles stay inert. Each member keeps up to 64 recent delivery
@@ -93,7 +93,7 @@ business-outcomes, test-plan-traceability, qa-test-data-and-evidence (report
 and diagram) and actionable-review-findings. The skill text marks each omitted
 resource. These examples have no location in the shared project.
 
-## Installing 1.1.2 in a disposable profile
+## Installing 1.1.3 in a disposable profile
 
 1. Stop outstanding work. Save the previous bundle and a consistent offline
    copy of the disposable server and worker data, including the private
@@ -102,7 +102,7 @@ resource. These examples have no location in the shared project.
    disposable server's user plugin root. Keep previous versions outside that
    root. Do not copy the repository, development dependencies or demo there.
 3. In Plugins apply the change, enable AgentCraft Team and reopen the test
-   session. Check 1.1.2 in plugin.json and the dialog. Refresh must
+   session. Check 1.1.3 in plugin.json and the dialog. Refresh must
    succeed with the matching worker. Never load both versions at once.
 4. For rollback stop the disposable server and restore the old bundle and
    matching pre-upgrade data together. Restart and check IDs before sending.
@@ -112,9 +112,13 @@ resource. These examples have no location in the shared project.
 
 ## Project execution preview
 
-Use one trusted local test project and one session. Set Home and Project
-Skills off locally. Leave manual teams in separate sessions. In the session header open
-Manage team, then Project execution and Load project. The first editor who
+Describe a goal in the main conversation of a trusted local project.
+Keep manual teams in separate sessions. Check the draft beside the composer.
+Edit the goal and criteria, review proposals and open questions separately,
+or discard the draft. Confirm any session-local Home and Project Skills
+override separately. It also affects the main conversation. Without a trusted
+runner, plan through the test plan and configure verification before development.
+The first editor who
 starts work claims the project. Its ID is the immediate parent workspace.
 Another session sees the owning session ID for that person. Open that session
 to continue. Only its owner can inspect or change the execution record.
@@ -123,9 +127,10 @@ It stores task content, answers and artifacts. Protect this account and keep
 credentials out of prompts and documents. Common credential patterns are
 rejected. This does not detect every secret or isolate native file access.
 
-Ask the main agent to use agentcraft_propose_task to draft a goal, criteria
-and workflow. Refresh, load the project and choose Use main agent draft.
-Review the fields, choose the mode, then Start task. A draft grants no
+Use the current card to start, pause, resume or stop work. Open the document,
+compare revisions and check the gate history there. Select the question,
+review any suggested comment, supply grounds and confirm the intended action.
+The model can propose a response but cannot confirm it. A draft grants no
 authority. SUPERVISED waits for your answer and grounds. Ask main for a
 recommendation if useful. Advice cannot resolve the question. AUTONOMOUS can
 delegate multiple clarifications. Select workflow steps, enter your rule and
@@ -138,7 +143,7 @@ and gate decisions, invalid replies and exhausted budgets require attention.
 
 Start task records the owner and queues work on the server. You can close
 the dialog or disconnect. A running session worker collects answers and
-advances steps. Reopen Load project to inspect progress. If Roam reports a
+advances steps. Return to the main conversation for live status. Use Manage team for diagnostics. If Roam reports a
 failed worker, use its Retry or Apply action to start the worker again.
 Keep this session dedicated to the task. Native messages do not record
 decisions. Use Pause to interrupt work, Resume to restore the previous

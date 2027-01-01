@@ -237,7 +237,7 @@ test("P06 P07 ten local worktrees and simulated issue and PR transport",async t=
       if(task.status==="WAITING_FOR_HUMAN" || (task.status==="BLOCKED" && task.questions.at(-1)?.personal)){
         const current=task.questions.at(-1)!;
         assert.equal(current.revision,task.version,JSON.stringify([index,task.reason,task.artifacts.at(-1)?.gates]));
-        task=await advance(task.id,{action:"answer",question:current.id,gate:"Approve",grounds:"Synthetic approval fixture"});
+        task=await advance(task.id,{action:"answer",question:current.id,digest:current.digest,gate:"Approve",grounds:"Synthetic approval fixture"});
       }
     }
     assert.equal(task.status,"DONE",task.reason);
@@ -523,7 +523,8 @@ test("R02 QA refuses a different SHA after execution",()=>{
   event(p,task,"worker","start","RUNNING");
   receive(p,task,qa,task.version,"## Exit criteria\nEXIT CRITERIA MET",{base:"b".repeat(40),candidate:"c".repeat(40),verify:()=>[]});
   assert.equal(task.status,"REWORK");
-  assert.equal(task.reason,"Candidate changed");
+  assert.equal(task.feedback,"Candidate changed");
+  assert.equal(task.reason,undefined);
   assert.equal(task.candidate,undefined);
   assert.equal(task.artifacts.length,0);
 });
@@ -543,4 +544,72 @@ test("R05 uncertain writes stay pending on duplicate, partial or denied lookup",
     await assert.rejects(send,/uncertain|Incomplete/);
     assert.equal(writes,1);
   }
+});
+
+test("BUG-01 brief fail then pass keeps the old feedback out of the current status",()=>{
+  const p=journal(dir,"bug01").claim("session","owner");
+  const [task]=enqueue(p,[{...sample(91),product:true}],"SUPERVISED");
+  const b={...analyst,roleId:"product-owner"};
+  task.bindings=[b];
+  const body=readFileSync(join(import.meta.dirname,"../../../skills/product/business-outcomes/examples/product-brief.md"),"utf8");
+  const submit=(text:string,source=definitions)=>{
+    event(p,task,"worker","start","RUNNING");
+    receive(p,task,b,task.version,text,undefined,source);
+  };
+  submit("[PERSONAL] Here is the draft\n"+body);
+  assert.equal(task.status,"REWORK");
+  assert.equal(task.superseded?.[0].gates[0].result,"FAIL");
+  submit(body);
+  assert.equal(task.status,"WAITING_FOR_HUMAN");
+  assert.equal(task.reason,undefined);
+  assert.equal(task.artifacts[0].gates[0].result,"PASS");
+  const question=task.questions.at(-1)!;
+  const artifact=task.artifacts[0];
+  assert.equal(approvable(task,definitions),true);
+  artifact.body+=" edited";
+  assert.equal(approvable(task,definitions),false);
+  artifact.body=body;
+  const evidence=artifact.gates;
+  artifact.gates=[];
+  assert.equal(approvable(task,definitions),false);
+  artifact.gates=evidence;
+  assert.equal(approvable(task,definitions),true);
+  task.artifacts[0].gates[0].result="BLOCKED";
+  assert.throws(()=>decide(p,task,question.id,question.revision,owner,"","Read","Approve"));
+  assert.equal(question.answer,undefined);
+});
+import {approvable} from "../team/gates.ts";
+test("BUG-01 blocked second check has no approval and no reusable evidence",()=>{
+  const p=journal(dir,"bug01blocked").claim("session","owner");
+  const [task]=enqueue(p,[{...sample(92),product:true}],"SUPERVISED");
+  const b={...analyst,roleId:"product-owner"};
+  task.bindings=[b];
+  const body=readFileSync(join(import.meta.dirname,"../../../skills/product/business-outcomes/examples/product-brief.md"),"utf8");
+  event(p,task,"worker","start","RUNNING");
+  receive(p,task,b,task.version,"[PERSONAL]\n"+body,undefined,definitions);
+  event(p,task,"worker","start","RUNNING");
+  const id="QG-PRODUCT-BRIEF-STRUCTURE";
+  receive(p,task,b,task.version,JSON.stringify({message:"[PERSONAL] APPROVE",artifact:body}),undefined,
+    {[id]:definitions[id].replace(/\x60{3}bash\n/,"\x60\x60\x60bash\nexit 2\n")});
+  assert.equal(task.status,"BLOCKED");
+  assert.equal(task.artifacts[0].body,body);
+  assert.equal(task.artifacts[0].gates[0].result,"BLOCKED");
+  assert.equal(task.questions.length,0);
+  assert.equal(approvable(task,definitions),false);
+});
+test("Chat grouped clarifications require exact IDs and one continuation",()=>{
+  const p=journal(dir,"group").claim("session","owner");
+  const [t]=enqueue(p,[sample(93)],"SUPERVISED");
+  t.bindings=[analyst];
+  event(p,t,"worker","start","RUNNING");
+  receive(p,t,analyst,t.version,JSON.stringify({questions:["Label?","Total?"].map(question=>({question,options:["Stop","Other"],consequences:"Layout"}))}));
+  const [first,second]=t.questions;
+  assert.throws(()=>decide(p,t,"",t.version,owner,"Stop","Label"));
+  const old=t.version;
+  decide(p,t,first.id,t.version,owner,"Stop","Label");
+  assert.equal(t.status,"WAITING_FOR_HUMAN");
+  assert.throws(()=>decide(p,t,second.id,old,owner,"Other","Old"));
+  decide(p,t,second.id,t.version,owner,"Other","Confirmed");
+  assert.equal(t.status,"QUEUED");
+  assert.equal(first.answer?.value,"Stop");
 });

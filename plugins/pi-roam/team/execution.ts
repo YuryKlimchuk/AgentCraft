@@ -26,15 +26,16 @@ export const producer:Record<string,string>={research:"product-owner",brief:"pro
   implementation:"developer",review:"code-reviewer",qa:"qa-tester"};
 export type Binding={teamId:string;roleId:string;conversationId:string;sessionId:string;revision:string;agentInstanceId:string};
 export type GateAction="Approve"|"Rework"|"Stop";
-export type Question={advising?:boolean;advice?:string;obsolete?:boolean;id:string;step:string;revision:number;author:string;text:string;options:string[];recommendation?:string;
+export type Question={digest?:string;artifactRevision?:number;advising?:boolean;advice?:string;obsolete?:boolean;id:string;step:string;revision:number;author:string;text:string;options:string[];recommendation?:string;
   consequences:string;personal:boolean;consulting?:boolean;created:number;answer?:{action?:GateAction;author:string;value:string;grounds:string;at:number}};
 export type Measurement={tokens:number|null;cost:number|null;turns:number;tools:number};
 export type Evidence={id:string;version:string;input:string;code:number|null;result:"PASS"|"FAIL"|"BLOCKED"|"NOT RUN";
   counts?:{total:number;passed:number;failed:number;blocked:number;unexecuted:number};mandatory:boolean;log:string;base?:string;candidate?:string};
-type Artifact={verdict?:string;candidate?:string;plan?:string;evidence?:string;step:string;author:Binding;body:string;digest:string;inputs:string[];revision:number;gates:Evidence[]};
+export type Artifact={attempt:number;returnReason?:string;verdict?:string;candidate?:string;plan?:string;evidence?:string;step:string;author:Binding;body:string;digest:string;inputs:string[];revision:number;gates:Evidence[]};
 type Status="QUEUED"|"PREPARING"|"RUNNING"|"WAITING_FOR_HUMAN"|"VERIFYING"|"REWORK"|"BLOCKED"|"DONE"|"CANCELLED"|"PAUSED";
 export type Task=Input & {id:string;runId:string;mode:Mode;steps:string[];index:number;attempt:number;version:number;
   status:Status;previous?:Status;questions:Question[];artifacts:Artifact[];superseded?:Artifact[];bindings:Binding[];folder?:string;
+  feedback?:string;draftId?:string;
   retiring?:string;commitIntent?:import("./repository.ts").Intent;runnerDigest?:string;runnerBlocked?:boolean;
   publicationRequired?:boolean;attemptId?:string;
   attempts?:Record<string,number>;reason?:string;request?:{key:string;text:string;submission?:number};candidate?:string;started?:number};
@@ -162,9 +163,9 @@ export function packet(t:Task,b:Binding,tools:string[],skills:string[],gates:str
     evaluation:["brief","qa"],requirements:["brief"],brief:["research"]};
   const inputs=t.artifacts.filter(a=>required[step]?.includes(a.step));
   const content=JSON.stringify({task:t.id,run:t.runId,step,attempt:t.attempt,role:b.roleId,goal:t.goal,criteria:t.criteria,candidate:t.candidate,
-    constraints:t.constraints,gates,diff,tools,skills,folder:t.folder,inputs:inputs.map(({step,digest,body})=>({step,digest,body})),
-    decisions:t.questions.filter(q=>q.answer && !q.obsolete).map(q=>[q.text,q.answer!.value]),feedback:t.reason,
-    response:(step==="review"?"Start with a single verdict line APPROVE, APPROVE WITH FINDINGS or REQUEST CHANGES. ":step==="qa"?"End with ## Exit criteria followed by one line EXIT CRITERIA MET or NOT MET. ":"")+"Return the complete artifact as text. For clarification return JSON {question, options, consequences, recommendation, personal}. Use personal=true when human approval is required."});
+    constraints:t.constraints,gates,diff,tools,skills,folder:t.folder,inputs:inputs.map(({step,digest,body,revision,attempt})=>({step,digest,body,revision,attempt})),
+    decisions:t.questions.filter(q=>q.answer && !q.obsolete).map(q=>[q.text,q.answer!.value]),feedback:t.feedback,
+    response:(step==="review"?"Start with a single verdict line APPROVE, APPROVE WITH FINDINGS or REQUEST CHANGES. ":step==="qa"?"End with ## Exit criteria followed by one line EXIT CRITERIA MET or NOT MET. ":"")+"Return the exact document alone or JSON {artifact: markdown, message: conversationalText}. Keep conversational prefixes such as [PERSONAL] outside artifact. For clarification return JSON {question, options, consequences, recommendation, personal}. Use personal=true when human approval is required. Group related clarifications in {questions: [...]} with at most eight entries."});
   checkContent(content);
   return content;
 }
@@ -190,7 +191,7 @@ export function delegated(t:Task,q:Question){
 export function decide(p:Project,t:Task,id:string,revision:number,actor:{kind:"person"|"main";id:string},text:string,grounds:string,action?:GateAction){
   const value=action??text;
   checkContent(JSON.stringify([value,grounds]));
-  const q=t.questions.at(-1);
+  const q=t.questions.find(x=>x.id===id);
   ensure(q && q.id===id && !q.obsolete && q.step===t.steps[t.index] && !q.answer && q.revision===revision && t.version===revision &&
     ["WAITING_FOR_HUMAN","BLOCKED"].includes(t.status) && grounds.trim() && value.trim(),"Stale or incomplete decision");
   if(actor.kind==="person") ensure(actor.id===p.owner,"Owner required");
@@ -198,10 +199,25 @@ export function decide(p:Project,t:Task,id:string,revision:number,actor:{kind:"p
     delegated(t,q) && q.options.includes(value),"Outside delegation");
   ensure(q.author==="gate" ? actor.kind==="person" && text==="" && action && ["Approve","Rework","Stop"].includes(action)
     : action===undefined,"Invalid decision kind");
+  if(action==="Approve" && q.digest){
+    const a=t.artifacts.at(-1);
+    ensure(a && a.step===q.step && a.revision===q.artifactRevision && a.digest===q.digest && hash(a.body)===a.digest &&
+      a.gates.every(g=>!g.mandatory || g.result==="PASS" && g.code===0),"Missing current evidence");
+  }
   q.advising=false;
   q.answer={action,author:actor.kind+"/"+actor.id,value,grounds,at:Date.now()};
   t.reason=undefined;
   t.request=undefined;
+  const pending=t.questions.filter(x=>!x.obsolete && !x.answer && x.step===q.step);
+  if(pending.length){
+    const next=pending.at(-1)!;
+    t.questions=[...t.questions.filter(x=>!pending.includes(x)),...pending];
+    const blocked=t.mode==="AUTONOMOUS" && !delegated(t,next);
+    if(blocked) t.reason="Personal decision or delegation required";
+    event(p,t,q.answer.author,"answer",blocked?"BLOCKED":"WAITING_FOR_HUMAN");
+    for(const entry of pending) entry.revision=t.version;
+    return;
+  }
   if(action==="Stop") return event(p,t,q.answer.author,"stop","CANCELLED");
   if(action==="Rework") return rework(p,t,grounds,t.index,q.answer.author);
   if(q.author==="gate"){
@@ -214,7 +230,9 @@ export function decide(p:Project,t:Task,id:string,revision:number,actor:{kind:"p
 }
 export function rework(p:Project,t:Task,reason:string,index=t.index,actor="worker"){
   ensure(index>=0 && index<=t.index && reason.trim(),"Invalid return");
-  t.reason=reason;t.request=undefined;t.index=index;
+  t.feedback=reason;t.reason=undefined;t.request=undefined;t.index=index;
+  const last=t.artifacts.at(-1);
+  if(last && t.steps.indexOf(last.step)>=index) last.returnReason=reason;
   for(const q of t.questions) if(t.steps.indexOf(q.step)>=index) q.obsolete=true;
   (t.superseded??=[]).push(...t.artifacts.filter(a=>t.steps.indexOf(a.step)>=index));
   t.artifacts=t.artifacts.filter(a=>t.steps.indexOf(a.step)<index);
@@ -222,7 +240,8 @@ export function rework(p:Project,t:Task,reason:string,index=t.index,actor="worke
   const attempts=t.attempts??={};
   const step=t.steps[index];
   t.attempt=attempts[step]=(attempts[step]??1)+1;
-  event(p,t,actor,"return "+reason,t.attempt>p.policy.maxReturns+1?"BLOCKED":"REWORK");
+  if(t.attempt>p.policy.maxReturns+1) t.reason="Return limit reached. "+reason;
+  event(p,t,actor,"return "+reason,t.reason?"BLOCKED":"REWORK");
 }
 export function control(p:Project,t:Task,action:"pause"|"resume"|"cancel",version:number){
   ensure(t.version===version && !["DONE","CANCELLED"].includes(t.status),"Stale control");
@@ -234,6 +253,5 @@ export function control(p:Project,t:Task,action:"pause"|"resume"|"cancel",versio
   }
   ensure(t.status==="PAUSED" && t.previous,"Not paused");
   event(p,t,p.owner,action,t.previous);
-  const q=t.questions.at(-1);
-  if(q && !q.answer) q.revision=t.version;
+  for(const q of t.questions) if(!q.answer && !q.obsolete) q.revision=t.version;
 }

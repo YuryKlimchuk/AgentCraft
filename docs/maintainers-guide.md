@@ -540,3 +540,5 @@ the generic Team UI. Never pass model or Issue fields as policy.
 See [ADR-0027](decisions/ADR-0027-background-execution.md) for Team 1.1.2 worker recovery and delegation limits.
 
 See the [1.1.2 verification matrix](team-1.1.2-verification.md) for the pilot and rollback fixture.
+
+See [ADR-0028](decisions/ADR-0028-chat-task-control.md) for Team 1.1.3 composer controls and revision-bound decisions.

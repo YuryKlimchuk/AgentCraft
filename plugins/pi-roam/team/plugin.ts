@@ -3,12 +3,13 @@ import { Override } from "./schema.ts";
 
 export const teamPlugin=plugin("agentcraft.team");
 export const Management=teamPlugin.remote("management",{
-  version:5,params:{session:SessionId},hostAddress:({session})=>Session({session}),admission:obj({}),
+  version:6,params:{session:SessionId},hostAddress:({session})=>Session({session}),admission:obj({}),
   methods:{
     execution:method(obj({
-      action:oneOf("inspect","start","advance","pause","resume","cancel","answer","recheck","revoke","recommend"),version:int({min:0}),
+      action:oneOf("card","dismiss","inspect","start","advance","pause","resume","cancel","answer","recheck","revoke","recommend"),version:int({min:0}),
       product:opt(bool()),checklist:opt(bool()),metrics:opt(bool()),
       delegation:opt(obj({excluded:opt(arr(str({min:1,max:1000}))),steps:arr(str({min:1,max:40})),limit:int({min:1,max:50}),grounds:str({min:1,max:2000})})),
+      digest:opt(str()),draftId:opt(str()),projectId:opt(str()),
       task:opt(str()),goal:opt(str({max:8000})),criteria:opt(str({max:4000})),question:opt(str()),
       flow:opt(oneOf("feature","bug-fix","market-research","documentation-only")),
       mode:opt(oneOf("SUPERVISED","AUTONOMOUS")),gate:opt(oneOf("Approve","Rework","Stop")),answer:opt(str({max:4000})),grounds:opt(str({max:4000}))

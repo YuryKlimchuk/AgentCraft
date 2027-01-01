@@ -440,7 +440,7 @@ test("Team Management on a disposable installed worker",async t=>{
       assert.ok(project.audit.some(a=>a.event.startsWith("return QG-REQUIREMENTS")));
       t.diagnostic("P03 decision persisted across restart and incomplete requirements returned");
     }
-    project=await execute({action:"answer",task,question:current.questions.at(-1)!.id,version:project.revision,gate:"Approve",grounds:"Fixture review"});
+    project=await execute({action:"answer",task,question:current.questions.at(-1)!.id,version:project.revision,digest:current.questions.at(-1)!.digest,gate:"Approve",grounds:"Fixture review"});
   }
   assert.equal(project.tasks[0].status,"DONE");
   assert.equal(project.tasks[0].bindings.length,6);
@@ -498,6 +498,74 @@ test("Team Management on a disposable installed worker",async t=>{
   await waitTask(1);
   assert.match(project.tasks[1].reason??"",/Interrupted VERIFYING/);
   await execute({action:"cancel",task:second.id,version:project.revision});
+  rmSync(policyPath(projectId));
+  const idea="Хочу Telegram-бота, чтобы мастер составлял смету из материалов и работ и отправлял клиенту PDF. Подписку рассмотрим позже";
+  h.respond([input=>{
+    const messages=JSON.stringify(input.messages);
+    assert.ok(messages.includes("agentcraft_propose_task") && messages.includes("assumptions"));
+    return call("agentcraft_propose_task",{goal:idea,flow:"feature",criteria:"Смета и PDF",questions:"История смет?"});
+  },answer("[PERSONAL] Draft prepared")]);
+  assert.equal((await h.ask(idea,ctx)).status,"done");
+  const card=async()=>await execute({action:"card",version:0}) as unknown as {
+    projectId:string;revision:number;proposal:{id:string};task:Project["tasks"][number];canApprove:boolean;suggestion?:{comment:string}};
+  const proposal=await card();
+  const brief=example("product/business-outcomes/examples/product-brief.md").replace(/^# .*/,"# EstBot");
+  const revised=brief.replace("### In scope","### In scope\n\n- История смет.");
+  h.respond([answer("[PERSONAL] Intro\n"+brief),answer(JSON.stringify({artifact:brief,message:"[PERSONAL] Ready"}))]);
+  const start:Command={action:"start",version:proposal.revision,projectId,draftId:proposal.proposal.id,
+    goal:idea,criteria:"Смета и PDF",flow:"feature",product:true};
+  project=await execute(start);
+  await assert.rejects(execute(start));
+  await waitTask(2);
+  const review=await card(),item=review.task,approval=item.questions.at(-1)!;
+  assert.equal(item.steps.length,8);
+  assert.equal(item.attempt,2);
+  assert.equal(review.canApprove,true);
+  assert.equal(item.reason,undefined);
+  assert.equal(item.artifacts[0].body,brief);
+  assert.equal(item.superseded?.[0].gates[0].result,"FAIL");
+  const back="Верни на доработку. Включи историю смет, подписку пока оставь за рамками";
+  h.respond([call("agentcraft_task_status",{}),input=>{
+    assert.ok(JSON.stringify(input.messages).includes(approval.id));
+    return call("agentcraft_suggest_response",{question:approval.id,kind:"Rework",comment:back});
+  },answer("Confirm below")]);
+  assert.equal((await h.ask(back,ctx)).status,"done");
+  const suggestion=await card();
+  assert.equal(suggestion.suggestion?.comment,back);
+  assert.equal(suggestion.revision,review.revision);
+  const command:Command={action:"answer",projectId,version:review.revision,task:item.id,question:approval.id,
+    gate:"Rework",digest:approval.digest,grounds:back};
+  await assert.rejects(execute({...command,digest:"expired"}));
+  await assert.rejects(execute({...command,projectId:"foreign"}));
+  h.respond([input=>{
+    assert.ok(JSON.stringify(input.messages).includes(back));
+    return answer(JSON.stringify({artifact:revised,message:"[PERSONAL] Revised"}));
+  }]);
+  await execute(command);
+  await waitTask(2);
+  const updatedCard=await card(),revisedQuestion=updatedCard.task.questions.at(-1)!;
+  assert.equal(updatedCard.task.attempt,3);
+  assert.equal(updatedCard.task.bindings[0].conversationId,item.bindings[0].conversationId);
+  assert.equal(updatedCard.task.artifacts[0].body,revised);
+  await assert.rejects(execute({...command,gate:"Approve"}));
+  await h.restart(ctx);
+  assert.equal((await card()).task.questions.at(-1)!.id,revisedQuestion.id);
+  let analysts=0;
+  h.respond([input=>{
+    analysts++;
+    const messages=JSON.stringify(input.messages);
+    assert.ok(messages.includes("История смет") && messages.includes(revisedQuestion.digest!));
+    return answer(JSON.stringify({question:"Округлять строки или итог?",options:["Строки","Итог"],consequences:"Разница в сумме"}));
+  }]);
+  const accept:Command={...command,version:updatedCard.revision,question:revisedQuestion.id,gate:"Approve",digest:revisedQuestion.digest,grounds:"History included"};
+  const race=await Promise.allSettled([execute(accept),execute(accept)]);
+  assert.equal(race.filter(x=>x.status==="fulfilled").length,1);
+  await waitTask(2);
+  assert.equal(project.tasks[2].index,1);
+  assert.equal(analysts,1);
+  assert.equal(project.tasks[2].questions.at(-1)?.text,"Округлять строки или итог?");
+  await execute({action:"cancel",task:item.id,version:project.revision});
+  t.diagnostic("EstBot rework suggestion, approval race, restart and Analyst receipt verified");
   generation=(await invoke("status")).teamId;
   await invoke("archive");
   for(const count of [6,1]){

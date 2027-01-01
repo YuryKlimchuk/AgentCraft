@@ -37,6 +37,10 @@ export const draft=defineDoc<{json:string}>({
   kind:teamPlugin.id("draft"),scope:"session",version:1,
   initial:()=>({json:"null"}),checkpointWhen:()=>true
 });
+export const advice=defineDoc<{json:string}>({
+  kind:teamPlugin.id("suggestion"),scope:"session",version:1,
+  initial:()=>({json:"null"}),checkpointWhen:()=>true
+});
 export const backup=defineDoc<{json:string}>({
   kind:teamPlugin.id("bindings-backup"),scope:"session",version:1,
   initial:()=>({json:"null"}),checkpointWhen:()=>true
@@ -290,6 +294,20 @@ export function manager(session:SessionId,roles:Definition[],settings:Waiting<St
       return prior.phase==="ready" && prior.revision===role.revision && JSON.stringify(config)===JSON.stringify(prior.config);
     }
     return {
+      async chat(){
+        const team=await read();
+        return {main:state().main,native:native(held.value,session),
+          members:team?.members.filter(m=>m.phase!=="archived").map(m=>m.agentInstanceId)??[],
+          proposal:JSON.parse((await durable.snapshot(draft,c))?.json??"null"),
+          suggestion:JSON.parse((await durable.snapshot(advice,c))?.json??"null")};
+      },
+      async dismiss(id:string){
+        await durable.commit(async tx=>{
+          const doc=await tx.doc(draft);
+          ensure(id && JSON.parse(doc.json)?.id===id,"Draft changed");
+          doc.json="null";
+        },c);
+      },
       location(){return state().location?.folder??""},
       async validateStart(selected:Selection,expected:string){
         ensure(native(held.value,session).disabled,"Disable both Skills switches first");

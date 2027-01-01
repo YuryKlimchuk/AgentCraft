@@ -1,10 +1,11 @@
+import {Chat} from "./chat.tsx";
 import type {Project,Flow,Mode} from "./execution.ts";
 import type {Command} from "./tasks.ts";
 import { defineFacet,idOf,Translations,type SessionId } from "@earendil-works/pi-roam/v1";
 import { SkillsKind } from "@earendil-works/pi-roam/v1/prompt";
 import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
 import { plugin,ForumIcon,command,useAction,useCommand,useHeld,useThing,useThings,useWorkspace } from "@earendil-works/pi-roam/v1/web";
-import { SessionParts,sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
+import { composerPart,SessionParts,sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useState,useRef,useEffect } from "react";
 import { Management,teamPlugin } from "./plugin.ts";
 import { override,type Override } from "./schema.ts";
@@ -12,7 +13,7 @@ import type { Instance } from "./domain.ts";
 
 const messages=teamPlugin.messages({en:{manage:"AgentCraft: Manage team"}});
 const manage={id:teamPlugin.id("manage"),title:messages.message("manage")};
-type View={
+type View={managed?:boolean;
   proposal?:{goal:string;criteria:string;flow:Flow};
   problem?:string;outcomes:{roleId:string;state:string;problem?:string}[];
   teamId?:string;warning:string;baseline?:Override;native:{disabled:boolean;local:boolean};
@@ -51,7 +52,7 @@ function Panel({session,close,count}:{session:SessionId;close:()=>void;count:(n:
   const [custom,setCustom]=useState("{}");
   const [restore,setRestore]=useState("");
   const [confirm,setConfirm]=useState("");
-  const [project,setProject]=useState<Partial<Project> & {capability?:{folder:string;diagnostic:string;branch?:string;base?:string;paths?:string[]};openSession?:string;reports?:unknown[]}>();
+  const [project,setProject]=useState<Partial<Project> & {canApprove?:boolean;capability?:{folder:string;diagnostic:string;branch?:string;base?:string;paths?:string[]};openSession?:string;reports?:unknown[]}>();
   const [goal,setGoal]=useState("");
   const [criteria,setCriteria]=useState("");
   const [flow,setFlow]=useState<Flow>("feature");
@@ -83,7 +84,7 @@ function Panel({session,close,count}:{session:SessionId;close:()=>void;count:(n:
         ...action==="start" && {goal,criteria,mode,flow,product,checklist,metrics,
           ...mode==="AUTONOMOUS" && {delegation:{excluded:excluded.split("\n").map(v=>v.trim()).filter(Boolean),steps:steps.filter(step=>scope.includes(step)),limit,grounds:basis}}},
         ...action==="recommend" && {question:question?.id},
-        ...action==="answer" && {question:question?.id,...question?.author==="gate"?{gate:answer as Command["gate"]}:{answer},grounds}},c)));
+        ...action==="answer" && {question:question?.id,digest:question?.digest,...question?.author==="gate"?{gate:answer as Command["gate"]}:{answer},grounds}},c)));
       setResponse("");setGrounds("");
       return api.status({},c);
     });
@@ -198,11 +199,12 @@ function Panel({session,close,count}:{session:SessionId;close:()=>void;count:(n:
       </button>
     </>;
   }
+  const managed=view?.managed || active && !["DONE","CANCELLED"].includes(active.status);
   const buttonStyle={minHeight:44,maxWidth:"100%",padding:"6px 12px",margin:"3px 4px 3px 0",borderRadius:8,whiteSpace:"normal" as const};
   return <dialog className="agentcraft" ref={dialog} onClose={close} style={{width:"min(760px,90vw)",maxHeight:"85vh",overflow:"auto",boxSizing:"border-box",overflowWrap:"anywhere",padding:16,borderRadius:12}}>
     <button style={{float:"right",minHeight:44}} onClick={()=>dialog.current?.close()}>Close</button>
     <h2 style={{margin:0}}>AgentCraft Team</h2>
-    <p>1.1.2 · {view?"My Team ("+members.length+")":"Manage team"}</p>
+    <p>1.1.3 · {view?"My Team ("+members.length+")":"Manage team"}</p>
     {members.length>0 && <p>{members.map(m=>m.roleId+" · "+m.phase).join(" / ")}</p>}
     {!api && <p>{ref.kind==="loading"?"Connecting…":"Session editor access required."}</p>}
     {restore && <p role="alert">{restore}</p>}
@@ -252,13 +254,13 @@ function Panel({session,close,count}:{session:SessionId;close:()=>void;count:(n:
           {active.reason && <p role="alert">{active.reason}</p>}
           {question?.consulting && <p>Main agent considering {question.text}</p>}
           {question && !question.consulting && !question.answer && ["WAITING_FOR_HUMAN","BLOCKED"].includes(active.status) && <>
-            <h4>{question.text}</h4>
+            <h4>{question.author==="gate"?"Review "+question.step+" · "+question.digest?.slice(0,10):question.text}</h4>
             {active.mode==="SUPERVISED" && question.author!=="gate" && (question.advice || question.advising?
               <p>Main recommendation · {question.advice??"waiting"}</p>:
               <button style={buttonStyle} onClick={()=>execute("recommend")}>Ask main for a recommendation</button>)}
             <p>{question.consequences} · Recommendation {question.recommendation??"unknown"}</p>
             <label style={{display:"block",padding:6}}>Grounds<textarea style={{maxWidth:"100%"}} value={grounds} onChange={e=>setGrounds(e.target.value)}/></label>
-            {question.options.map((value,i)=><button style={buttonStyle} key={i} disabled={!grounds.trim()} onClick={()=>execute("answer",value)}>{value}</button>)}
+            {question.options.map((value,i)=><button style={buttonStyle} key={i} disabled={!grounds.trim() || question.author==="gate" && value==="Approve" && !project?.canApprove} onClick={()=>execute("answer",value)}>{value}</button>)}
             {question.author!=="gate" && <>
               <label style={{display:"block",padding:6}}>Custom answer<textarea style={{maxWidth:"100%"}} value={response} onChange={e=>setResponse(e.target.value)}/></label>
               <button style={buttonStyle} disabled={!grounds.trim() || !response.trim()} onClick={()=>execute("answer",response)}>Answer</button>
@@ -274,11 +276,17 @@ function Panel({session,close,count}:{session:SessionId;close:()=>void;count:(n:
           <details><summary>Completion report</summary><pre style={{whiteSpace:"pre-wrap"}}>{JSON.stringify(project?.reports?.at(-1),null,2)}</pre></details>
           <details><summary style={{padding:"8px 0",cursor:"pointer"}}>Decisions and evidence</summary>
             {Array.from(new Set(active.questions.map(q=>q.step))).map(step=><details key={step}><summary>{step}</summary>{active.questions.filter(q=>q.step===step).map(q=><p key={q.id}>{q.obsolete?"Superseded · ":""}{q.text} · {q.answer?.value} · {q.answer?.author} · {q.answer?.grounds}</p>)}</details>)}
-            {active.artifacts.map(a=><details key={a.revision}><summary style={{padding:"8px 0",cursor:"pointer"}}>{a.step} · {a.digest}</summary>
+            {[...active.superseded??[],...active.artifacts].map(a=><details key={a.revision}><summary style={{padding:"8px 0",cursor:"pointer"}}>{a.step} · attempt {a.attempt??"legacy"} · {a.digest.slice(0,10)}</summary>{a.returnReason && <p>{a.returnReason}</p>}
               <pre style={{whiteSpace:"pre-wrap"}}>{a.body}</pre>{a.gates.map(g=><p key={g.id}>{g.id} · {g.result} · {g.log}</p>)}</details>)}
           </details>
         </>}
       </details>
+      <details><summary style={{padding:8}}>Observability</summary>
+        <p>Local step metrics · {project?.policy?.metrics?"enabled":"off or not loaded"}</p>
+        <pre style={{whiteSpace:"pre-wrap"}}>{JSON.stringify(project?.metrics?.slice(-25)??[],null,2)}</pre>
+      </details>
+      <h3>Team</h3>
+      {managed?<p>Managed execution is active. Roles are added on demand. Use the main conversation to control this task.</p>:<>
       <h3>Available Agents ({available.length})</h3>
       {available.map(r=><div key={r.id}>
         <label style={{display:"block",padding:6}}><input data-role={r.id} type="checkbox" checked={chosen.includes(r.id)}
@@ -298,14 +306,17 @@ function Panel({session,close,count}:{session:SessionId;close:()=>void;count:(n:
         <button style={buttonStyle} disabled={!available.length} onClick={()=>confirm==="all"?create(available.map(r=>r.id)):setConfirm("all")}>
           {confirm==="all"?"Confirm add all":"Add all"} ({available.length})</button>
       </fieldset>
+      </>}
       <h3>My Team ({members.length})</h3>
       {view.teamId && <>
-        <h3>Team {view.teamId.slice(-8)}</h3>{controls()}
+        <h3>Team {view.teamId.slice(-8)}</h3>{!managed && <>{controls()}
         <p>Stop interrupts work. Archive retires the binding. Send work to a ready agent. Reusing an agent keeps its history.</p>
-        <textarea placeholder="Task" rows={3} style={{width:"100%"}} value={task} onChange={e=>setTask(e.target.value)}/>
+        <textarea placeholder="Task" rows={3} style={{width:"100%"}} value={task} onChange={e=>setTask(e.target.value)}/></>}
         {view.members.map(m=><article key={m.agentInstanceId}>
           <h4>{m.roleId} · {m.phase} · {m.run??"idle"}</h4>
           {m.problem && <p role="alert">{m.problem}</p>}
+          <p>{view.roles.find(r=>r.id===m.roleId)?.displayName} · {m.agentInstanceId.slice(-8)}</p>
+          <button type="button" style={buttonStyle} onClick={()=>void navigator.clipboard.writeText(m.agentInstanceId)}>Copy member ID</button>
           <p>ID {m.conversationId} · {m.config.provider} / {m.config.model} · {m.config.thinking}</p>
           <p>Last action {m.history?.at(-1)?.action??"unknown"} · Activity {m.run??"idle"}</p>
           <p>Tools {m.config.tools.join(", ")} · {m.config.communication}</p>
@@ -313,7 +324,7 @@ function Panel({session,close,count}:{session:SessionId;close:()=>void;count:(n:
           <details><summary style={{padding:"8px 0",cursor:"pointer"}}>Skills ({m.config.skills.length})</summary>{m.config.skills.map(id=><p key={id}>{id} {m.config.mandatorySkills.includes(id)?"(required)":""} · {view.roles.find(r=>r.id===m.roleId)?.notes[id]??"unknown"}</p>)}</details>
           <details><summary style={{padding:"8px 0",cursor:"pointer"}}>Advanced · Configuration and runtime</summary>
             <pre style={{whiteSpace:"pre-wrap"}}>{JSON.stringify({...m,result:undefined},null,2)}</pre></details>
-          {m.phase!=="archived" && <>
+          {!managed && m.phase!=="archived" && <>
             <button style={buttonStyle} disabled={m.phase!=="ready" || (!!m.problem && !m.retryKey) || !task.trim()} onClick={()=>run(async c=>{
               const id=m.agentInstanceId;
               const requestId=m.retryKey??pending.current.get(id)??crypto.randomUUID();
@@ -323,7 +334,7 @@ function Panel({session,close,count}:{session:SessionId;close:()=>void;count:(n:
               return response;
             })}>{m.retryKey || pending.current.has(m.agentInstanceId)?"Retry delivery":"Send task"}</button>{" "}
             {controls(m.agentInstanceId)}</>}
-          {m.result && <pre style={{whiteSpace:"pre-wrap"}}>{m.result}</pre>}
+          {!managed && m.result && <pre style={{whiteSpace:"pre-wrap"}}>{m.result}</pre>}
         </article>)}
       </>}
     </fieldset>}
@@ -332,6 +343,7 @@ function Panel({session,close,count}:{session:SessionId;close:()=>void;count:(n:
 export default defineFacet((_host,self)=>{
   self.contribute(Translations,messages.translations);
   command(self,manage);
+  composerPart(self,{slot:"below",part:teamPlugin.id("current"),component:Chat});
   self.contribute(SessionParts,[sidePart({
     token:plugin("agentcraft.team").sidePart<undefined>("panel"),title:manage.title,icon:ForumIcon,
     commands:Header,component:Launcher,opens:"open"
