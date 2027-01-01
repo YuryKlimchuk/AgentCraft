@@ -11,6 +11,72 @@ before working on the add-on. Keep the Worker PoC as a regression fixture. Team 
 implementation is approved for ADR-0025 and [ADR-0026](docs/decisions/ADR-0026-project-execution.md). Keep the shared definitions independent
 of Roam and derive packaged resources from the repository.
 
+## Product direction and pilot work
+
+The owner's goal is to finish more tasks each day and ship personal
+products to production while managing several projects from anywhere.
+Evaluate usability by whether the owner can understand what needs attention,
+act on it and see the outcome without reconstructing the workflow.
+Verify each capability before describing it as available.
+
+- **Parallel projects.** The owner should be able to switch projects,
+  see which ones need attention and let the others keep working.
+  Keep each project's context, decisions and permissions separate.
+- **Mobile access.** The owner should be able to leave the desk, open a
+  project on a phone, review a change, answer a question and continue
+  later on another device. Test the actual handoff when possible.
+  A narrow browser viewport covers layout only.
+- **Model and runtime independence.** Keep AgentCraft's roles, skills,
+  workflows and quality rules portable across models, providers and
+  runtimes. Isolate platform behavior in adapters. Switching models
+  should preserve project rules and require an explicit choice.
+- **Deterministic quality gates.** Use code and machine evidence for
+  every check that can be expressed as a rule. A gate must be able to
+  return its verdict without an LLM call. Keep judgment about meaning
+  or value in a separate review. Never substitute a model's opinion for
+  missing evidence. See the [gate definitions](quality-gates/README.md).
+
+### Main conversation within a project
+
+Start with a product idea in ordinary language. The main agent coordinates
+specialists and explains progress. Team enforces permissions and records
+decisions. At any point the owner should be able to tell who is working,
+what changed, what needs a decision and how to redirect the work.
+
+Test whether the main chat and its task card are enough for everyday work.
+Keep Manage Team available for manual teams, configuration and diagnosis.
+An agent's recommendation does not authorize an action. Preserve explicit
+human decisions and delegated limits. See [background execution](docs/decisions/ADR-0027-background-execution.md)
+and [chat controls](docs/decisions/ADR-0028-chat-task-control.md).
+Automatic team selection, direct conversations with specialists and the
+extent of unattended delivery remain product questions. Check the latest
+decisions and release evidence before promising a capability.
+
+### Working with the owner
+
+- Design for experienced users who are comfortable with technical controls.
+  Keep the scope and consequences of settings clear. Distinguish the
+  owner's preference for beginner-friendly TypeScript and macOS explanations
+  from the intended experience of using AgentCraft.
+- Resume from the latest release notes and open follow-ups. When asked
+  where work stopped, check branches, worktrees, tags and local pilot
+  builds. Distinguish the checked-out, packaged and installed versions.
+- Discuss the smallest useful experiment first. Run technical checks,
+  browser automation and diagnostics yourself. Reserve the owner's time
+  for real interactions, usability feedback and product decisions.
+- During a guided pilot, give one action at a time in Russian, using the
+  exact UI label or a message ready to paste. Explain what to observe,
+  then wait for the result. Ask for a screenshot only when useful.
+- For the 1.1.3 EstBot pilot, try a clean project, describe the idea,
+  start the task, request a change to the first brief and approve the
+  revision for handoff to the Analyst. Pause at the first significant
+  point of confusion. Record the expected and observed behavior before
+  discussing a change. Keep the full automated regression checks.
+- Explain unfamiliar TypeScript, Node.js and npm concepts in plain
+  Russian with a small example from this repository. For commands,
+  explain where to run them and what they change. Use Java or Spring
+  comparisons when helpful and point out where the analogy breaks down.
+
 ## Directory map
 
 | Path | Owns | Rules |
@@ -59,11 +125,40 @@ idempotency, non-destructiveness, symlink handling, `--update` and `install.sh`.
 
 ## Roam verification
 
+For local folder installation, upgrades and browser evidence, follow the
+[Team pilot procedure](plugins/pi-roam/README.md#local-folder-pilot).
+Routine checks run in disposable profiles. Keep the active Pi unchanged
+unless the user requests installation or an upgrade there.
+
 For add-on code or resource changes also run the plugin checks documented in
 [its README](plugins/pi-roam/README.md) and `bash scripts/run-roam-integration.sh`
 from the repository root on macOS. Report blocked checks separately. Keep unit
 and disposable SDK evidence distinct. Never use a paid provider for these tests.
 Keep data, credentials, generated bundles and dependency directories out of Git.
+
+## Team release history
+
+Before planning a revision, read the latest [release record](docs/releases/README.md)
+and its open follow-ups. For each Team release or pilot, update the index
+and keep three English Markdown files in `docs/releases/<version>/`.
+
+- `changes.md` records the date, revision or tag, previous version, user-visible
+  changes, fixes and upgrade implications.
+- `tests.md` records the environment and actual results. Separate automated,
+  disposable server, browser and manual evidence. Identify overlapping
+  runs, warnings, failures, blocked checks and untested behavior.
+- `next.md` records feedback, defects and ideas for the next revision.
+  Distinguish observations from proposals and agreed work. Track each
+  decision and link the release that resolves it.
+
+Update the record as pilot feedback arrives. Keep earlier observations
+dated and preserve unresolved items when moving to the next version.
+Keep the index in sync. Store generated evidence outside Git.
+
+Finish each release on local `master` with all related code, tests and
+release records committed. Tag that commit with the exact Team version
+and check that the tag, master and packaged manifest agree. Keep existing
+tags intact. Publishing to a remote is a separate action.
 
 ## How to add or change an agent
 

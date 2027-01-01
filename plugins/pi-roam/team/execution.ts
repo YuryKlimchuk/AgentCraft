@@ -38,6 +38,7 @@ export type Task=Input & {id:string;runId:string;mode:Mode;steps:string[];index:
   feedback?:string;draftId?:string;
   retiring?:string;commitIntent?:import("./repository.ts").Intent;runnerDigest?:string;runnerBlocked?:boolean;
   publicationRequired?:boolean;attemptId?:string;
+  automaticReturns?:Record<string,number>;
   attempts?:Record<string,number>;reason?:string;request?:{key:string;text:string;submission?:number};candidate?:string;started?:number};
 export type Project={schema:1;projectId:string;session:string;owner:string;revision:number;tasks:Task[];
   policy:{maxTasks:number;maxReturns:number;metrics:boolean};
@@ -165,6 +166,7 @@ export function packet(t:Task,b:Binding,tools:string[],skills:string[],gates:str
   const content=JSON.stringify({task:t.id,run:t.runId,step,attempt:t.attempt,role:b.roleId,goal:t.goal,criteria:t.criteria,candidate:t.candidate,
     constraints:t.constraints,gates,diff,tools,skills,folder:t.folder,inputs:inputs.map(({step,digest,body,revision,attempt})=>({step,digest,body,revision,attempt})),
     decisions:t.questions.filter(q=>q.answer && !q.obsolete).map(q=>[q.text,q.answer!.value]),feedback:t.feedback,
+    ...(step==="brief" && {verification:"Team runs the packaged QG-PRODUCT-BRIEF-STRUCTURE check after submission. Do not look for quality-gates files in the workspace or ask the owner for a path or a verifier. Submit the brief for checking. Never claim a pass before machine evidence."}),
     response:(step==="review"?"Start with a single verdict line APPROVE, APPROVE WITH FINDINGS or REQUEST CHANGES. ":step==="qa"?"End with ## Exit criteria followed by one line EXIT CRITERIA MET or NOT MET. ":"")+"Return the exact document alone or JSON {artifact: markdown, message: conversationalText}. Keep conversational prefixes such as [PERSONAL] outside artifact. For clarification return JSON {question, options, consequences, recommendation, personal}. Use personal=true when human approval is required. Group related clarifications in {questions: [...]} with at most eight entries."});
   checkContent(content);
   return content;
@@ -219,7 +221,11 @@ export function decide(p:Project,t:Task,id:string,revision:number,actor:{kind:"p
     return;
   }
   if(action==="Stop") return event(p,t,q.answer.author,"stop","CANCELLED");
-  if(action==="Rework") return rework(p,t,grounds,t.index,q.answer.author);
+  if(action==="Rework"){
+    // Only an authenticated gate decision opens a fresh automatic retry budget.
+    (t.automaticReturns??={})[q.step]=0;
+    return rework(p,t,grounds,t.index,q.answer.author);
+  }
   if(q.author==="gate"){
     event(p,t,q.answer.author,"approve","VERIFYING");
     ensure(value==="Approve","Explicit approval required");
@@ -240,8 +246,32 @@ export function rework(p:Project,t:Task,reason:string,index=t.index,actor="worke
   const attempts=t.attempts??={};
   const step=t.steps[index];
   t.attempt=attempts[step]=(attempts[step]??1)+1;
-  if(t.attempt>p.policy.maxReturns+1) t.reason="Return limit reached. "+reason;
+  if(actor==="worker"){
+    const counts=t.automaticReturns??={};
+    // Older journals have only the monotonic attempt counter.
+    counts[step]=(counts[step]??(t.attempt-2))+1;
+    if(counts[step]>p.policy.maxReturns) t.reason="Return limit reached. "+reason;
+  }
   event(p,t,actor,"return "+reason,t.reason?"BLOCKED":"REWORK");
+}
+// 1.1.3 archived the owner's passing brief before blocking the return.
+export function recoverableBrief(p:Project,t:Task){
+  const q=t.questions.at(-1),a=t.superseded?.at(-1);
+  return t.status==="BLOCKED" && t.steps[t.index]==="brief" && !t.request &&
+    t.automaticReturns===undefined && t.attempt>p.policy.maxReturns+1 &&
+    !!t.feedback && t.reason==="Return limit reached. "+t.feedback &&
+    !!q && q.step==="brief" && q.author==="gate" && q.obsolete &&
+    q.answer?.action==="Rework" && q.answer.author==="person/"+p.owner &&
+    q.answer.grounds===t.feedback && !!a && a.step==="brief" &&
+    a.revision===q.artifactRevision && a.digest===q.digest && a.digest===hash(a.body) &&
+    a.returnReason===t.feedback && a.attempt+1===t.attempt ? q : undefined;
+}
+export function resumeBrief(p:Project,t:Task,question?:string,digest?:string){
+  const q=recoverableBrief(p,t);
+  ensure(q && question===q.id && digest===q.digest,"No matching blocked brief revision");
+  t.automaticReturns={brief:0};
+  t.reason=undefined;
+  event(p,t,p.owner,"resume-owner-rework","REWORK");
 }
 export function control(p:Project,t:Task,action:"pause"|"resume"|"cancel",version:number){
   ensure(t.version===version && !["DONE","CANCELLED"].includes(t.status),"Stale control");

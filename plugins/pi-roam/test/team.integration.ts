@@ -510,8 +510,12 @@ test("Team Management on a disposable installed worker",async t=>{
     projectId:string;revision:number;proposal:{id:string};task:Project["tasks"][number];canApprove:boolean;suggestion?:{comment:string}};
   const proposal=await card();
   const brief=example("product/business-outcomes/examples/product-brief.md").replace(/^# .*/,"# EstBot");
-  const revised=brief.replace("### In scope","### In scope\n\n- История смет.");
-  h.respond([answer("[PERSONAL] Intro\n"+brief),answer(JSON.stringify({artifact:brief,message:"[PERSONAL] Ready"}))]);
+  const revised=brief.replace("### In scope","### In scope\n\n- История смет, копирование и черновики.");
+  const invalid=answer("[PERSONAL] Intro\n"+brief);
+  h.respond([input=>{
+    assert.ok(JSON.stringify(input.messages).includes("Team runs the packaged QG-PRODUCT-BRIEF-STRUCTURE"));
+    return invalid;
+  },invalid,invalid,answer(JSON.stringify({artifact:brief,message:"[PERSONAL] Ready"}))]);
   const start:Command={action:"start",version:proposal.revision,projectId,draftId:proposal.proposal.id,
     goal:idea,criteria:"Смета и PDF",flow:"feature",product:true};
   project=await execute(start);
@@ -519,12 +523,13 @@ test("Team Management on a disposable installed worker",async t=>{
   await waitTask(2);
   const review=await card(),item=review.task,approval=item.questions.at(-1)!;
   assert.equal(item.steps.length,8);
-  assert.equal(item.attempt,2);
+  assert.equal(item.attempt,4);
+  assert.equal(item.superseded?.length,3);
   assert.equal(review.canApprove,true);
   assert.equal(item.reason,undefined);
   assert.equal(item.artifacts[0].body,brief);
   assert.equal(item.superseded?.[0].gates[0].result,"FAIL");
-  const back="Верни на доработку. Включи историю смет, подписку пока оставь за рамками";
+  const back="Верни на доработку. Включи историю смет, копирование и черновики, подписку пока оставь за рамками";
   h.respond([call("agentcraft_task_status",{}),input=>{
     assert.ok(JSON.stringify(input.messages).includes(approval.id));
     return call("agentcraft_suggest_response",{question:approval.id,kind:"Rework",comment:back});
@@ -544,7 +549,7 @@ test("Team Management on a disposable installed worker",async t=>{
   await execute(command);
   await waitTask(2);
   const updatedCard=await card(),revisedQuestion=updatedCard.task.questions.at(-1)!;
-  assert.equal(updatedCard.task.attempt,3);
+  assert.equal(updatedCard.task.attempt,5);
   assert.equal(updatedCard.task.bindings[0].conversationId,item.bindings[0].conversationId);
   assert.equal(updatedCard.task.artifacts[0].body,revised);
   await assert.rejects(execute({...command,gate:"Approve"}));
@@ -554,7 +559,7 @@ test("Team Management on a disposable installed worker",async t=>{
   h.respond([input=>{
     analysts++;
     const messages=JSON.stringify(input.messages);
-    assert.ok(messages.includes("История смет") && messages.includes(revisedQuestion.digest!));
+    assert.ok(messages.includes("История смет, копирование и черновики") && messages.includes(revisedQuestion.digest!));
     return answer(JSON.stringify({question:"Округлять строки или итог?",options:["Строки","Итог"],consequences:"Разница в сумме"}));
   }]);
   const accept:Command={...command,version:updatedCard.revision,question:revisedQuestion.id,gate:"Approve",digest:revisedQuestion.digest,grounds:"History included"};

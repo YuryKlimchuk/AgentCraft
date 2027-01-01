@@ -64,7 +64,7 @@ for(const [role,local] of [["editor",false],["editor",true],["viewer",false]] as
       el.dispatchEvent(new Event("input",{bubbles:true}));
     })()`);
     await seen("Business Analyst");
-    await seen("1.1.3");
+    await seen("1.1.4");
     const choose=async(id:string)=>b.evaluate("document.querySelector('dialog [data-role="+id+"]').click()");
     const empty=async()=>{
       assert.equal(await b.evaluate("document.querySelectorAll('dialog [data-role]:checked').length"),0,"AC-18 empty selection");
@@ -189,7 +189,7 @@ import {SessionWorkspace} from "@earendil-works/pi-roam/v1/sessions";
 import {testModelProvider,callAnswer} from "@earendil-works/pi-roam/v1/testing";
 import {readFileSync} from "node:fs";
 
-test("EstBot composer without Manage team", {timeout:90000},async t=>{
+for(const grouped of [false,true]) test(grouped?"BUG-02 three questions in desktop and mobile Chrome":"EstBot composer without Manage team", {timeout:90000},async t=>{
   const folder=mkdtempSync(join(tmpdir(),"estbot-")) as FolderPath;
   const dir=join(folder,"agentcraft-team");
   packTeam(dir);
@@ -206,6 +206,7 @@ test("EstBot composer without Manage team", {timeout:90000},async t=>{
     const pi=await server.host.root(async root=>(await root.get(Things,{})).pi({},root),c);
     const provider=await testModelProvider(server,{workspace:pi,by,script:[
       callAnswer("agentcraft_propose_task",draft),"[PERSONAL] Черновик готов.",
+      ...(grouped?[JSON.stringify({questions:[1,2,3].map(i=>({question:"Уточнение "+i+"?",options:["Да","Нет"],consequences:"Уточняем MVP"}))})]:[]),
       JSON.stringify({artifact:brief,message:"[PERSONAL] Готово"}),
       JSON.stringify({artifact:brief.replace("- Материалы","- История смет.\n- Материалы")}),
       JSON.stringify({question:"Округлять строки или итог?",options:["Строки","Итог"],consequences:"Суммы могут различаться."})
@@ -264,9 +265,52 @@ test("EstBot composer without Manage team", {timeout:90000},async t=>{
     await seen("Задача запущена");
     await b.open("about:blank");
     await new Promise(resolve=>setTimeout(resolve,2500));
+    if(grouped) await b.size(DESKTOP);
     await page.open(path);
+    if(grouped){
+      await seen("Ожидают ответа · 3");
+      const selector='.ac-chat [role="group"] button';
+      const visible='.ac-chat div:not([hidden]) > label > textarea';
+      await b.click(selector);
+      await seen("Уточнение 1?");
+      await b.type(visible,"Ввод с телефона");
+      await new Promise(resolve=>setTimeout(resolve,2700));
+      assert.equal(await b.evaluate("document.querySelector('"+visible+"').value"),"Ввод с телефона");
+      await b.click(selector+":nth-child(2)");
+      await seen("Уточнение 2?");
+      await b.click(selector);
+      await seen("Уточнение 1?");
+      assert.equal(await b.evaluate("document.querySelector('"+visible+"').value"),"Ввод с телефона");
+      await b.type(visible.replace("label","label + label"),"Пилот");
+      await click("Ответить");
+      await seen("Ожидают ответа · 2");
+      const answered=(await first(read)).task.questions;
+      assert.equal(answered.filter((q:{answer?:unknown})=>q.answer).length,1);
+      assert.equal(answered[0].answer.value,"Ввод с телефона");
+      await b.open("about:blank");
+      await b.size({width:360,height:800,phone:true});
+      await page.open(path);
+      await seen("Ожидают ответа · 2");
+      await b.click(selector);
+      await seen("Уточнение 2?");
+      await b.type(visible.replace("label","label + label"),"Пилот");
+      await click("Да");
+      await seen("Ожидают ответа · 1");
+      await seen("Уточнение 3?");
+      await b.type(visible.replace("label","label + label"),"Пилот");
+      await click("Нет");
+      await seen("версия 2");
+      const result=(await first(read)).task;
+      assert.deepEqual(result.questions.slice(0,3).map((q:{answer:{value:string}})=>q.answer.value),["Ввод с телефона","Да","Нет"]);
+      assert.equal(result.artifacts[0].body,brief);
+      return;
+    }
     await seen("версия 2");
     await seen("PASS");
+    await b.evaluate("document.querySelector('.ac-chat details').open=true");
+    await wait("!!document.querySelector('.ac-chat details[open] pre')");
+    assert.ok(await b.evaluate("Array.from(document.querySelectorAll('.ac-chat details[open] pre')).every(x=>getComputedStyle(x).whiteSpace==='pre-wrap' && x.scrollWidth<=x.clientWidth)"));
+    await b.evaluate("document.querySelector('.ac-chat details').open=false");
     assert.equal(await b.evaluate("document.querySelector('.ac-chat').innerText.includes('FAILED:')"),false);
     assert.ok(await b.evaluate("(()=>{const x=document.querySelector('.ac-chat');return x.scrollWidth<=x.clientWidth && x.getBoundingClientRect().right<=innerWidth})()"));
     const before=await first(read);

@@ -613,3 +613,50 @@ test("Chat grouped clarifications require exact IDs and one continuation",()=>{
   assert.equal(t.status,"QUEUED");
   assert.equal(first.answer?.value,"Stop");
 });
+
+import {recoverableBrief,resumeBrief} from "../team/execution.ts";
+test("BUG-03 owner rework after three failures keeps history and bounds the next cycle",()=>{
+  const store=journal(dir,"bug03");
+  const p=store.claim("session","owner");
+  const [t]=enqueue(p,[{...sample(93),product:true}],"SUPERVISED");
+  const b={...analyst,roleId:"product-owner"};
+  t.bindings=[b];
+  const body=readFileSync(join(import.meta.dirname,"../../../skills/product/business-outcomes/examples/product-brief.md"),"utf8");
+  const submit=(text:string)=>{
+    event(p,t,"worker","start","RUNNING");
+    receive(p,t,b,t.version,text,undefined,definitions);
+  };
+  for(let i=0;i<3;i++) submit("invalid");
+  submit(body);
+  const q=t.questions.at(-1)!;
+  assert.ok(approvable(t,definitions));
+  decide(p,t,q.id,q.revision,owner,"","Copy estimates","Rework");
+  assert.equal(t.status,"REWORK");
+  assert.equal(t.attempt,5);
+  assert.equal(t.superseded?.at(-1)?.body,body);
+  assert.throws(()=>decide(p,t,q.id,q.revision,owner,"","Again","Rework"));
+  // Recreate the saved 1.1.3 state before any new submission.
+  const legacy=structuredClone(p);
+  const old=legacy.tasks[0];
+  delete old.automaticReturns;
+  old.status="BLOCKED";old.reason="Return limit reached. "+old.feedback;
+  store.save(legacy);
+  const reopened=store.load()!,blocked=reopened.tasks[0];
+  assert.equal(next(reopened),undefined);
+  assert.equal(recoverableBrief(reopened,blocked)?.id,q.id);
+  assert.throws(()=>resumeBrief(reopened,blocked,q.id,"stale"));
+  assert.throws(()=>resumeBrief(reopened,blocked,"other",q.digest));
+  resumeBrief(reopened,blocked,q.id,q.digest);
+  assert.equal(next(reopened),blocked);
+  assert.equal(blocked.feedback,"Copy estimates");
+  assert.equal(blocked.attempt,5);
+  assert.throws(()=>resumeBrief(reopened,blocked,q.id,q.digest));
+  for(let i=0;i<3;i++){
+    submit("invalid");
+    assert.equal(t.status,"REWORK");
+  }
+  submit("invalid");
+  assert.equal(t.status,"BLOCKED");
+  assert.equal(recoverableBrief(p,t),undefined);
+  assert.equal(next(p),undefined);
+});

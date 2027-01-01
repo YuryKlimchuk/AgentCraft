@@ -12,6 +12,7 @@ type Draft={id:string;goal:string;criteria:string;flow:Flow;product:boolean;prop
 type Card={main:string;projectId:string;revision:number;task?:Task;proposal?:Draft;manual:boolean;unavailable?:boolean;
   native:{disabled:boolean;local:boolean;user?:boolean;project?:boolean};
   capability?:{diagnostic:string;folder:string};canApprove:boolean;
+  recovery?:string;
   suggestion?:{task:string;version:number;question:string;kind:string;comment:string};
   report?:{state:string;criteria:string;risks:string[];next:string}};
 const names:Record<string,string>={brief:"Product Brief",requirements:"Требования",design:"Архитектура","test-plan":"План тестирования",
@@ -62,7 +63,7 @@ function Current({session,conversation}:{session:SessionId;conversation:string})
       wake(n=>n+1);
     });
   };
-  return <section className="ac-chat" style={panel} aria-label="AgentCraft" onKeyDown={e=>e.stopPropagation()} onClick={e=>e.stopPropagation()}>
+  return <section className="ac-chat" style={panel} aria-label="AgentCraft" onMouseDown={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()} onClick={e=>e.stopPropagation()}>
 
     {error && <p role="alert">{error}</p>}
     <fieldset disabled={write.pending} style={{padding:0,margin:0,border:0,minWidth:0}}>
@@ -163,7 +164,7 @@ function Document({title,body}:{title:string;body:string}){
 function Evidence({rows}:{rows:Artifact[]}){
   return <details><summary style={{padding:"7px 0",cursor:"pointer"}}>История проверок ({rows.length})</summary>
     {rows.map(a=><div key={a.revision}>Попытка {a.attempt} · {a.digest.slice(0,8)}
-      {a.gates.map(g=><pre key={g.id}>{g.id} · {g.result} · {g.log}</pre>)}
+      {a.gates.map(g=><pre style={text} key={g.id}>{g.id} · {g.result} · {g.log}</pre>)}
       {a.returnReason && <p style={{margin:"6px 0"}}>Причина возврата · {a.returnReason}</p>}
       <Document title={"Версия "+a.attempt} body={a.body}/>
     </div>)}
@@ -182,9 +183,15 @@ function Progress({card,send}:Props){
     <small>AgentCraft · {t.id.slice(0,8)} · {t.mode} · {card.report?"Итог":"Задача запущена"}</small>
     <div role="status"><strong>{t.index+1}/{t.steps.length} · {role} · {current?names[step]:t.status==="PAUSED"?"Пауза":
       card.report?t.status:t.status==="BLOCKED"?"Приостановлено":"Готовит "+names[step]}</strong> · попытка {t.attempt}</div>
+    {["QUEUED","RUNNING"].includes(t.status) && q?.answer && q.step===step && !q.obsolete &&
+      <div role="status">Ответы сохранены. Работа продолжается.</div>}
     {step==="requirements" && brief && <p style={{margin:"6px 0"}}>Product Brief · версия {brief.attempt} → Analyst</p>}
-    {t.status==="BLOCKED" && t.reason && <p style={{margin:"6px 0"}}>{t.reason}</p>}
-    {current && q && <Questions key={q.id} card={card} send={send}/>}
+    {card.recovery?<div>
+      <p>Лимит автоматических исправлений остановил вашу доработку. Замечание сохранено.</p>
+      <p style={text}>{t.feedback}</p>
+      <button type="button" style={primary} onClick={()=>send({action:"resume",task:t.id,question:card.recovery,digest:q?.digest})}>Продолжить доработку</button>
+    </div>:t.status==="BLOCKED" && t.reason && <p style={{margin:"6px 0"}}>{t.reason}</p>}
+    {current && q && <Questions key={step} card={card} send={send}/>}
     {(old.length>0 || a) && <Evidence rows={[...old,...a?[a]:[]]}/>}
     <details><summary style={{padding:"7px 0",cursor:"pointer"}}>Ход работы и решения</summary>
       <p style={{margin:"6px 0"}}>{t.goal}</p>
@@ -206,14 +213,24 @@ function Questions({card,send}:Props){
   const pending=task.questions.filter(x=>!x.answer && !x.obsolete && x.step===task.steps[task.index]);
   const [chosen,select]=useState("");
   const pick=pending.length>1 && task.mode==="SUPERVISED";
-  const q=pick?pending.find(x=>x.id===chosen):pending.at(-1);
+  const q=pick?(pending.find(x=>x.id===chosen)??pending[0]):pending.at(-1);
+  const heading=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    heading.current?.scrollIntoView({block:"nearest"});
+  },[q?.id]);
+  if(!q) return null;
   return <>
-    {pick && <label>Выберите вопрос
-      <select style={button} value={q?.id??""} onChange={e=>select(e.target.value)}>
-        <option value="">Ожидают ответа · {pending.length}</option>
-        {pending.map((x,i)=><option key={x.id} value={x.id}>{i+1}. {x.text}</option>)}
-      </select></label>}
-    {q && <Decision key={q.id} q={q} grouped={pick} card={card} send={send}/>}
+    {q.author!=="gate" && <div ref={heading} role="status" style={{padding:"5px 0"}}>
+      Ожидают ответа · {pending.length}. После последнего ответа работа продолжится.
+    </div>}
+    {pick && <div role="group" aria-label="Выберите вопрос">
+      {pending.map((x,i)=><button type="button" key={x.id} aria-pressed={x.id===q.id}
+        style={{...button,background:x.id===q.id?"#17604d":"#87909c18",color:x.id===q.id?"white":"inherit"}}
+        onClick={()=>select(x.id)}>Вопрос {i+1}</button>)}
+    </div>}
+    {(pick?pending:[q]).map(item=><div key={item.id} hidden={item!==q}>
+      <Decision q={item} grouped={pick} card={card} send={send}/>
+    </div>)}
   </>;
 }
 function Decision({card,send,q,grouped}:Props & {q:Task["questions"][number];grouped:boolean}){

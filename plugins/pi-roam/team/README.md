@@ -93,7 +93,7 @@ business-outcomes, test-plan-traceability, qa-test-data-and-evidence (report
 and diagram) and actionable-review-findings. The skill text marks each omitted
 resource. These examples have no location in the shared project.
 
-## Installing 1.1.3 in a disposable profile
+## Installing 1.1.4 in a disposable profile
 
 1. Stop outstanding work. Save the previous bundle and a consistent offline
    copy of the disposable server and worker data, including the private
@@ -102,13 +102,26 @@ resource. These examples have no location in the shared project.
    disposable server's user plugin root. Keep previous versions outside that
    root. Do not copy the repository, development dependencies or demo there.
 3. In Plugins apply the change, enable AgentCraft Team and reopen the test
-   session. Check 1.1.3 in plugin.json and the dialog. Refresh must
+   session. Check 1.1.4 in plugin.json and the dialog. Refresh must
    succeed with the matching worker. Never load both versions at once.
 4. For rollback stop the disposable server and restore the old bundle and
    matching pre-upgrade data together. Restart and check IDs before sending.
    An older worker cannot read v2. The internal bindings backup alone does
    not roll back conversations or the project journal. Preserve newer data
    separately for reconciliation. No in-place downgrade is provided.
+
+## Continuing a 1.1.3 brief
+
+A confirmed return of a passing Product Brief could use up the old shared
+retry limit. In the original session, check the saved feedback and click
+**Продолжить доработку** once to send that revision to Product Owner.
+This control appears only for a matching blocked owner return. Reopening
+the card alone leaves the task blocked. Keep other blocked tasks under
+review and do not replay uncertain operations.
+
+Confirmed owner rework starts a fresh automatic retry budget on that step.
+Attempt numbers remain cumulative. The worker runs the packaged structure
+check after the brief arrives. The project needs no copy of that check.
 
 ## Project execution preview
 
@@ -128,7 +141,7 @@ credentials out of prompts and documents. Common credential patterns are
 rejected. This does not detect every secret or isolate native file access.
 
 Use the current card to start, pause, resume or stop work. Open the document,
-compare revisions and check the gate history there. Select the question,
+compare revisions and check the gate history there. Use the numbered buttons to switch questions,
 review any suggested comment, supply grounds and confirm the intended action.
 The model can propose a response but cannot confirm it. A draft grants no
 authority. SUPERVISED waits for your answer and grounds. Ask main for a

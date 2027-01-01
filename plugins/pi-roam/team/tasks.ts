@@ -3,7 +3,7 @@ import {configured,type Runner} from "./runner.ts";
 import {repository,verifyCandidate} from "./repository.ts";
 import {homedir} from "node:os";
 import {ensure,type Definition,type Instance} from "./domain.ts";
-import {checkContent,control,decide,delegated,enqueue,event,journal,next,packet,producer,type GateAction,type Input,type Mode,type Flow,type Binding} from "./execution.ts";
+import {checkContent,control,recoverableBrief,resumeBrief,decide,delegated,enqueue,event,journal,next,packet,producer,type GateAction,type Input,type Mode,type Flow,type Binding} from "./execution.ts";
 import {approvable,gateIds,receive} from "./gates.ts";
 import type {manager} from "./roam.ts";
 import type {PiRoamPrincipal} from "@earendil-works/pi-roam/v1";
@@ -46,6 +46,7 @@ export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session
     const active=task && !["CANCELLED","DONE"].includes(task.status);
     return JSON.stringify({main:meta.main,projectId,revision:p?.revision??0,task,manual,native:meta.native,
       proposal:!active?proposal:undefined,capability:proposal && !active?capability():undefined,
+      recovery:p && task?recoverableBrief(p,task)?.id:undefined,
       suggestion:meta.suggestion,canApprove:task && approvable(task),
       report:p && task && !active?completion(p,task):undefined});
   }
@@ -127,6 +128,11 @@ export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session
     repository(runner.repo).ready();
     task.runnerDigest=runner.digest;task.runnerBlocked=false;task.reason=undefined;
     event(p,task,p.owner,"runner-confirmed","QUEUED");save();return output();
+  }
+  if(cmd.action==="resume" && cmd.question){
+    ensure(cmd.projectId===projectId && task.folder===folder,"Project changed");
+    resumeBrief(p,task,cmd.question,cmd.digest);
+    save();return output();
   }
   if(cmd.action==="pause" || cmd.action==="resume" || cmd.action==="cancel"){
     control(p,task,cmd.action,task.version);save();

@@ -20,7 +20,7 @@ test("standalone Team Management package and worker facet",async()=>{
     assert.doesNotMatch(bodies,/\]\(examples\//);
     assert.equal(bodies.match(/omitted from Team/g)?.length,7);
     const manifest=JSON.parse(readFileSync(join(out,"plugin.json"),"utf8"));
-    assert.equal(manifest.version,"1.1.3");
+    assert.equal(manifest.version,"1.1.4");
     assert.equal(JSON.parse(readFileSync(join(out,"package.json"),"utf8")).version,manifest.version);
     assert.ok(readFileSync(join(out,"web.tsx"),"utf8").includes(manifest.version));
     assert.equal(roles.length,7);
