@@ -101,7 +101,7 @@ function Panel({session,close,count}:{session:SessionId;close:()=>void;count:(n:
   const [custom,setCustom]=useState("{}");
   const [restore,setRestore]=useState("");
   const [confirm,setConfirm]=useState("");
-  const [project,setProject]=useState<Partial<Project> & {canApprove?:boolean;capability?:{folder:string;diagnostic:string;branch?:string;base?:string;paths?:string[]};openSession?:string;reports?:unknown[]}>();
+  const [project,setProject]=useState<Partial<Project> & {canApprove?:boolean;capability?:{folder:string;diagnostic:string;digest?:string;branch?:string;base?:string;paths?:string[]};openSession?:string;reports?:unknown[]}>();
   const [goal,setGoal]=useState("");
   const [criteria,setCriteria]=useState("");
   const [flow,setFlow]=useState<Flow>("feature");
@@ -130,6 +130,7 @@ function Panel({session,close,count}:{session:SessionId;close:()=>void;count:(n:
       setProject(JSON.parse(await api.execution({action,task:active?.id,version:project?.revision??0,
         ...action==="start" && {goal,criteria,mode,flow,product,checklist,metrics,
           ...mode==="AUTONOMOUS" && {delegation:{excluded:excluded.split("\n").map(v=>v.trim()).filter(Boolean),steps:steps.filter(step=>scope.includes(step)),limit,grounds:basis}}},
+        ...action==="authorize" && {digest:active?.runnerPreview},
         ...action==="recommend" && {question:question?.id},
         ...action==="answer" && {question:question?.id,digest:question?.digest,...question?.author==="gate"?{gate:answer as Command["gate"]}:{answer},grounds}},c)));
       setResponse("");setGrounds("");
@@ -306,6 +307,8 @@ function Panel({session,close,count}:{session:SessionId;close:()=>void;count:(n:
           <p>{active.goal} · {active.mode} · {active.status} · {active.index+1}/{active.steps.length} {active.steps[active.index]} · attempt {active.attempt}</p>
           <p>Worker · {active.status} · Publication disabled</p>
           {active.runnerBlocked && active.status==="BLOCKED" && <button style={buttonStyle} onClick={()=>execute("recheck")}>Recheck runner</button>}
+          {active.status==="BLOCKED" && active.runnerPreview && active.runnerPreview===project?.capability?.digest &&
+            <button style={buttonStyle} onClick={()=>execute("authorize")}>Authorize development on {project.capability.branch}</button>}
           {active.delegation && !["DONE","CANCELLED"].includes(active.status) && <button style={buttonStyle} onClick={()=>execute("revoke")}>Revoke delegation</button>}
           {active.status==="BLOCKED" && !active.runnerBlocked && (!question || question.answer) && <p>Inspect evidence and reconcile the operation before cancelling. No automatic retry.</p>}
           {active.reason && <p role="alert">{active.reason}</p>}

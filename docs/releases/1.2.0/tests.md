@@ -80,6 +80,29 @@ installed in the owner's session. The joint pilot has not started.
     diagram preserved the journal revision. On reload at step two
     Analyst was current and Product Owner was marked complete.
 
+- 2027-01-02 · Runner increment on `release/1.2.0` from `34e45bc`.
+  macOS, Node 26.15.1, Pi Roam 1.12.0. Disposable local Git repositories.
+  - A01 · `bash tests/run.sh` passed 132 asset, 241 validator and
+    252 setup checks. Both suites reported zero failures.
+  - A02, A26, A27 · `npm run check` passed type checking, CLI,
+    66 unit and 4 package tests. Local package checks again logged
+    configuration watcher warnings. Disposable SDK verification passed
+    64 overlapping checks, 4 watcher cycles with 30 opens and closes,
+    15 server tests and 5 separate browser scenarios. The browser
+    regression suite does not yet cover the authorization button.
+    A temporary Team build contained 7 roles and 36 skills.
+  - A22, A23 · The original generic verifier error failed the new test.
+    The updated test identified missing policy, verifier drift and an
+    incorrect Git base separately. Two successful inspections preserved
+    refs, worktree files, HEAD and the absence of a task journal. The
+    documented Bash example ran under a temporary home. The fixture
+    failed rounding as intended and passed after the fixture correction.
+  - A06, A24 · In the ten-worktree simulation, repeated recheck kept
+    the task blocked and preserved journal revision. No Developer was
+    registered. Stale and duplicate authorizations were rejected. A valid
+    approval allowed execution. New optional preview digests and the
+    runner-checked event distinguish readiness from runner-confirmed.
+
 For each run append the date, check IDs, source revision or build, environment,
 command or action, outcome and evidence. Record failures and blockers with
 their follow-up. Update the matching rows below. Mark affected prior results
@@ -95,7 +118,7 @@ separately from individual test assertions.
 | A03 | Project journal | Replay successful and failed steps, a clarification, a blocked step and restart. Reconstruct the sequence by task, role and attempt. Check reasons, timestamps, gate results, owner input and no duplicate events. Compare metrics on and off, missing usage and legacy journal reads. | Partial · clarification replay |
 | A04 | Team profiles | Use two configured test providers. Pick models and supported thinking levels without typing IDs. Reopen two projects sharing a profile and verify an override affects only one. Remove a model and verify no silent substitution. | Partial · persistence and selection passed |
 | A05 | Provider outage | Simulate failure. Assert zero backup requests after failure and after manual profile selection. Explicit retry must resume the interrupted step once. Check uncertain delivery, duplicate clicks, a role added later, manual restoration and the unaffected second project. | Partial · simulated retry and native switch passed |
-| A06 | Full cycle | Request planning and development together. Verify the initial scope preview, required approvals and runner checks before Developer dispatch. | Not run |
+| A06 | Full cycle | Request planning and development together. Verify the initial scope preview, required approvals and runner checks before Developer dispatch. | Partial · simulated confirmation passed |
 | A07 | Execution modes | Verify only SUPERVISED and AUTONOMOUS are offered. Check owner answers, delegated routine questions, exclusions and exhausted limits. Require owner approval of documents in both modes. | Not run |
 | A08 | Batch mode | Verify a single selector for the batch. All tasks retain the chosen mode across restart and resumption under either blocker policy. Reject conflicting per-task modes. | Partial · batch adapter only |
 | A09 | Workflow selection | Cover an explicit choice, an obvious task and an ambiguous request. Check the preview and manual override. No specialist starts before confirmation. | Partial · shared preview route |
@@ -111,9 +134,9 @@ separately from individual test assertions.
 | A19 | Task context | Compare specialist conversation IDs on retry and across two managed tasks. Verify the second task receives a relevant approved decision, excludes a transcript-only marker and cannot access another project's context through the handoff. Test manual reuse separately. | Not run |
 | A20 | Context lookup | Verify deterministic input selection without a model call. Exercise a missing detail with and without OpenSpec, a denied source and a conflicting draft. Preserve approved inputs and role permissions. | Not run |
 | A21 | OpenSpec handoff | Compare a product workflow with a bounded bug fix without a product brief. Verify the Architect preserves approved criteria, flags missing decisions and derives the final checklist from the approved test plan. Verify workflows without OpenSpec still run. | Not run |
-| A22 | Owner-prepared project | Verify an empty disposable repository blocks implementation without creating files, branches or commits. Prepare the prerequisites outside AgentCraft. Recheck twice and verify no changes to files or history and no duplicate Developer dispatch. | Not run |
-| A23 | Runner diagnostics | Follow the guide in a disposable project. Check missing policy, changed verifier and incorrect Git base separately. Verify each message identifies the cause and next action, then correct the setup and recheck successfully. | Not run |
-| A24 | Implementation | Reject a changed verifier, stale approval, unexpected branch or edit outside allowed paths. Deliver one authorized change with build, test, style and diff evidence. Inject a failing check and verify that it blocks progress. | Not run |
+| A22 | Owner-prepared project | Verify an empty disposable repository blocks implementation without creating files, branches or commits. Prepare the prerequisites outside AgentCraft. Recheck twice and verify no changes to files or history and no duplicate Developer dispatch. | Partial · isolated checks passed |
+| A23 | Runner diagnostics | Follow the guide in a disposable project. Check missing policy, changed verifier and incorrect Git base separately. Verify each message identifies the cause and next action, then correct the setup and recheck successfully. | Passed · worked fixture and diagnostics |
+| A24 | Implementation | Reject a changed verifier, stale approval, unexpected branch or edit outside allowed paths. Deliver one authorized change with build, test, style and diff evidence. Inject a failing check and verify that it blocks progress. | Partial · stale authorization rejected |
 | A25 | Handoffs | Replay the Architect prefix and QA Planner array from 1.1.4. Expect one clarification each, zero document retries and no model call to classify either. Verify each prior result belongs to the exact input revision. | Passed · first increment |
 | A26 | Disposable SDK and server | Use scripted responses and isolated storage. Reopen a blocked 1.1.4 fixture. Verify no automatic dispatch, reject duplicate confirmations and check isolation from a second project. | Partial · legacy pilot fixture pending |
 | A27 | Browser | Check desktop and narrow layouts. Scroll all three dialogs to the end and close each without hiding text. Distinguish planning complete, missing setup, awaiting authorization and active development. | Partial · dialogs passed, status matrix pending |

@@ -293,7 +293,15 @@ dispatching the Developer and reports missing prerequisites. A recheck
 must leave project files and Git history untouched. Planning remains
 available without this setup. Automatic Bootstrap is [deferred](../../backlog.md).
 
-## Agreed scope · Q15 · Runner diagnostics and setup guide
+## Development build · Q15 · Runner diagnostics and setup guide
+
+The [worked example](../../../plugins/pi-roam/team/README.md#worked-example-for-a-disposable-rounding-project)
+uses a local remote and an isolated worktree. When implementation
+is blocked for setup, a successful recheck previews the branch, base
+and allowed files. An explicit owner action authorizes the checked
+policy. The worker verifies the policy digest and worktree again.
+For a project ready at launch, Start still authorizes the displayed
+scope. No automatic setup is performed.
 
 Retain the existing JSON policy and trusted external verifier. Provide
 step-by-step setup instructions with a worked example. When a readiness

@@ -28,7 +28,7 @@ export type Task=Input & {batch?:{id:string;policy:BlockerPolicy};id:string;runI
   status:Status;previous?:Status;questions:Question[];artifacts:Artifact[];superseded?:Artifact[];bindings:Binding[];folder?:string;
   feedback?:string;draftId?:string;
   retry?:{submission:number;kind:"unanswered"|"invalid-clarification"};
-  retiring?:string;commitIntent?:import("./repository.ts").Intent;runnerDigest?:string;runnerBlocked?:boolean;
+  retiring?:string;commitIntent?:import("./repository.ts").Intent;runnerDigest?:string;runnerPreview?:string;runnerBlocked?:boolean;
   publicationRequired?:boolean;attemptId?:string;
   automaticReturns?:Record<string,number>;
   attempts?:Record<string,number>;reason?:string;request?:{key:string;text:string;submission?:number};candidate?:string;started?:number};

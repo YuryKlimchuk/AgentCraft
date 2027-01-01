@@ -12,7 +12,7 @@ import {Management} from "./plugin.ts";
 type Draft={id:string;goal:string;criteria:string;flow:Flow;product:boolean;proposals?:string;questions?:string};
 type Card={main:string;projectId:string;revision:number;task?:Task;proposal?:Draft;manual:boolean;unavailable?:boolean;
   native:{disabled:boolean;local:boolean;user?:boolean;project?:boolean};
-  capability?:{diagnostic:string;folder:string};canApprove:boolean;
+  capability?:{diagnostic:string;folder:string;digest?:string;branch?:string;base?:string;paths?:string[]};canApprove:boolean;
   recovery?:string;
   suggestion?:{task:string;version:number;question:string;kind:string;comment:string};
   report?:{state:string;criteria:string;risks:string[];next:string}};
@@ -115,7 +115,7 @@ function Proposal({session,card,send}:Props & {session:SessionId}){
       {(draft.flow==="feature" || draft.flow==="market-research") && <label style={{display:"block",margin:"5px 0"}}><input type="checkbox" checked={draft.product} onChange={e=>edit({...draft,product:e.target.checked})}/>Product Brief</label>}
     </>}
     {["feature","bug-fix"].includes(draft.flow)?<p style={{margin:"6px 0"}}>{card.capability?.diagnostic.startsWith("Local verifier")?
-      "Локальная разработка · "+card.capability.folder:"Дойдём до плана тестирования. Для разработки потребуется runner."}</p>:
+      "Локальная разработка · "+card.capability.folder+" · "+card.capability.branch+" · "+card.capability.base+" · "+card.capability.paths?.join(", "):"Дойдём до плана тестирования. Для разработки потребуется runner."}</p>:
       <p style={{margin:"6px 0"}}>После исследования или анализа потребуется участие человека.</p>}
     <select style={button} aria-label="Режим" value={autonomous?"AUTONOMOUS":"SUPERVISED"} onChange={e=>auto(e.target.value==="AUTONOMOUS")}>
       <option>SUPERVISED</option><option>AUTONOMOUS</option></select>
@@ -221,6 +221,16 @@ function Workflow({task,status}:{task:Task;status:string}){
   </>;
 }
 
+function runnerHint(message:string){
+  if(message.includes("No local runner")) return "Нет настроек runner для этого проекта. Добавьте файл политики проверок.";
+  if(message.includes("verifier executable")) return "Изменился скрипт проверок. Проверьте исполняемый файл и согласованную контрольную сумму SHA-256.";
+  if(message.includes("remote base changed")) return "Базовая ветка изменилась. Проверьте новый коммит и подготовьте рабочую папку на его основе.";
+  if(message.includes("worktree HEAD")) return "Текущий коммит отличается от согласованного. Проверьте исходную версию рабочей папки.";
+  if(message.includes("pending edits")) return "Сохраните незавершённые правки и подготовьте чистую рабочую папку.";
+  if(message.includes("new runner policy")) return "Настройки runner изменились. Проверьте их перед запуском разработки.";
+  if(message.includes("Review the branch")) return "Проверьте актуальные настройки runner перед запуском разработки.";
+  return message;
+}
 function Progress({card,send}:Props){
   const t=card.task!,step=t.steps[t.index],q=t.questions.at(-1);
   const a=t.artifacts.findLast(x=>x.step===step);
@@ -230,9 +240,10 @@ function Progress({card,send}:Props){
     ["WAITING_FOR_HUMAN","BLOCKED"].includes(t.status);
   const role=roleNames[step];
   const needsRunner=t.status==="BLOCKED" && t.runnerBlocked && step==="implementation";
+  const preview=needsRunner && t.runnerPreview && t.runnerPreview===card.capability?.digest?card.capability:undefined;
   const status={QUEUED:"В очереди",PREPARING:"Подготовка",RUNNING:"В работе",VERIFYING:"Проверка",
     REWORK:"На доработке",WAITING_FOR_HUMAN:"Ожидает решения",PAUSED:"Пауза",DONE:"Завершено",
-    CANCELLED:"Отменено",BLOCKED:needsRunner?"Разработка не началась":"Заблокировано"}[t.status];
+    CANCELLED:"Отменено",BLOCKED:preview?"Нужно разрешение на разработку":needsRunner?"Разработка не началась":"Заблокировано"}[t.status];
   const brief=t.artifacts.find(x=>x.step==="brief");
   return <>
     <small>AgentCraft · {t.id.slice(0,8)} · {t.mode} · {status}</small>
@@ -245,7 +256,7 @@ function Progress({card,send}:Props){
       <p>Лимит автоматических исправлений остановил вашу доработку. Замечание сохранено.</p>
       <p style={text}>{t.feedback}</p>
       <button type="button" style={primary} onClick={()=>send({action:"resume",task:t.id,question:card.recovery,digest:q?.digest})}>Продолжить доработку</button>
-    </div>:t.status==="BLOCKED" && t.reason && <p style={{margin:"6px 0"}}>{needsRunner?"Настройте среду запуска проверок проекта и нажмите «Проверить runner».":t.reason}</p>}
+    </div>:t.status==="BLOCKED" && !preview && t.reason && <p style={{margin:"6px 0"}}>{needsRunner?runnerHint(t.reason):t.reason}{needsRunner && " После исправления нажмите «Проверить runner»."}</p>}
     {t.status==="BLOCKED" && t.retry && <p>Откройте Manage team → Team profile, проверьте модели и нажмите Retry для этого шага.</p>}
     {current && q && <Questions key={step} card={card} send={send}/>}
     {(old.length>0 || a) && <Evidence rows={[...old,...a?[a]:[]]}/>}
@@ -257,6 +268,11 @@ function Progress({card,send}:Props){
     </details>
     {card.report?<details><summary style={{padding:"7px 0",cursor:"pointer"}}>Итоговый отчёт</summary><p style={{margin:"6px 0"}}>{card.report.state} · {card.report.criteria}</p>
       <p style={{margin:"6px 0"}}>{card.report.risks.join(" · ")}</p><p style={{margin:"6px 0"}}>{card.report.next}</p></details>:<>
+      {preview && <div>
+        <p>Проверки настроены. Разрешить Developer менять файлы в ветке <strong>{preview.branch}</strong>?</p>
+        <p>Папка · {preview.folder}<br/>Базовый коммит · {preview.base}<br/>Файлы для коммита · {preview.paths?.join(", ")}</p>
+        <button type="button" style={primary} onClick={()=>send({action:"authorize",task:t.id,digest:preview.digest})}>Разрешить разработку</button>
+      </div>}
       {needsRunner && <button style={button} type="button" onClick={()=>send({action:"recheck",task:t.id})}>Проверить runner</button>}
       {t.delegation && <button style={button} type="button" onClick={()=>send({action:"revoke",task:t.id})}>Отозвать полномочия</button>}
       <button style={button} type="button" onClick={()=>send({action:t.status==="PAUSED"?"resume":"pause",task:t.id})}>{t.status==="PAUSED"?"Продолжить":"Пауза"}</button>

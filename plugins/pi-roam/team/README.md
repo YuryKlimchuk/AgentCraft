@@ -241,6 +241,83 @@ Manage team. A PR cannot substitute for personal approval. Review begins
 with a single verdict on line one. QA ends with the Exit criteria heading
 and one verdict line. Contradictions require rework.
 
+### Worked example for a disposable rounding project
+
+1. On the isolated server, create a new local fixture with a single
+   allowed file. Run the following in one Bash shell. The commands
+   leave all existing checkouts alone.
+
+~~~bash
+set -eu
+umask 077
+PILOT=$(mktemp -d /private/tmp/agentcraft-pilot.XXXXXX)
+export PILOT
+git init -b main "$PILOT/root"
+git -C "$PILOT/root" config user.name "Pilot"
+git -C "$PILOT/root" config user.email "pilot@example.invalid"
+mkdir "$PILOT/root/src" "$PILOT/private"
+printf '%s\n' 'module.exports = n => n' > "$PILOT/root/src/round.cjs"
+git -C "$PILOT/root" add src/round.cjs
+git -C "$PILOT/root" commit -m 'test: add rounding fixture'
+git clone --bare "$PILOT/root" "$PILOT/origin.git"
+git -C "$PILOT/root" remote add origin "$PILOT/origin.git"
+git -C "$PILOT/root" worktree add -b agentcraft/12 "$PILOT/work" main
+printf 'Session folder %s\n' "$PILOT/work"
+~~~
+
+2. Open that exact worktree in the disposable session. Copy the project
+   ID from **Manage team → Project execution → Load project**. Set
+   `PROJECT_ID` in the same shell to that value. Review the verifier
+   before proceeding. Its test expects rounding 1.235 to 1.24, so the
+   initial implementation should fail. Use an isolated environment
+   suitable for running the fixture code.
+
+~~~bash
+export PROJECT_ID
+: "${PROJECT_ID:?Set the disposable project ID first}"
+export BASE=$(git -C "$PILOT/root" rev-parse HEAD)
+export NODE_BIN=$(command -v node)
+node <<'JS'
+const fs = require("node:fs");
+const {createHash} = require("node:crypto");
+const {PILOT:p, PROJECT_ID:projectId, BASE:base, NODE_BIN:node, HOME} = process.env;
+const digest = value => createHash("sha256").update(value).digest("hex");
+if (!/^\/[A-Za-z0-9._/-]+$/.test(node)) throw Error("Use an absolute Node executable path");
+const verifier = p + "/private/verify";
+const script = `#!/bin/bash
+case "$1" in
+  QG-BUILD) exec ${node} --check src/round.cjs ;;
+  QG-TESTS) exec ${node} -e 'require("node:assert/strict").equal(require("./src/round.cjs")(1.235),1.24)' ;;
+  QG-STYLE) exec ${node} -e 'require("node:assert/strict").ok(!require("node:fs").readFileSync("src/round.cjs","utf8").includes("\\t"))' ;;
+  *) exit 2 ;;
+esac
+`;
+fs.writeFileSync(verifier,script,{flag:"wx",mode:0o700});
+const dir = HOME + "/.agentcraft-team";
+fs.mkdirSync(dir,{recursive:true,mode:0o700});
+const stat = fs.lstatSync(dir);
+if (!stat.isDirectory() || stat.uid!==process.getuid() || (stat.mode&0o077)) throw Error("Unsafe policy directory");
+const repo = {root:p+"/root",folder:p+"/work",remote:p+"/origin.git",baseBranch:"main",
+  base,branch:"agentcraft/12",paths:["src/round.cjs"]};
+fs.writeFileSync(dir+"/"+digest(projectId)+".runner.json",
+  JSON.stringify({projectId,repo,verifier,verifierHash:digest(script)}),{flag:"wx",mode:0o600});
+JS
+~~~
+
+3. Reload project details. If the task stopped for missing setup, use
+   **Recheck runner**. Check the branch, base, worktree and allowed file.
+   Rechecking keeps the task blocked and never runs the verifier. Select
+   **Authorize development** only after reviewing the scope. A changed
+   policy invalidates the preview. For a fresh task with a ready runner,
+   review the scope before starting.
+
+| Diagnostic | Action |
+|---|---|
+| No local runner | Check the project ID and install its policy under the server account. |
+| Verifier changed | Inspect the external script and executable bit. Restore the approved script or review and approve a new digest. |
+| Base changed | Compare the local remote branch with the recorded base. Prepare a clean worktree for the reviewed revision. |
+| Wrong worktree | Check the session path, branch and common Git directory. Preserve uncommitted changes before switching. |
+
 ## Journal recovery
 
 Stop all workers before backup or downgrade. Preserve the whole directory,

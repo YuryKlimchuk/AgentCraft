@@ -1,5 +1,5 @@
 import {completion} from "./batch.ts";
-import {configured,type Runner} from "./runner.ts";
+import {configured,runnerDiagnostic,type Runner} from "./runner.ts";
 import {repository,verifyCandidate} from "./repository.ts";
 import {homedir} from "node:os";
 import {ensure,type Definition,type Instance} from "./domain.ts";
@@ -10,7 +10,7 @@ import type {PiRoamPrincipal} from "@earendil-works/pi-roam/v1";
 
 type Ops=Awaited<ReturnType<ReturnType<typeof manager>["access"]>>;
 type Snapshot={problem?:string;teamId?:string;members:(Instance & {usage?:import("./execution.ts").Measurement;problem?:string;retryKey?:string;result?:string;run?:string})[]};
-export type Command={profileRevision?:number;draftId?:string;digest?:string;projectId?:string;action:"retry"|"card"|"dismiss"|"start"|"inspect"|"advance"|"pause"|"resume"|"cancel"|"answer"|"recheck"|"revoke"|"recommend";
+export type Command={profileRevision?:number;draftId?:string;digest?:string;projectId?:string;action:"retry"|"card"|"dismiss"|"start"|"inspect"|"advance"|"pause"|"resume"|"cancel"|"answer"|"authorize"|"recheck"|"revoke"|"recommend";
   version:number;product?:boolean;checklist?:boolean;metrics?:boolean;delegation?:Input["delegation"];task?:string;goal?:string;criteria?:string;mode?:Mode;flow?:Flow;question?:string;gate?:GateAction;answer?:string;grounds?:string};
 export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session:string,roles:Definition[]){
   ensure(person.kind==="person","Person required");
@@ -20,20 +20,20 @@ export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session
   const p=store.load()??(cmd.action==="start"?store.draft(session,person.person):undefined);
   const folder=ops.location();
   let runner:Runner|undefined;
-  let diagnostic="Planning only. No local runner configured.";
+  let diagnostic="Planning only. No local runner configured. Install the project policy and recheck the runner.";
   try{
     runner=configured(projectId,folder);
     if(runner){
       diagnostic="Local verifier configured. Build, tests, style and diff gates required.";
 
     }
-  }catch{diagnostic="Planning only. Invalid policy, verifier or worktree."}
+  }catch(error){diagnostic=runnerDiagnostic(error)}
   const capability=()=>{
     if(runner && (!p?.tasks.length || ["DONE","CANCELLED"].includes(p.tasks.at(-1)!.status))){
       try{repository(runner.repo).ready()}
-      catch{diagnostic="Planning only. Check branch, base and worktree before implementation."}
+      catch(error){diagnostic=runnerDiagnostic(error)}
     }
-    return {folder,diagnostic,configured:!!runner,branch:runner?.repo.branch,base:runner?.repo.base,paths:runner?.repo.paths};
+    return {folder,diagnostic,configured:!!runner,digest:runner?.digest,branch:runner?.repo.branch,base:runner?.repo.base,paths:runner?.repo.paths};
   };
   if(cmd.projectId!==undefined) ensure(cmd.projectId===projectId,"Project changed");
   if(cmd.action==="card"){
@@ -45,7 +45,7 @@ export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session
     const manual=meta.members.some(id=>!task?.bindings.some(b=>b.agentInstanceId===id));
     const active=task && !["CANCELLED","DONE"].includes(task.status);
     return JSON.stringify({main:meta.main,projectId,revision:p?.revision??0,task,manual,native:meta.native,
-      proposal:!active?proposal:undefined,capability:proposal && !active?capability():undefined,
+      proposal:!active?proposal:undefined,capability:(proposal && !active || task?.runnerBlocked && task.status==="BLOCKED")?capability():undefined,
       recovery:p && task?recoverableBrief(p,task)?.id:undefined,
       suggestion:meta.suggestion,canApprove:task && approvable(task),
       report:p && task && !active?completion(p,task):undefined});
@@ -138,10 +138,21 @@ export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session
     for(const open of task.questions) if(!open.answer && !open.obsolete) open.revision=task.version;
     save();return output();
   }
-  if(cmd.action==="recheck"){
-    ensure(task.status==="BLOCKED" && task.runnerBlocked && runner && task.folder===folder && !task.request,"Runner unavailable");
-    repository(runner.repo).ready();
-    task.runnerDigest=runner.digest;task.runnerBlocked=false;task.reason=undefined;
+  if(cmd.action==="recheck" || cmd.action==="authorize"){
+    ensure(task.status==="BLOCKED" && task.runnerBlocked && task.steps[task.index]==="implementation" &&
+      task.folder===folder && !task.request && !task.candidate,"Runner unavailable");
+    ensure(runner,diagnostic);
+    try{repository(runner.repo).ready()}catch(error){throw Error(runnerDiagnostic(error))}
+    if(cmd.action==="recheck"){
+      if(task.runnerPreview!==runner.digest){
+        task.runnerPreview=runner.digest;
+        task.reason="Review the branch, base and allowed files before authorizing development.";
+        event(p,task,p.owner,"runner-checked","BLOCKED");save();
+      }
+      return output();
+    }
+    ensure(task.runnerPreview===runner.digest && cmd.digest===runner.digest,"Runner changed. Recheck before authorization.");
+    task.runnerDigest=runner.digest;task.runnerPreview=undefined;task.runnerBlocked=false;task.reason=undefined;
     event(p,task,p.owner,"runner-confirmed","QUEUED");save();return output();
   }
   if(cmd.action==="resume" && cmd.question){
@@ -247,9 +258,9 @@ export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session
       if(task.candidate) local.verify(task.candidate);
       else if(!task.request && task.attempt===1) local.ready();
       else local.owned();
-    }catch{
+    }catch(error){
       task.runnerBlocked=!task.request && !task.candidate && step==="implementation" && task.attempt===1;
-      return block(task.runnerBlocked?"Configure the trusted runner and recheck.":"Candidate or worktree changed. Reconcile the pinned revision.");
+      return block(task.runnerBlocked?(runner?runnerDiagnostic(error):diagnostic):"Candidate or worktree changed. Reconcile the pinned revision.");
     }
   }
   const role=roles.find(r=>r.id===roleId);

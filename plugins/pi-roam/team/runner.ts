@@ -30,3 +30,22 @@ export function configured(project:string,folder:string):Runner|undefined{
   repository(repo);
   return {repo,verifier,digest:hash(input)};
 }
+
+// Never copy operating system errors, repository paths or policy contents into the journal.
+const remedies:Record<string,string>={
+  "Unsafe runner policy":"Check owner-only permissions on the runner policy directory, policy and verifier.",
+  "Verifier changed":"Review the verifier executable and its approved SHA-256 digest.",
+  "Runner location mismatch":"Check the project ID, canonical paths and session worktree.",
+  "Invalid repository policy":"Check the base SHA, branch names and allowed file paths.",
+  "Remote mismatch":"Check that both origin URLs match the approved local remote.",
+  "Base changed":"The remote base changed. Review the new commit and prepare a matching worktree.",
+  "Unexpected base":"The worktree HEAD differs from the approved base. Check the starting commit.",
+  "Wrong worktree":"Check the session folder, worktree branch and shared Git directory.",
+  "Unexpected local changes":"Preserve pending edits and prepare a clean worktree.",
+  "Runner not approved":"Review the new runner policy before authorizing development."
+};
+export function runnerDiagnostic(error:unknown){
+  const detail=error instanceof Error && Object.hasOwn(remedies,error.message)?remedies[error.message]:
+    "Check the runner JSON, file access and local Git setup.";
+  return "Planning only. "+detail+" Then recheck the runner.";
+}

@@ -233,6 +233,16 @@ test("P06 P07 ten local worktrees and simulated issue and PR transport",async t=
       if(task.runnerBlocked){
         assert.equal(task.artifacts.length,3);
         task=await advance(task.id,{action:"recheck"});
+        assert.equal(task.status,"BLOCKED");
+        assert.ok(task.runnerPreview);
+        const checked=p.revision;
+        task=await advance(task.id,{action:"recheck"});
+        assert.equal(p.revision,checked);
+        assert.ok(!task.bindings.some(b=>b.roleId==="developer"));
+        await assert.rejects(advance(task.id,{action:"authorize",digest:"stale"}),/Runner changed/);
+        task=await advance(task.id,{action:"authorize",digest:task.runnerPreview});
+        assert.equal(task.status,"QUEUED");
+        await assert.rejects(advance(task.id,{action:"authorize",digest:"duplicate"}),/Runner unavailable/);
         task=await advance(task.id);
       }
       task=await advance(task.id);
@@ -826,4 +836,41 @@ for(const policy of ["continue-independent","pause-batch"] as const) test("A08 A
   assert.equal(next(reopened)?.id,b.id);
   assert.throws(()=>enqueue(reopened,[{...sample(304),mode:"AUTONOMOUS"} as Input],"SUPERVISED"),/Conflicting/);
   assert.equal(reopened.tasks.length,3);
+});
+
+test("A22 A23 readiness distinguishes missing policy, verifier drift and a changed base without writes",async t=>{
+  const previous=process.env.HOME;
+  const home=realpathSync(mkdtempSync(join(dir,"readiness-")));
+  process.env.HOME=home;
+  t.after(()=>{process.env.HOME=previous});
+  const projectId="readiness",root=join(home,"root"),folder=join(home,"work"),remote=join(home,"origin.git");
+  const verifier=join(home,"verify"),script="#!/bin/bash\nexit 2\n";
+  const ops={project:()=>projectId,location:()=>folder};
+  const inspect=async()=>JSON.parse(await execute(ops as never,{action:"inspect",version:0},
+    {kind:"person",person:"owner",name:"Owner"} as never,"session",[])).capability.diagnostic;
+  assert.match(await inspect(),/No local runner/);
+  assert.equal(readdirSync(home).includes("work"),false);
+  mkdirSync(root);
+  const git=(cwd:string,...args:string[])=>execFileSync("git",args,{cwd,encoding:"utf8",stdio:["ignore","pipe","pipe"]}).trim();
+  git(root,"init","-b","main");git(root,"config","user.name","Test");git(root,"config","user.email","fixture@example.org");
+  git(root,"commit","--allow-empty","-m","fixture");git(root,"clone","--bare",root,remote);git(root,"remote","add","origin",remote);
+  const base=git(root,"rev-parse","HEAD");
+  const repo={root,folder,remote,base,baseBranch:"main",branch:"agentcraft/23",paths:["src/test.ts"]};
+  repository(repo).prepare();
+  const write=(revision:string)=>writeFileSync(join(home,".agentcraft-team",hash(projectId)+".runner.json"),
+    JSON.stringify({projectId,verifier,verifierHash:hash(script),repo:{...repo,base:revision}}),{mode:0o600});
+  write(base);
+  writeFileSync(verifier,script+"# changed\n",{mode:0o700});
+  assert.match(await inspect(),/verifier executable/);
+  writeFileSync(verifier,script);
+  write("0".repeat(40));
+  assert.match(await inspect(),/remote base changed/);
+  write(base);
+  const refs=git(root,"show-ref");
+  assert.match(await inspect(),/Local verifier configured/);
+  assert.match(await inspect(),/Local verifier configured/);
+  assert.equal(git(root,"show-ref"),refs);
+  assert.equal(git(folder,"rev-parse","HEAD"),base);
+  assert.equal(git(folder,"status","--porcelain"),"");
+  assert.equal(journal(join(home,".agentcraft-team"),projectId).load(),undefined);
 });
