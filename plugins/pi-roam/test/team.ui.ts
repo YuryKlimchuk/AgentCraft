@@ -294,6 +294,16 @@ for(const grouped of [false,true]) test(grouped?"BUG-02 three questions in deskt
     await page.open(path);
     if(grouped){
       await seen("Ожидают ответа · 3");
+      const revision=(await first(read)).revision;
+      await click("Схема работы · 1/8");
+      const diagram='.ac-chat dialog[open] nav';
+      await wait("document.querySelectorAll('"+diagram+" button').length===8");
+      assert.ok(await b.evaluate("document.querySelector('"+diagram+" [aria-current=step]').innerText.includes('Ожидает решения')"));
+      await b.click(diagram+" div:nth-child(3) button");
+      await wait("document.querySelector('.ac-chat dialog[open] h3').innerText.includes('Architect')");
+      await click("Закрыть");
+      assert.equal((await first(read)).revision,revision,"Diagram inspection must be read-only");
+      await seen("Ожидают ответа · 3");
       const selector='.ac-chat [role="group"] button';
       const visible='.ac-chat div:not([hidden]) > label > textarea';
       await b.click(selector);
@@ -315,6 +325,9 @@ for(const grouped of [false,true]) test(grouped?"BUG-02 three questions in deskt
       await b.open("about:blank");
       await b.size({width:360,height:800,phone:true});
       await page.open(path);
+      await click("Схема работы · 1/8");
+      assert.ok(await b.evaluate(scrollDialog));
+      await b.escape();
       await seen("Ожидают ответа · 2");
       await b.click(selector);
       await seen("Уточнение 2?");
@@ -370,6 +383,10 @@ for(const grouped of [false,true]) test(grouped?"BUG-02 three questions in deskt
     assert.equal(current.task.bindings[0].conversationId,before.task.bindings[0].conversationId);
     await page.open(path);
     await seen("Округлять");
+    await click("Схема работы · 2/8");
+    await wait("document.querySelector('.ac-chat dialog[open] [aria-current=step]')?.innerText.includes('Требования')");
+    await wait("document.querySelector('.ac-chat dialog[open] nav button')?.innerText.includes('Завершено')");
+    await click("Закрыть");
     await b.screenshot("/private/tmp/estbot-analyst.png");
     assert.ok(await b.evaluate("(()=>{const x=document.querySelector('.ac-chat');return x.scrollWidth<=x.clientWidth && x.getBoundingClientRect().right<=innerWidth})()"));
     const question=current.task.questions.at(-1);

@@ -9,21 +9,12 @@ export function checkContent(text:string){
     "Potential credentials in input. Remove them before continuing.");
 }
 export const hash=(value:string)=>createHash("sha256").update(value).digest("hex");
-export type Flow="feature"|"bug-fix"|"market-research"|"documentation-only";
+import {route,producer,type Flow} from "./routes.ts";
+export {route,producer,type Flow};
+export type BlockerPolicy="continue-independent"|"pause-batch";
 export type Mode="SUPERVISED"|"AUTONOMOUS";
 export type Input={source:string;goal:string;criteria:string;constraints:string;dependencies:string[];flow:Flow;
   product?:boolean;checklist?:boolean;delegation?:{excluded?:string[];steps:string[];limit:number;grounds:string}};
-export function route(input:Pick<Input,"flow"|"product"|"checklist">){
-  if(input.flow==="market-research") return input.product?["research","brief"]:["research"];
-  if(input.flow==="documentation-only") return ["discovery"];
-  ensure(input.flow==="feature" || input.flow==="bug-fix","Unknown workflow");
-  const product=input.flow==="feature" && input.product;
-  return [...product?["brief"]:[],"requirements","design","test-plan",...input.checklist?["checklist"]:[],
-    "implementation","review","qa",...product?["evaluation"]:[]];
-}
-export const producer:Record<string,string>={research:"product-owner",brief:"product-owner",evaluation:"product-owner",
-  discovery:"analyst",requirements:"analyst",design:"architect",checklist:"architect","test-plan":"qa-planner",
-  implementation:"developer",review:"code-reviewer",qa:"qa-tester"};
 export type Binding={teamId:string;roleId:string;conversationId:string;sessionId:string;revision:string;agentInstanceId:string};
 export type GateAction="Approve"|"Rework"|"Stop";
 export type Question={digest?:string;artifactRevision?:number;advising?:boolean;advice?:string;obsolete?:boolean;id:string;step:string;revision:number;author:string;text:string;options:string[];recommendation?:string;
@@ -33,7 +24,7 @@ export type Evidence={revision?:number;digest?:string;id:string;version:string;i
   counts?:{total:number;passed:number;failed:number;blocked:number;unexecuted:number};mandatory:boolean;log:string;base?:string;candidate?:string};
 export type Artifact={attempt:number;returnReason?:string;verdict?:string;candidate?:string;plan?:string;evidence?:string;step:string;author:Binding;body:string;digest:string;inputs:string[];revision:number;gates:Evidence[]};
 type Status="QUEUED"|"PREPARING"|"RUNNING"|"WAITING_FOR_HUMAN"|"VERIFYING"|"REWORK"|"BLOCKED"|"DONE"|"CANCELLED"|"PAUSED";
-export type Task=Input & {id:string;runId:string;mode:Mode;steps:string[];index:number;attempt:number;version:number;
+export type Task=Input & {batch?:{id:string;policy:BlockerPolicy};id:string;runId:string;mode:Mode;steps:string[];index:number;attempt:number;version:number;
   status:Status;previous?:Status;questions:Question[];artifacts:Artifact[];superseded?:Artifact[];bindings:Binding[];folder?:string;
   feedback?:string;draftId?:string;
   retry?:{submission:number;kind:"unanswered"|"invalid-clarification"};
@@ -129,11 +120,15 @@ export function event(p:Project,t:Task,actor:string,name:string,status:Status,pr
   if(p.policy.metrics) p.metrics.push({...t.attemptId && {attemptId:t.attemptId},flow:t.flow,role:producer[step],profile:t.bindings.find(b=>b.roleId===producer[step])?.revision,
     event:name.split(" ")[0],duration:t.started===undefined?null:at-t.started});
 }
-export function enqueue(p:Project,inputs:Input[],mode:Mode){
+export function enqueue(p:Project,inputs:Input[],mode:Mode,policy:BlockerPolicy="continue-independent"){
+  ensure(policy==="continue-independent" || policy==="pause-batch","Invalid blocker policy");
+  const batch=inputs.length>1?{id:randomUUID(),policy}:undefined;
   ensure(mode==="SUPERVISED" || mode==="AUTONOMOUS","Invalid mode");
   ensure(inputs.length && inputs.length<=p.policy.maxTasks,"Batch limit");
   const seen=new Set(p.tasks.map(t=>t.source));
   const tasks=inputs.map(input=>{
+    ensure(!("batch" in input),"Batch identity is assigned by Team");
+    ensure(!("mode" in input) || input.mode===mode,"Conflicting batch mode");
     checkContent(JSON.stringify(input));
     const grant=input.delegation;
     if(grant) ensure(mode==="AUTONOMOUS" && grant.grounds.trim() && grant.steps.length &&
@@ -143,7 +138,7 @@ export function enqueue(p:Project,inputs:Input[],mode:Mode){
     ensure(input.goal.trim() && input.criteria.trim() && input.source.trim() && !seen.has(input.source),"Duplicate or incomplete task");
     ensure(input.dependencies.every(d=>seen.has(d)),"Unknown or forward dependency");
     seen.add(input.source);
-    const task:Task={...structuredClone(input),mode,id:randomUUID(),runId:randomUUID(),steps:route(input),index:0,version:0,
+    const task:Task={...structuredClone(input),...batch && {batch:{...batch}},mode,id:randomUUID(),runId:randomUUID(),steps:route(input),index:0,version:0,
       attempt:1,status:"QUEUED",questions:[],artifacts:[],bindings:[]};
     return task;
   });
@@ -151,9 +146,11 @@ export function enqueue(p:Project,inputs:Input[],mode:Mode){
   return tasks;
 }
 export function next(p:Project){
+  const paused=new Set(p.tasks.flatMap(t=>t.batch?.policy==="pause-batch" &&
+    ["WAITING_FOR_HUMAN","BLOCKED","PAUSED"].includes(t.status)?[t.batch.id]:[]));
   return p.tasks.find(t=>["PREPARING","RUNNING","VERIFYING"].includes(t.status))??
     p.tasks.find(t=>["QUEUED","REWORK"].includes(t.status) &&
-      t.dependencies.every(d=>p.tasks.some(x=>x.source===d && x.status==="DONE")));
+      (!t.batch || !paused.has(t.batch.id)) && t.dependencies.every(d=>p.tasks.some(x=>x.source===d && x.status==="DONE")));
 }
 export function documentInputs(prior:Artifact[],step:string,body:string){
   const artifact=(key:string)=>prior.findLast(a=>a.step===key)?.body;
@@ -181,7 +178,12 @@ export function packet(t:Task,b:Binding,tools:string[],skills:string[],gates:str
     evaluation:["brief","qa"],requirements:["brief"],brief:["research"]};
   const inputs=t.artifacts.filter(a=>required[step]?.includes(a.step));
   const content=JSON.stringify({task:t.id,run:t.runId,step,attempt:t.attempt,role:b.roleId,goal:t.goal,criteria:t.criteria,candidate:t.candidate,
-    constraints:t.constraints,gates,diff,tools,skills,folder:t.folder,inputs:inputs.map(a=>handoff(t,a)),
+    constraints:t.constraints,gates,diff,tools,skills,folder:t.folder,
+    workflow:t.flow,
+    ...(step==="research" && {research:"Compare alternatives, current workarounds and doing nothing for the target audience. Cite sources with dates, separate evidence from assumptions, and flag gaps. Ask if scope, audience or permitted sources are unclear."}),
+    ...(step==="discovery" && {documentation:"Identify the reader, target revision and document paths. Collect evidence for examples and links. Report unverified claims and missing inputs. Do not edit files."}),
+    ...(t.flow==="bug-fix" && {regression:"Record the original failure, reproduce it on the baseline and verify the same case after the fix. Report missing evidence."}),
+    inputs:inputs.map(a=>handoff(t,a)),
     decisions:t.questions.filter(q=>q.answer && !q.obsolete).map(q=>[q.text,q.answer!.value]),feedback:t.feedback,
     ...(step==="brief" && {verification:"Team runs the packaged QG-PRODUCT-BRIEF-STRUCTURE check after submission. Do not look for quality-gates files in the workspace or ask the owner for a path or a verifier. Submit the brief for checking. Never claim a pass before machine evidence."}),
     ...(step!=="brief" && {verification:(gates.length?"Team runs "+gates.join(", ")+" after submission. ":"")+

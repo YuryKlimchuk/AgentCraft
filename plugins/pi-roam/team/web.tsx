@@ -1,3 +1,4 @@
+import {route} from "./routes.ts";
 import {ModelPicker,useSessionModels} from "@earendil-works/pi-roam/v1/web/providers";
 import type {ModelChoice} from "@earendil-works/pi-roam/v1/harness";
 import type {ModelMap,ProfileChange} from "./schema.ts";
@@ -18,7 +19,7 @@ import type { Instance } from "./domain.ts";
 const messages=teamPlugin.messages({en:{manage:"AgentCraft: Manage team"}});
 const manage={id:teamPlugin.id("manage"),title:messages.message("manage")};
 type View={retryTask?:{id:string;step:string;version:number};profiles?:ProfileView;managed?:boolean;
-  proposal?:{goal:string;criteria:string;flow:Flow};
+  proposal?:{goal:string;criteria:string;flow:Flow;product?:boolean};
   problem?:string;outcomes:{roleId:string;state:string;problem?:string}[];
   teamId?:string;warning:string;baseline?:Override;native:{disabled:boolean;local:boolean};
   roles:{id:string;displayName:string;description:string;notes:Record<string,string>;skills:string[];settings:Override}[];
@@ -109,9 +110,7 @@ function Panel({session,close,count}:{session:SessionId;close:()=>void;count:(n:
   const [steps,setSteps]=useState<string[]>([]);
   const [product,setProduct]=useState(false);
   const [checklist,setChecklist]=useState(false);
-  const scope=flow==="documentation-only"?["discovery"]:flow==="market-research"?["research",...product?["brief"]:[]]:
-    [...flow==="feature" && product?["brief","evaluation"]:[],"requirements","design","test-plan",
-      ...checklist?["checklist"]:[],"implementation","review","qa"];
+  const scope=route({flow,product,checklist});
   const [metrics,setMetrics]=useState(false);
   const [excluded,setExcluded]=useState("");
   const [basis,setBasis]=useState("");
@@ -281,7 +280,7 @@ function Panel({session,close,count}:{session:SessionId;close:()=>void;count:(n:
         {project?.openSession && <p>Open session {project.openSession}</p>}
         {project && !project.openSession && (!active || ["DONE","CANCELLED"].includes(active.status)) && <>
           {view.proposal && <button style={buttonStyle} onClick={()=>{
-            setGoal(view.proposal!.goal);setCriteria(view.proposal!.criteria);setFlow(view.proposal!.flow);
+            setGoal(view.proposal!.goal);setCriteria(view.proposal!.criteria);setFlow(view.proposal!.flow);setProduct(!!view.proposal!.product);
           }}>Use main agent draft</button>}
           <label style={{display:"block",padding:6}}>Goal<textarea style={{maxWidth:"100%"}} value={goal} onChange={e=>setGoal(e.target.value)}/></label>
           <label style={{display:"block",padding:6}}>Criteria<textarea style={{maxWidth:"100%"}} value={criteria} onChange={e=>setCriteria(e.target.value)}/></label>

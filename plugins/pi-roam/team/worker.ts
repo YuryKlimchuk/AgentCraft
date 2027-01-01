@@ -106,7 +106,7 @@ export default defineFacet(host=>{
     });
     const propose=defineTool({
       name:"agentcraft_propose_task",direct:true,replay:"safe",
-      description:"Main conversation only. When the user describes a new product or requests work, show an editable draft by the chat composer. For a new product choose feature with product=true. Only explicit goals belong in criteria. Separate proposals and open questions. Never use to discuss an existing task or to start work.",
+      description:"Main conversation only. When the user describes a new product or requests work, show an editable draft by the chat composer. Honor an explicit workflow choice. Clarify an ambiguous outcome or conflicting request before proposing. For a new product choose feature with product=true. For a bounded feature or refactoring use feature with product=false. Use bug-fix for defects. Select documentation-only for guides and market-research for competitor comparisons. Include a research brief only on request. Only explicit goals belong in criteria. Separate proposals and open questions. Never use to discuss an existing task or to start work.",
       parameters:obj({product:opt(bool()),proposals:opt(str({max:4000})),questions:opt(str({max:4000})),goal:str({min:1,max:8000}),criteria:str({min:1,max:4000}),
         flow:oneOf("feature","bug-fix","documentation-only","market-research")}),
       structuredOutputSchema:obj({saved:bool()}),

@@ -67,6 +67,8 @@ test("P06 queue selection skips personal blocker and dependency, metrics exclude
 });
 test("Q-47 conditional flow routes",()=>{
   assert.equal(route({flow:"feature",product:true,checklist:true}).length,9);
+  assert.deepEqual(route({flow:"market-research",product:true}),["research","brief"]);
+  assert.deepEqual(route({flow:"feature",product:true}),["brief","requirements","design","test-plan","implementation","review","qa","evaluation"]);
   assert.equal(route({flow:"bug-fix"}).length,6);
   assert.deepEqual(route({flow:"market-research"}),["research"]);
   assert.deepEqual(route({flow:"documentation-only"}),["discovery"]);
@@ -806,4 +808,22 @@ test("A05 unanswered submission waits for one explicit retry and rejects stale d
   await call("advance");
   assert.equal(requests,1);
   assert.equal(store.load()!.audit.filter(e=>e.event==="retry-confirmed").length,1);
+});
+
+for(const policy of ["continue-independent","pause-batch"] as const) test("A08 A17 batch policy survives reopen "+policy,()=>{
+  const store=journal(dir,policy),p=store.claim("session","owner");
+  const [a,b,c]=enqueue(p,[sample(301),{...sample(302),dependencies:[sample(301).source]},sample(303)],"SUPERVISED",policy);
+  event(p,a,"worker","start","RUNNING");
+  const q=ask(p,a,"analyst",question,true);
+  store.save(p);
+  const reopened=store.load()!;
+  assert.ok(reopened.tasks.every(t=>t.mode==="SUPERVISED" && t.batch?.id===a.batch?.id && t.batch?.policy===policy));
+  assert.equal(next(reopened)?.id,policy==="pause-batch"?undefined:c.id);
+  assert.equal(reopened.tasks[1].id,b.id);
+  decide(reopened,reopened.tasks[0],q.id,q.revision,owner,"lines","Pilot");
+  assert.equal(next(reopened)?.id,a.id);
+  event(reopened,reopened.tasks[0],"worker","finish","DONE");
+  assert.equal(next(reopened)?.id,b.id);
+  assert.throws(()=>enqueue(reopened,[{...sample(304),mode:"AUTONOMOUS"} as Input],"SUPERVISED"),/Conflicting/);
+  assert.equal(reopened.tasks.length,3);
 });

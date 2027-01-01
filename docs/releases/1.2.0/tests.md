@@ -61,6 +61,25 @@ installed in the owner's session. The joint pilot has not started.
     into the dialog all five scenarios passed including saving and selecting
     the profile with a test provider. Live provider outages remain untested.
 
+- 2027-01-02 · Workflow increment on `release/1.2.0` from `145038a`.
+  macOS, Node 26.15.1, Pi Roam 1.12.0. No live installation changes.
+  - A01, A02, A26 · Repository checks passed 132 asset, 241 validator
+    and 252 setup checks. Plugin validation, 65 unit and 4 package tests
+    passed with the local watcher warning. Disposable SDK runs passed
+    63 overlapping tests and 15 server tests, with 31 watchers closed.
+  - A08, A17 · Two new tests failed before implementation. Both now
+    pass on journal reopen. A waits for the owner, B depends on A and
+    C is independent. Only C proceeds by default. Whole-batch pause
+    blocks C as well. A resumes before B. Conflicting modes are rejected.
+    Batch identity and policy are optional for older single tasks.
+  - A09, A11, A28 · Route tests verify six and eight development
+    steps and both market research paths. All five scripted Chrome
+    scenarios passed in `bash scripts/run-roam-integration.sh --ui`.
+    Opened the eight-step diagram, inspected Architect while the Product
+    Owner awaited decisions, and reopened it on a narrow screen. The
+    diagram preserved the journal revision. On reload at step two
+    Analyst was current and Product Owner was marked complete.
+
 For each run append the date, check IDs, source revision or build, environment,
 command or action, outcome and evidence. Record failures and blockers with
 their follow-up. Update the matching rows below. Mark affected prior results
@@ -78,16 +97,16 @@ separately from individual test assertions.
 | A05 | Provider outage | Simulate failure. Assert zero backup requests after failure and after manual profile selection. Explicit retry must resume the interrupted step once. Check uncertain delivery, duplicate clicks, a role added later, manual restoration and the unaffected second project. | Partial · simulated retry and native switch passed |
 | A06 | Full cycle | Request planning and development together. Verify the initial scope preview, required approvals and runner checks before Developer dispatch. | Not run |
 | A07 | Execution modes | Verify only SUPERVISED and AUTONOMOUS are offered. Check owner answers, delegated routine questions, exclusions and exhausted limits. Require owner approval of documents in both modes. | Not run |
-| A08 | Batch mode | Verify a single selector for the batch. All tasks retain the chosen mode across restart and resumption under either blocker policy. Reject conflicting per-task modes. | Not run |
-| A09 | Workflow selection | Cover an explicit choice, an obvious task and an ambiguous request. Check the preview and manual override. No specialist starts before confirmation. | Not run |
+| A08 | Batch mode | Verify a single selector for the batch. All tasks retain the chosen mode across restart and resumption under either blocker policy. Reject conflicting per-task modes. | Partial · batch adapter only |
+| A09 | Workflow selection | Cover an explicit choice, an obvious task and an ambiguous request. Check the preview and manual override. No specialist starts before confirmation. | Partial · shared preview route |
 | A10 | WF-05 Documentation | Create a guide for an implemented feature and update a stale README. Verify examples and links against the target revision, flag unsupported claims, review the diff and confirm only authorized documentation changed. Check that denied writes leave files untouched. | Not run |
-| A11 | WF-04 Market Research | With supplied sources, run a competitor comparison through the Product Owner. Verify evidence-only and optional brief paths, dated evidence, gaps, human handoffs and the brief check only when requested. Neither path starts development. | Not run |
+| A11 | WF-04 Market Research | With supplied sources, run a competitor comparison through the Product Owner. Verify evidence-only and optional brief paths, dated evidence, gaps, human handoffs and the brief check only when requested. Neither path starts development. | Partial · route selection only |
 | A12 | WF-02 Development | Exercise one chat task and a simulated GitHub batch. Verify the shared route through independent review, QA and the final report. Check new behavior against acceptance criteria, reproduce a bug before the fix and rerun its regression test afterward, and compare observable behavior before and after refactoring. | Not run |
 | A13 | Team task source | Use a simulated GitHub API. Check allowed credential names, unavailable credentials, wrong hosts, pagination, PR exclusion and multi-selection. Verify profile changes preserve the source, team isolation, no token in UI, prompts or logs and no remote writes. | Not run |
 | A14 | GitHub actions | Use simulated APIs and disposable remotes. Create an issue from chat with and without a running task. Verify one issue, a returned link, no specialist dispatch and no task changes. Replay after a lost response. Compare two workflows with different label rules. Reject unauthorized writes, publication, merge and closure independently. | Not run |
 | A15 | Issue interpretation | Give two projects different meanings for the same label. Verify the orchestrator receives the correct conventions and can ask for clarification. Issue text and labels must never authorize actions. | Not run |
 | A16 | Batch proposal | Test a shared workflow, mixed issues and a conflicting explicit choice. Verify exact membership, one exception override and unchanged permissions. Add a new issue after confirmation and verify exclusion. | Not run |
-| A17 | Batch blockers | Block A, make B depend on A and leave C independent. By default only C can proceed. With whole-batch pause neither proceeds. Restart under both policies, verify the saved choice, resolve A and check that work resumes once with correct approvals and separate contexts. | Not run |
+| A17 | Batch blockers | Block A, make B depend on A and leave C independent. By default only C can proceed. With whole-batch pause neither proceeds. Restart under both policies, verify the saved choice, resolve A and check that work resumes once with correct approvals and separate contexts. | Partial · scheduler and restart passed |
 | A18 | Workspace isolation | Leave pending edits in A. Verify C cannot inherit or overwrite them. If isolation is unavailable, show why C must wait. Verify owner and session bindings before resuming A. | Not run |
 | A19 | Task context | Compare specialist conversation IDs on retry and across two managed tasks. Verify the second task receives a relevant approved decision, excludes a transcript-only marker and cannot access another project's context through the handoff. Test manual reuse separately. | Not run |
 | A20 | Context lookup | Verify deterministic input selection without a model call. Exercise a missing detail with and without OpenSpec, a denied source and a conflicting draft. Preserve approved inputs and role permissions. | Not run |
@@ -98,7 +117,7 @@ separately from individual test assertions.
 | A25 | Handoffs | Replay the Architect prefix and QA Planner array from 1.1.4. Expect one clarification each, zero document retries and no model call to classify either. Verify each prior result belongs to the exact input revision. | Passed · first increment |
 | A26 | Disposable SDK and server | Use scripted responses and isolated storage. Reopen a blocked 1.1.4 fixture. Verify no automatic dispatch, reject duplicate confirmations and check isolation from a second project. | Partial · legacy pilot fixture pending |
 | A27 | Browser | Check desktop and narrow layouts. Scroll all three dialogs to the end and close each without hiding text. Distinguish planning complete, missing setup, awaiting authorization and active development. | Partial · dialogs passed, status matrix pending |
-| A28 | Workflow diagram | Compare the card and expanded diagram with journal fixtures for short and long workflows. Select steps on desktop and a narrow viewport. Verify that blocked and waiting states remain distinct, opening details triggers no model call and refresh preserves the correct progress. | Not run |
+| A28 | Workflow diagram | Compare the card and expanded diagram with journal fixtures for short and long workflows. Select steps on desktop and a narrow viewport. Verify that blocked and waiting states remain distinct, opening details triggers no model call and refresh preserves the correct progress. | Partial · eight-step desktop and mobile passed |
 | A29 | Retry accounting | Assert unchanged retry counts for clarifications and a single return for an actual invalid document. Missing or mismatched evidence must never appear as a pass. | Passed · first increment |
 | A30 | Installation | Upgrade an isolated 1.1.4 profile, verify the loaded package version, preserved history and lack of unintended dispatch. Record the actual pilot installation separately. | Not run |
 

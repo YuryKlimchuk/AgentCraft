@@ -1,5 +1,5 @@
 import {ensure} from "./domain.ts";
-import {hash,enqueue,event,next,type Project,type Task,type Flow,type Mode} from "./execution.ts";
+import {hash,enqueue,event,next,type Project,type Task,type Flow,type Mode,type BlockerPolicy} from "./execution.ts";
 import {repository,type Repo} from "./repository.ts";
 import {github,type Grant,type Ledger,type Request} from "./github.ts";
 
@@ -14,7 +14,8 @@ export function batch(p:BatchProject,policy:Policy,request:Request,checkpoint:()
   const api=github(policy.github,request,p.receipts??={},checkpoint);
   const publications=p.publications??={};
   const repo=policy.github.repository;
-  async function select(plans:{number:number;flow:Flow;criteria:string;dependencies:number[];publish:boolean}[],mode:Mode){
+  async function select(plans:{number:number;flow:Flow;criteria:string;dependencies:number[];publish:boolean;mode?:Mode}[],mode:Mode,blockers:BlockerPolicy="continue-independent"){
+    ensure(plans.every(x=>x.mode===undefined || x.mode===mode),"Conflicting batch mode");
     const numbers=plans.map(x=>x.number);
     ensure(numbers.length<=p.policy.maxTasks && numbers.every(n=>Number.isSafeInteger(n) && n>0),"Invalid batch");
     const inputs=[];
@@ -26,7 +27,7 @@ export function batch(p:BatchProject,policy:Policy,request:Request,checkpoint:()
       inputs.push({source:repo+"#"+n,goal:issue.title+"\n"+(issue.body??""),flow,publicationRequired:publish,
         criteria,constraints:policy.constraints,dependencies:dependencies.map(d=>repo+"#"+d)});
     }
-    const tasks=enqueue(p,inputs,mode);
+    const tasks=enqueue(p,inputs,mode,blockers);
     checkpoint();
     return tasks;
   }

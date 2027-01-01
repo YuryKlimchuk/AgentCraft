@@ -1,3 +1,4 @@
+import {route} from "./routes.ts";
 import {useEffect,useRef,useState} from "react";
 import type {SessionId} from "@earendil-works/pi-roam/v1";
 import {idOf} from "@earendil-works/pi-roam/v1";
@@ -89,13 +90,21 @@ function Proposal({session,card,send}:Props & {session:SessionId}){
   const skill=useThing(SkillsKind,session,row?idOf(SkillsKind,row):undefined,["user","project"]);
   const update=useAction();
   const native=card.native;
-  const scope=draft.flow==="market-research"?["research"]:draft.flow==="documentation-only"?["discovery"]:
-    [...draft.product?["brief","evaluation"]:[],"requirements","design","test-plan","implementation","review","qa"];
+  const scope=route(draft);
+  const title=draft.flow==="market-research"?"Исследование рынка":draft.flow==="documentation-only"?"Документация":"Разработка";
+  const result=draft.flow==="market-research"?(draft.product?"Сравнение альтернатив и Product Brief":"Сравнение альтернатив со ссылками на источники"):
+    draft.flow==="documentation-only"?"Анализ материалов для документации":"Изменения кода, ревью и результаты тестирования";
   const allowed=steps.filter(step=>scope.includes(step));
   return <>
-    <strong>AgentCraft · Черновик · {draft.flow}{draft.product?" · Product Brief":""}</strong>
+    <strong>AgentCraft · Черновик · {title}{draft.flow==="bug-fix"?" · Исправление ошибки":""}</strong>
     <p style={{margin:"6px 0"}}>{draft.goal}</p>
     <details><summary style={{padding:"7px 0",cursor:"pointer"}}>Цель и критерии</summary>{draft.criteria}</details>
+    <details><summary style={{padding:"7px 0",cursor:"pointer"}}>Этапы и результат · {scope.length}</summary>
+      <p>{result}</p>
+      <ol>{scope.map(step=><li key={step}>{roleNames[step]} · {names[step]}</li>)}</ol>
+      <p>{scope.includes("implementation")?"Разработка требует настроенного runner. Документы нужно согласовать лично. Публикация отключена.":
+        "Только чтение. После работы агента потребуется независимая проверка человеком. Разработка не запускается."}</p>
+    </details>
     {draft.proposals && <p style={{margin:"6px 0"}}>Предложено · {draft.proposals}</p>}
     {draft.questions && <p style={{margin:"6px 0"}}>Открытые вопросы · {draft.questions}</p>}
     {editing && <>
@@ -103,7 +112,7 @@ function Proposal({session,card,send}:Props & {session:SessionId}){
       <label style={{display:"block",margin:"5px 0"}}>Критерии для запуска<textarea style={field} value={draft.criteria} onChange={e=>edit({...draft,criteria:e.target.value})}/></label>
       <label style={{display:"block",margin:"5px 0"}}>Сценарий<select style={button} value={draft.flow} onChange={e=>edit({...draft,flow:e.target.value as Flow,product:e.target.value==="feature"})}>
         {["feature","bug-fix","documentation-only","market-research"].map(f=><option key={f}>{f}</option>)}</select></label>
-      {draft.flow==="feature" && <label style={{display:"block",margin:"5px 0"}}><input type="checkbox" checked={draft.product} onChange={e=>edit({...draft,product:e.target.checked})}/>Product Brief</label>}
+      {(draft.flow==="feature" || draft.flow==="market-research") && <label style={{display:"block",margin:"5px 0"}}><input type="checkbox" checked={draft.product} onChange={e=>edit({...draft,product:e.target.checked})}/>Product Brief</label>}
     </>}
     {["feature","bug-fix"].includes(draft.flow)?<p style={{margin:"6px 0"}}>{card.capability?.diagnostic.startsWith("Local verifier")?
       "Локальная разработка · "+card.capability.folder:"Дойдём до плана тестирования. Для разработки потребуется runner."}</p>:
@@ -172,6 +181,46 @@ function Evidence({rows}:{rows:Artifact[]}){
     </div>)}
   </details>;
 }
+function Workflow({task,status}:{task:Task;status:string}){
+  const dialog=useRef<HTMLDialogElement>(null);
+  const [selected,select]=useState(task.index);
+  const step=task.steps[selected];
+  const artifact=task.artifacts.findLast(a=>a.step===step);
+  const questions=task.questions.filter(q=>q.step===step && !q.obsolete);
+  const old=task.superseded?.filter(a=>a.step===step)??[];
+  const state=(index:number)=>index<task.index || task.status==="DONE"?"✓ Завершено":
+    index>task.index?task.status==="CANCELLED"?"Не запускался":"○ Впереди":
+    (task.status==="BLOCKED"?"⛔ ":task.status==="WAITING_FOR_HUMAN"?"? ":"● ")+status;
+  return <>
+    <button type="button" style={button} aria-haspopup="dialog" onClick={()=>{select(task.index);dialog.current?.showModal()}}>
+      Схема работы · {task.index+1}/{task.steps.length}
+    </button>
+    <dialog ref={dialog} aria-label="Схема работы" style={{...panel,width:"min(680px,94vw)",maxHeight:"85dvh",overflow:"hidden",margin:"auto",background:"Canvas",color:"CanvasText"}}>
+      <header style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}><strong>Схема работы</strong>
+        <button type="button" style={button} onClick={()=>dialog.current?.close()}>Закрыть</button></header>
+      <div data-scroll-body="" style={{maxHeight:"calc(85dvh - 78px)",overflow:"auto",overscrollBehavior:"contain"}}>
+        <nav aria-label="Этапы" style={{display:"flex",alignItems:"center",flexWrap:"wrap",gap:3}}>
+          {task.steps.map((id,i)=><div key={id} style={{display:"flex",alignItems:"center",maxWidth:"100%"}}>
+            {i>0 && <span aria-hidden="true">→</span>}
+            <button type="button" aria-current={i===task.index?"step":undefined} aria-pressed={i===selected}
+              style={{...button,...i===task.index?primary:{},outline:i===selected?"2px solid #498cc8":undefined,margin:4}}
+              onClick={()=>select(i)}>{i+1}. {names[id]}<br/><small>{state(i)}</small></button>
+          </div>)}
+        </nav>
+        <section aria-live="polite">
+          <h3>{roleNames[step]} · {names[step]}</h3>
+          <p>{state(selected)}{selected===task.index?" · попытка "+task.attempt:artifact?" · попытка "+artifact.attempt:""}</p>
+          {task.reason && selected===task.index && <p>{task.reason}</p>}
+          {old.length>0 && <p>Предыдущих версий · {old.length}</p>}
+          {questions.map(q=><p key={q.id}>{q.author==="gate"?"Решение по документу":q.text} · {q.answer?.value??"Ожидает ответа"}</p>)}
+          {artifact?.gates.map(g=><p key={g.id}>{g.id} · {g.result}</p>)}
+          {artifact && <Document title="Результат этапа" body={artifact.body}/>}
+        </section>
+      </div>
+    </dialog>
+  </>;
+}
+
 function Progress({card,send}:Props){
   const t=card.task!,step=t.steps[t.index],q=t.questions.at(-1);
   const a=t.artifacts.findLast(x=>x.step===step);
@@ -188,6 +237,7 @@ function Progress({card,send}:Props){
   return <>
     <small>AgentCraft · {t.id.slice(0,8)} · {t.mode} · {status}</small>
     <div role="status"><strong>{t.index+1}/{t.steps.length} · {role} · {t.status==="RUNNING"?"Готовит "+names[step]:names[step]}</strong> · попытка {t.attempt}</div>
+    <Workflow key={t.id} task={t} status={status}/>
     {["QUEUED","RUNNING"].includes(t.status) && q?.answer && q.step===step && !q.obsolete &&
       <div role="status">Ответы сохранены. Работа продолжается.</div>}
     {step==="requirements" && brief && <p style={{margin:"6px 0"}}>Product Brief · версия {brief.attempt} → Analyst</p>}

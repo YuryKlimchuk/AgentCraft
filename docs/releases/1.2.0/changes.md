@@ -91,7 +91,16 @@ Supply relevant project rules, approved requirements, architecture and
 decision records for the new task. Keep sources scoped to the project and
 role. See Q9.1 for source selection. Manual conversation reuse is unchanged.
 
-## Agreed direction · Q4 · Workflow library for one task or a batch
+## Development build · Q4 · Workflow selection
+
+The chat draft and management panel now derive their steps from the
+execution route. The chat preview shows the expected result, roles
+and stop conditions. Chat supports evidence-only Market Research and
+research with a Product Brief. Documentation still ends at discovery.
+The batch adapter records one mode and blocker policy for the selected
+tasks. A batch launch screen and the GitHub source remain pending.
+
+### Workflow library for one task or a batch
 
 The orchestrator selects a workflow from the library when drafting a
 task. Honor an explicit owner choice. Ask a focused question only when
@@ -207,7 +216,11 @@ that mode, including after a restart. Tasks requiring a different mode
 can run in a separate batch. The choice of how to handle blockers remains
 independent of the execution mode.
 
-## Agreed feature · Q8 · Workflow progress and interactive diagram
+## Development build · Q8 · Workflow progress and interactive diagram
+
+The task card opens a connected step diagram in a dialog. Step details
+show the role, state, available attempt, previous version count, decisions,
+checks and current document. Opening a step does not dispatch an agent.
 
 Show a compact progress indicator in the task card with the current
 step, position and status. Select it to open a diagram of the actual
