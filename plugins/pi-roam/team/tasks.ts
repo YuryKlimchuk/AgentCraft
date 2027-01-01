@@ -177,6 +177,12 @@ export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session
     for(const open of task.questions) if(!open.answer && !open.obsolete) open.revision=task.version;
     save();return output();
   }
+  if(cmd.action==="recheck" && task.workspaceBlocked){
+    ensure(task.managedQueue && task.status==="BLOCKED" && folder===task.folder && !task.bindings.length &&
+      !task.request && !task.commitIntent,"Workspace cannot be retried");
+    task.workspaceBlocked=undefined;task.reason=undefined;
+    event(p,task,p.owner,"workspace-recheck","QUEUED");save();return output();
+  }
   if(cmd.action==="recheck" || cmd.action==="authorize"){
     ensure(task.status==="BLOCKED" && task.runnerBlocked && task.steps[task.index]==="implementation" &&
       task.folder===folder && !task.request && !task.candidate,"Runner unavailable");
@@ -281,8 +287,11 @@ export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session
       try{
         const changes=execFileSync("git",["--no-optional-locks","-c","core.fsmonitor=false","status","--porcelain","--untracked-files=all"],
           {cwd:folder,timeout:5000,stdio:["ignore","pipe","ignore"]});
-        if(changes.length) return block("Previous workspace has pending changes. No handoff performed.");
-      }catch{return block("Cannot verify workspace isolation. No handoff performed.")}
+        if(changes.length){
+          task.workspaceBlocked=true;
+          return block("Previous workspace has pending changes. No handoff performed.");
+        }
+      }catch{task.workspaceBlocked=true;return block("Cannot verify workspace isolation. No handoff performed.")}
       const old=await status();
       if(old.members.some(m=>m.phase!=="archived")) task.retiring=previous.bindings[0].teamId;
     }

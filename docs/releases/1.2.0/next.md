@@ -4,10 +4,26 @@
 The [1.1.4 observations](../1.1.4/next.md) remain available. These
 decisions describe plans and do not establish implementation status.
 
+## Pilot boundaries
+
+- Q4 · A shared Roam folder cannot provide isolation for unfinished edits.
+  A separate scheduler with disposable worktrees exercised independent
+  continuation. Retain the shared-folder pause until native workspace
+  isolation is available. See [QUEUE-01](../../backlog.md#pilot-follow-ups).
+- Q9 · The packet carries selected decisions and instructions for project
+  lookup. The shared skill still needs its own catalog decision. See
+  [LOOKUP-01](../../backlog.md#pilot-follow-ups).
+- Q10 · The live interface excludes publication, merge and closure.
+  See [GH-01](../../backlog.md#pilot-follow-ups) for the remaining work.
+- WF-05 · Apply documentation manually and record the independent review.
+  See [DOC-01](../../backlog.md#pilot-follow-ups).
+- Joint pilot · Review the [four owner observations](tests.md#joint-pilot-after-implementation).
+  Preserve the blocked EstBot task until the owner selects the next action.
+
 ## Implementation follow-ups
 
-- 2027-01-02 · Q4 and Q5 · Connect the reviewed issue selection to the
-  batch launch confirmation after the workspace isolation check. Verify
+- 2027-01-02 · Q4 and Q5 · The queue now accepts a reviewed issue
+  selection. Shared-folder sessions wait on the current task. Verify
   the owner can correct conflicting workflow choices in the proposal.
   Keep live list access separate from explicit handoff of a selection.
 

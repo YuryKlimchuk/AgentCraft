@@ -25,7 +25,7 @@ export type Evidence={revision?:number;digest?:string;id:string;version:string;i
 export type Artifact={attempt:number;returnReason?:string;verdict?:string;candidate?:string;plan?:string;evidence?:string;step:string;author:Binding;body:string;digest:string;inputs:string[];revision:number;gates:Evidence[]};
 type Status="QUEUED"|"PREPARING"|"RUNNING"|"WAITING_FOR_HUMAN"|"VERIFYING"|"REWORK"|"BLOCKED"|"DONE"|"CANCELLED"|"PAUSED";
 export type ProjectDecision={task:string;question:string;step:string;text:string;value:string};
-export type Task=Input & {knowledge?:ProjectDecision[];managedQueue?:boolean;issueRules?:import("./actions.ts").Milestone[];sourceVersion?:string;batch?:{id:string;policy:BlockerPolicy};id:string;runId:string;mode:Mode;steps:string[];index:number;attempt:number;version:number;
+export type Task=Input & {knowledge?:ProjectDecision[];managedQueue?:boolean;workspaceBlocked?:boolean;issueRules?:import("./actions.ts").Milestone[];sourceVersion?:string;batch?:{id:string;policy:BlockerPolicy};id:string;runId:string;mode:Mode;steps:string[];index:number;attempt:number;version:number;
   status:Status;previous?:Status;questions:Question[];artifacts:Artifact[];superseded?:Artifact[];bindings:Binding[];folder?:string;
   feedback?:string;draftId?:string;
   retry?:{submission:number;kind:"unanswered"|"invalid-clarification"};

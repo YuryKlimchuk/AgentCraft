@@ -85,8 +85,14 @@ export function batch(p:BatchProject,policy:Policy,request:Request,checkpoint:()
 
 export function completion(p:BatchProject,t:Task){
   const history=p.audit.filter(a=>a.task===t.id);
+  const ownerAnswers=t.questions.filter(q=>q.answer?.author.startsWith("person/")).sort((a,b)=>a.created-b.created);
+  let ownerWaitMs=0,last=0;
+  for(const q of ownerAnswers){
+    ownerWaitMs+=Math.max(0,q.answer!.at-Math.max(q.created,last));
+    last=Math.max(last,q.answer!.at);
+  }
   const published=p.publications?.[t.id]?.phase==="published" && !!p.publications[t.id].url;
-  return {localReady:!!t.candidate,accepted:t.status==="DONE",publicationRequired:!!t.publicationRequired,scenario:t.flow,source:t.source,criteria:t.criteria,state:t.status==="DONE"?t.publicationRequired && !published?"PUBLICATION_PENDING":"COMPLETED":"STOPPED",
+  return {ownerWaitMs,ownerDecisions:ownerAnswers.length,localReady:!!t.candidate,accepted:t.status==="DONE",publicationRequired:!!t.publicationRequired,scenario:t.flow,source:t.source,criteria:t.criteria,state:t.status==="DONE"?t.publicationRequired && !published?"PUBLICATION_PENDING":"COMPLETED":"STOPPED",
     reason:t.reason??(t.status==="DONE"?undefined:t.status),start:history[0]?.at,end:history.at(-1)?.at,
     candidate:t.candidate,publication:p.publications?.[t.id]?.url,
     artifacts:t.artifacts.map(a=>({reference:t.runId+"/"+a.step+"/"+a.revision,digest:a.digest,inputs:a.inputs,

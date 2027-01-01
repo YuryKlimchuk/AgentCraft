@@ -15,7 +15,7 @@ type Card={queue?:{id:string;goal:string;source:string;step:string;status:string
   capability?:{diagnostic:string;folder:string;digest?:string;branch?:string;base?:string;paths?:string[]};canApprove:boolean;
   recovery?:string;
   suggestion?:{task:string;version:number;question:string;kind:string;comment:string};
-  report?:{state:string;criteria:string;risks:string[];next:string}};
+  report?:{ownerWaitMs:number;ownerDecisions:number;state:string;criteria:string;risks:string[];next:string}};
 const names:Record<string,string>={brief:"Product Brief",requirements:"Требования",design:"Архитектура","test-plan":"План тестирования",
   specification:"Предложение и спецификации OpenSpec",checklist:"План реализации",implementation:"Разработка",review:"Проверка кода",qa:"Отчёт QA",evaluation:"Оценка результата",
   guide:"Черновик документации",discovery:"Анализ документации",research:"Исследование рынка"};
@@ -296,12 +296,15 @@ function Progress({card,send}:Props){
       {previous?.returnReason && <p style={{margin:"6px 0"}}>{previous.returnReason}</p>}
     </details>
     {card.report?<details><summary style={{padding:"7px 0",cursor:"pointer"}}>Итоговый отчёт</summary><p style={{margin:"6px 0"}}>{card.report.state} · {card.report.criteria}</p>
+      <p>Решений владельца · {card.report.ownerDecisions}. Ожидание ответов · {Math.round(card.report.ownerWaitMs/1000)} с.</p>
       <p style={{margin:"6px 0"}}>{card.report.risks.join(" · ")}</p><p style={{margin:"6px 0"}}>{card.report.next}</p></details>:<>
       {preview && <div>
         <p>Проверки настроены. Разрешить Developer менять файлы в ветке <strong>{preview.branch}</strong>?</p>
         <p>Папка · {preview.folder}<br/>Базовый коммит · {preview.base}<br/>Файлы для коммита · {preview.paths?.join(", ")}</p>
         <button type="button" style={primary} onClick={()=>send({action:"authorize",task:t.id,digest:preview.digest})}>Разрешить разработку</button>
       </div>}
+      {t.status==="BLOCKED" && t.workspaceBlocked && <p>Проверьте рабочую папку. После успешной проверки очередь продолжится.
+        <button style={button} type="button" onClick={()=>send({action:"recheck",task:t.id})}>Проверить папку и продолжить</button></p>}
       {needsRunner && <button style={button} type="button" onClick={()=>send({action:"recheck",task:t.id})}>Проверить runner</button>}
       {t.delegation && <button style={button} type="button" onClick={()=>send({action:"revoke",task:t.id})}>Отозвать полномочия</button>}
       <button style={button} type="button" onClick={()=>send({action:t.status==="PAUSED"?"resume":"pause",task:t.id})}>{t.status==="PAUSED"?"Продолжить":"Пауза"}</button>

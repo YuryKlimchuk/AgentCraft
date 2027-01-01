@@ -1,8 +1,14 @@
 # Team 1.2.0 · From product idea to verified implementation
 
-Pilot candidate · 2027-01-02 · Previous release [1.1.4](../1.1.4/changes.md).
+Local pilot · 2027-01-02 · Team tag `1.2.0` · Previous release [1.1.4](../1.1.4/changes.md).
 The [workflow decision](../../decisions/ADR-0029-team-workflows.md)
 defines the routes. The package now identifies itself as 1.2.0.
+The joint pilot and live provider evidence are still outstanding.
+See [follow-ups](next.md) for the limits of shared workspaces and review.
+
+Queue handoff now records each workspace recheck. The completion report
+counts owner decisions and combines overlapping question intervals. Waiting
+time includes time away from the session. Active human effort is unknown.
 
 ## Agreed pilot goal · Q16 · Full development cycle
 
@@ -17,8 +23,8 @@ See the [acceptance criteria](tests.md#full-cycle-pilot).
 
 The first development increment implements the question and evidence
 fixes below, separate dialog headers and task state labels. The chat
-card explains when the runner blocks development. Further runner
-diagnostics and the joint pilot remain pending. See [check results](tests.md).
+card explains when the runner blocks development. Runner diagnostics are included.
+The joint pilot remains pending. See [check results](tests.md).
 
 The journal records the document revision and digest on new structural
 checks. Handoffs omit logs and results that lack this binding, including
@@ -49,8 +55,7 @@ No automatic correction request is sent.
 
 The first profile implementation uses a private library per editor.
 Each saved profile has separate overrides per project. Saving a new
-profile and selecting it are distinct actions. The prior manifest
-version remains in place for development checks.
+profile and selecting it are distinct actions.
 
 Select a named team profile when creating a project. Each role inherits
 its provider, model and thinking level from the profile. Override a role
@@ -104,9 +109,9 @@ role. See Q9.1 for source selection. Manual conversation reuse is unchanged.
 The chat draft and management panel now derive their steps from the
 execution route. The chat preview shows the expected result, roles
 and stop conditions. Chat supports evidence-only Market Research and
-research with a Product Brief. Documentation still ends at discovery.
+research with a Product Brief. Documentation offers optional technical drafts.
 The batch adapter records one mode and blocker policy for the selected
-tasks. GitHub selection is available for planning. Batch launch remains pending.
+tasks. Manage team can launch the reviewed selection.
 
 ### Workflow library for one task or a batch
 
@@ -212,8 +217,8 @@ The [operator guide](../../../plugins/pi-roam/team/README.md#development-build--
 covers the project and editor read grant. The owner can share an exact
 selection with requested routes or separately authorize live issue
 summaries for the main conversation. The worker checks access before
-resolving the named variable. GitHub writes and automatic batch launch
-remain outside this increment.
+resolving the named variable. Project write actions require separate grants.
+See Q10 below.
 
 ### Agreed behavior
 

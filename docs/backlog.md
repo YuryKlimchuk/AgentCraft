@@ -158,3 +158,15 @@ access disabled when it would bypass restrictions.
 ### Verification to retain
 
 Check all three presets and individual overrides. Reject writes in read-only mode. In edit-only mode verify no command, runner, commit or publication executes. Check that unavailable tests stay unverified. Reject attempts to widen permissions through task settings, prompts or a general shell.
+
+## Pilot follow-ups
+
+2027-01-02 · [Team 1.2.0](releases/1.2.0/next.md) leaves these checks
+open. No subsequent release is assigned.
+
+| ID | Topic | Condition to revisit |
+|---|---|---|
+| QUEUE-01 | Native isolated workspace handoff | Demonstrate resuming a blocked conversation in its original worktree after another native task completes. Keep the shared-folder fallback until then. |
+| LOOKUP-01 | Shared project lookup skill | Record the catalog decision and exercise conflicts, missing evidence and permission denial on a real role. |
+| GH-01 | Publication, closure and merge | Review separate authorization and recovery for each action beyond the disposable adapter. Keep live publication outside the full-cycle pilot. |
+| DOC-01 | Direct documentation updates | Establish path enforcement, revision checks and independent reading before enabling writes. Until then use the reviewed draft. |

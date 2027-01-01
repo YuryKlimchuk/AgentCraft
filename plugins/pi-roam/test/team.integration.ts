@@ -31,7 +31,7 @@ type View={teamId:string;outcomes:{state:string;problem?:string}[];roles:{id:str
   actual:{location:{folder:string};thinking:string;model:{modelId:string}}})[]};
 type Step=Parameters<TestHarness["respond"]>[0][number];
 const answer=(text:string)=>reply([fauxText(text)]);
-const call=(name:string,args:Record<string,string>)=>reply([fauxToolCall(name,args)],{stopReason:"toolUse"});
+const call=(name:string,args:Record<string,string|number>)=>reply([fauxToolCall(name,args)],{stopReason:"toolUse"});
 
 test("Team Management on a disposable installed worker",async t=>{
   const ctx=withAbortSignal(AbortSignal.timeout(120000),BACKGROUND_CONTEXT);
@@ -143,7 +143,16 @@ test("Team Management on a disposable installed worker",async t=>{
       assert.ok(!status.includes(process.env[variable]!));
       assert.deepEqual(JSON.parse(status).members,[]);
       assert.equal(JSON.parse(await api.readAccess({revision:cmd.revision,allow:true},c)).chatRead,true);
+      h.respond([call("agentcraft_propose_issue_change",{repository:"fixture/test",operation:"comment",number:31,text:"Review fixture"}),
+        ()=>answer("Preview only")]);
+      assert.equal((await h.ask("Preview a comment for issue 31",ctx)).status,"done");
+      const preview=JSON.parse(await api.execution({action:"card",version:0},c));
+      assert.equal(preview.intent.change.text,"Review fixture");
+      assert.equal(preview.task,undefined);
       assert.equal(JSON.parse(await api.readAccess({revision:cmd.revision,allow:false},c)).chatRead,false);
+      await assert.rejects(api.issueChange({id:preview.intent.id,confirm:true},c),/revoked/);
+      await api.issueChange({id:preview.intent.id,confirm:false},c);
+      assert.equal(JSON.parse(await api.execution({action:"card",version:0},c)).intent,undefined);
       const ops=await service.access(ctx);
       await ops.shareIssues({project,owner:by.person,at:Date.now(),version:saved.profiles.sourceVersion,
         selection:{snapshot:"fixture",repository:"fixture/test",conventions:"P1 means launch blocker",requested:[{number:31,flow:"bug-fix"}],

@@ -1151,6 +1151,14 @@ for(const dirty of [true,false]) test("A16 A18 selection and workspace handoff, 
     assert.equal(result.tasks[1].status,"BLOCKED");
     assert.equal(readFileSync(join(folder,"pending"),"utf8"),"keep");
     assert.equal(sent.length,1);
+    await call({action:"recheck",task:b.id});
+    await call({action:"advance",task:b.id});
+    assert.equal(sent.length,1);
+    renameSync(join(folder,"pending"),join(dir,"preserved"));
+    await call({action:"recheck",task:b.id});
+    await call({action:"advance",task:b.id});
+    assert.equal(sent.length,2);
+    assert.equal(store.load()!.audit.filter(e=>e.event==="workspace-recheck").length,2);
   }else{
     assert.equal(sent.length,2);
     assert.doesNotMatch(sent[1],/Guide 1|Readme evidence/);
@@ -1260,4 +1268,43 @@ test("A19 owner shares only chosen decisions with matching roles in the same pro
   assert.throws(()=>projectDecisions(journal(dir,"other-ref").claim("session","owner"),[q.id]));
   q.obsolete=true;
   assert.throws(()=>projectDecisions(p,[q.id]));
+});
+
+test("owner waiting intervals for grouped questions do not double count",()=>{
+  const p=journal(dir,"owner-wait").claim("session","owner");
+  const [t]=enqueue(p,[sample(721)],"SUPERVISED");
+  event(p,t,"worker","start","RUNNING");
+  const a=ask(p,t,"analyst",question);a.created=10;
+  t.status="RUNNING";
+  const b=ask(p,t,"analyst",question);b.created=12;
+  a.revision=b.revision;
+  decide(p,t,a.id,t.version,owner,"lines","Reviewed");a.answer!.at=20;
+  decide(p,t,b.id,t.version,owner,"total","Reviewed");b.answer!.at=30;
+  const report=completion(p,t);
+  assert.equal(report.ownerDecisions,2);
+  assert.equal(report.ownerWaitMs,20);
+});
+
+test("A14 milestone actions bind role, project, issue and approved label set",async()=>{
+  const scope=writeScope(ghSource,"P","owner");
+  const row={operation:"labels" as const,at:"start" as const,values:["in-progress"]};
+  const env={AGENTCRAFT_GITHUB_WRITE_GRANTS:JSON.stringify([{...scope,limit:2,chat:[],workflow:[{flow:"feature",...row}]}]),
+    [scope.variable]:"fixture-value-456"};
+  const intent:Intent={...scope,id:"issue-rule-1",at:1,version:"v",flow:"feature",milestone:row,task:"task",
+    change:{operation:"labels",number:3,values:row.values}};
+  const url=ghSource.url+"/issues/3";
+  let calls=0;
+  const send=async(path:unknown,init?:RequestInit)=>{
+    calls++;
+    assert.equal(path,"https://api.github.com/repos/acme/demo/issues/3");
+    assert.equal(init?.method,"PATCH");
+    assert.deepEqual(JSON.parse(String(init.body)),{labels:row.values});
+    return Response.json({id:42,number:3,html_url:url});
+  };
+  const submit=(input:Intent)=>applyChange(input,scope,"v",{},()=>{},env,send);
+  await assert.rejects(submit({...intent,flow:"bug-fix"}));
+  await assert.rejects(submit({...intent,project:"other"}));
+  await assert.rejects(submit({...intent,change:{operation:"labels",number:3,values:["other"]}}));
+  assert.equal(await submit(intent),url);
+  assert.equal(calls,1);
 });
