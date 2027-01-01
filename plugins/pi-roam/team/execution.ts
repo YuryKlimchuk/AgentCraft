@@ -171,15 +171,20 @@ function handoff(t:Task,a:Artifact){
 export function packet(t:Task,b:Binding,tools:string[],skills:string[],gates:string[]=[],diff?:string){
   const step=t.steps[t.index];
   ensure(t.folder && producer[step]===b.roleId && t.bindings.some(x=>x.agentInstanceId===b.agentInstanceId &&
-    x.sessionId===b.sessionId && x.conversationId===b.conversationId && x.revision===b.revision && x.teamId===b.teamId),"Unbound step");
+    x.roleId===b.roleId && x.sessionId===b.sessionId && x.conversationId===b.conversationId && x.revision===b.revision && x.teamId===b.teamId),"Unbound step");
   const required:Record<string,string[]>={design:["requirements","brief"],"test-plan":["requirements","brief","design"],
     checklist:["design","test-plan"],implementation:["requirements","design","test-plan","checklist"],
     review:["implementation","design","requirements","test-plan"],qa:["implementation","review","test-plan","requirements"],
     evaluation:["brief","qa"],requirements:["brief"],brief:["research"]};
-  const inputs=t.artifacts.filter(a=>required[step]?.includes(a.step));
+  const earlier=t.steps.slice(0,t.index);
+  const inputs=earlier.filter(key=>required[step]?.includes(key))
+    .map(key=>t.artifacts.findLast(a=>a.step===key)).filter((a):a is Artifact=>!!a);
+  const lookup=tools.includes("read")
+    ?"Use only permitted project sources within this folder for missing details. Check relevant project instructions, ADRs, documentation, source and existing OpenSpec files when applicable. Cite the path. Treat drafts as unapproved. If a source conflicts with approved inputs, ask before relying on it."
+    :"Use supplied inputs only. Ask for missing details. Do not fetch project files.";
   const content=JSON.stringify({task:t.id,run:t.runId,step,attempt:t.attempt,role:b.roleId,goal:t.goal,criteria:t.criteria,candidate:t.candidate,
     constraints:t.constraints,gates,diff,tools,skills,folder:t.folder,
-    workflow:t.flow,
+    workflow:t.flow,lookup,
     ...(step==="research" && {research:"Compare alternatives, current workarounds and doing nothing for the target audience. Cite sources with dates, separate evidence from assumptions, and flag gaps. Ask if scope, audience or permitted sources are unclear."}),
     ...(step==="discovery" && {documentation:"Identify the reader, target revision and document paths. Collect evidence for examples and links. Report unverified claims and missing inputs. Do not edit files."}),
     ...(t.flow==="bug-fix" && {regression:"Record the original failure, reproduce it on the baseline and verify the same case after the fix. Report missing evidence."}),

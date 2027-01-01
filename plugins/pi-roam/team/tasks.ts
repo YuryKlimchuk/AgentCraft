@@ -276,10 +276,16 @@ export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session
     const m=snapshot.members.find(x=>x.roleId===roleId && x.phase==="ready");
     ensure(m && !m.problem && snapshot.teamId && !m.submission,"Fresh registration failed");
     const {agentInstanceId,conversationId,revision,teamId,sessionId}=m;
+    if(!conversationId || !agentInstanceId || sessionId!==session || teamId!==snapshot.teamId ||
+      p.tasks.some(other=>other.bindings.some(old=>old.conversationId===conversationId || old.agentInstanceId===agentInstanceId)))
+      return block("Expected a fresh specialist conversation. Reconcile native registration.");
     task.bindings.push({roleId,agentInstanceId,conversationId,revision,teamId,sessionId});
     event(p,task,"worker","registered","QUEUED");save();
   }
   const b:Binding=task.bindings.find(b=>b.roleId===roleId)!;
+  if(p.tasks.some(other=>other!==task && other.bindings.some(old=>
+    old.conversationId===b.conversationId || old.agentInstanceId===b.agentInstanceId)))
+    return block("Specialist identity shared across managed tasks. Reconcile native registration.");
   const m=snapshot.members.find(x=>x.agentInstanceId===b.agentInstanceId);
   if(!(m && m.phase==="ready" && m.revision===b.revision && m.conversationId===b.conversationId &&
     m.teamId===b.teamId && m.sessionId===session && m.roleId===roleId && (!m.problem || (m.retryKey && m.retryKey===task.request?.key)))) return block("Lost binding or uncertain delivery. Reconcile native messages.");

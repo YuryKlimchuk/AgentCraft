@@ -951,3 +951,53 @@ test("A15 live issue hints follow each project's conventions without exposing gr
   assert.equal(second.nextOffset,undefined);
   assert.doesNotMatch(JSON.stringify([page,second]),/alice|PILOT_TOKEN|synthetic-private/);
 });
+
+test("A19 managed registrations reject recycled conversations and instances before sending",async t=>{
+  const old=process.env.HOME;
+  process.env.HOME=dir;
+  t.after(()=>{process.env.HOME=old});
+  for(const reuse of ["conversation","instance","neither","persisted"]){
+    const project="isolation-"+reuse;
+    const store=journal(join(dir,".agentcraft-team"),project),p=store.claim("session","owner");
+    const [first,second]=enqueue(p,[sample(501),sample(502)],"SUPERVISED");
+    first.status="DONE";first.bindings=[analyst];first.feedback="TRANSCRIPT ONLY";
+    second.folder=dir;
+    const row={...analyst,conversationId:reuse==="conversation" || reuse==="persisted"?"c":"fresh",
+      agentInstanceId:reuse==="instance"?"a":"new",phase:"ready",config:{tools:[],skills:[]}};
+    let created=reuse==="persisted";
+    if(created) second.bindings=[row];
+    store.save(p);
+    const sent:string[]=[];
+    const status=()=>JSON.stringify({teamId:"t",members:created?[row]:[]});
+    const ops={project:()=>project,location:()=>dir,folder:()=>dir,status,preflight:()=>{},
+      create:()=>{created=true;return status()},
+      send:(_id:string,text:string,request:string)=>{
+        sent.push(text);Object.assign(row,{request,submission:1,run:"running"});return status();
+      }};
+    await execute(ops as never,{action:"advance",task:second.id,version:p.revision},
+      {kind:"person",person:"owner",name:"Owner"} as never,"session",[{id:"analyst",catalog:[]}] as never);
+    const result=store.load()!;
+    assert.equal(result.tasks[0].bindings[0].conversationId,"c");
+    assert.equal(sent.length,reuse==="neither"?1:0);
+    if(sent.length) assert.doesNotMatch(sent[0],/TRANSCRIPT ONLY|SECRET 501/);
+    else {
+      assert.equal(result.tasks[1].status,"BLOCKED");
+      assert.equal(result.audit.at(-1)?.event,"interrupted");
+    }
+  }
+});
+
+test("A20 role and route scope document selection and lookup instructions",()=>{
+  const p=journal(dir,"packet-role").claim("session","owner");
+  const [t]=enqueue(p,[sample(503)],"SUPERVISED");
+  const architect={...analyst,roleId:"architect"};
+  t.folder=dir;t.bindings=[architect];t.index=1;
+  t.artifacts=["brief","requirements","requirements","design"].map((step,i)=>({
+    step,author:analyst,attempt:1,body:"doc"+i,digest:"fixture",revision:i,inputs:[],gates:[]}));
+  const read=(tools:string[])=>JSON.parse(packet(t,architect,tools,[]));
+  assert.deepEqual(read([]).inputs.map((a:{body:string})=>a.body),["doc2"]);
+  assert.match(read([]).lookup,/Do not fetch/);
+  assert.match(read(["read"]).lookup,/OpenSpec.*conflicts.*ask/);
+  t.bindings=[analyst];
+  assert.throws(()=>read(["read"]),/Unbound step/);
+});

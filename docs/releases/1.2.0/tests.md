@@ -124,6 +124,21 @@ installed in the owner's session. The joint pilot has not started.
     fixtures. Live account access and a complete browser-to-GitHub round
     trip remain unverified.
 
+- 2027-01-02 · Managed context increment on `release/1.2.0` from `ff10d80`.
+  - PASS · Repository suites (132, 241, 252), npm run check (72 unit,
+    4 package), isolated SDK (70 overlapping unit, 15 server) and Chrome
+    (5). Local package checks again logged EMFILE. All four isolated
+    watcher cycles closed every handle without errors.
+  - A19 · Simulated registration with a reused conversation or agent ID
+    blocked before delivery. A persisted collision also blocked on resume.
+    Fresh registration sent one packet without the prior goal or feedback.
+    Each blocked case recorded an interruption. Cross-task transfer of
+    approved project knowledge and manual reuse remain unverified.
+  - A20 · The packet test selected the latest requirements on a bounded
+    route, omitted unrelated documents, rejected a mismatched role and
+    checked lookup guidance with and without read access. Actual file
+    lookup and resolution of conflicting sources remain unverified.
+
 For each run append the date, check IDs, source revision or build, environment,
 command or action, outcome and evidence. Record failures and blockers with
 their follow-up. Update the matching rows below. Mark affected prior results
@@ -152,8 +167,8 @@ separately from individual test assertions.
 | A16 | Batch proposal | Test a shared workflow, mixed issues and a conflicting explicit choice. Verify exact membership, one exception override and unchanged permissions. Add a new issue after confirmation and verify exclusion. | Partial · exact selection and route overrides |
 | A17 | Batch blockers | Block A, make B depend on A and leave C independent. By default only C can proceed. With whole-batch pause neither proceeds. Restart under both policies, verify the saved choice, resolve A and check that work resumes once with correct approvals and separate contexts. | Partial · scheduler and restart passed |
 | A18 | Workspace isolation | Leave pending edits in A. Verify C cannot inherit or overwrite them. If isolation is unavailable, show why C must wait. Verify owner and session bindings before resuming A. | Not run |
-| A19 | Task context | Compare specialist conversation IDs on retry and across two managed tasks. Verify the second task receives a relevant approved decision, excludes a transcript-only marker and cannot access another project's context through the handoff. Test manual reuse separately. | Not run |
-| A20 | Context lookup | Verify deterministic input selection without a model call. Exercise a missing detail with and without OpenSpec, a denied source and a conflicting draft. Preserve approved inputs and role permissions. | Not run |
+| A19 | Task context | Compare specialist conversation IDs on retry and across two managed tasks. Verify the second task receives a relevant approved decision, excludes a transcript-only marker and cannot access another project's context through the handoff. Test manual reuse separately. | Partial · simulated managed isolation |
+| A20 | Context lookup | Verify deterministic input selection without a model call. Exercise a missing detail with and without OpenSpec, a denied source and a conflicting draft. Preserve approved inputs and role permissions. | Partial · selection and instructions |
 | A21 | OpenSpec handoff | Compare a product workflow with a bounded bug fix without a product brief. Verify the Architect preserves approved criteria, flags missing decisions and derives the final checklist from the approved test plan. Verify workflows without OpenSpec still run. | Not run |
 | A22 | Owner-prepared project | Verify an empty disposable repository blocks implementation without creating files, branches or commits. Prepare the prerequisites outside AgentCraft. Recheck twice and verify no changes to files or history and no duplicate Developer dispatch. | Partial · isolated checks passed |
 | A23 | Runner diagnostics | Follow the guide in a disposable project. Check missing policy, changed verifier and incorrect Git base separately. Verify each message identifies the cause and next action, then correct the setup and recheck successfully. | Passed · worked fixture and diagnostics |

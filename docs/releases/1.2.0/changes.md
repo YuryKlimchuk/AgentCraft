@@ -80,7 +80,11 @@ switch back. Show effective choices before retrying. Reconcile requests
 with unknown outcomes before retry to avoid duplicate work. Do not switch
 providers automatically or add a bulk model replacement control.
 
-## Agreed direction · Q3 · Fresh conversations with project knowledge
+## Development build · Q3 · Fresh conversations with project knowledge
+
+Registration and resumption check specialist and conversation identifiers
+against the project's managed task history. A collision blocks delivery
+and records an interruption. This check covers the local project journal.
 
 Keep the existing managed task boundary. A specialist retains its
 conversation through retries, clarifications and rework in the same task.
@@ -240,9 +244,15 @@ markers. Build both views from the same task journal without a model call.
 Select a step to inspect its details. The owner favors a rich detail
 view. The precise fields remain [open for discussion](next.md).
 
-## Agreed direction · Q9.1 · Required inputs and optional lookup
+## Development build · Q9.1 · Required inputs and optional lookup
 
-Team already selects prior task documents by step. Keep that selection
+Team selects the latest active document for each required earlier step
+on the current route. It checks the bound role before preparing the packet.
+Read-enabled roles receive guidance on local sources and conflicts. Roles
+without read access receive instructions to request missing information.
+These instructions do not grant access or enforce filesystem permissions.
+
+Keep that selection
 deterministic and role-specific. Include the goal, constraints, applicable
 decisions and exact approved inputs without a separate model call.
 
