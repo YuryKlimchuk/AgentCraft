@@ -5,7 +5,7 @@ planning the next pilot. Dates identify tagged revisions or installation of an u
 
 | Version | Date | Changes | Verification | Follow-ups |
 |---|---|---|---|---|
-| 1.1.4 | 2027-01-01 | [Local stabilization pilot](1.1.4/changes.md) | [Automated checks passed, manual retest pending](1.1.4/tests.md) | [Deferred items](1.1.4/next.md) |
+| 1.1.4 | 2027-01-01 | [Local stabilization pilot](1.1.4/changes.md) | [Automated checks passed, live pilot stopped before implementation](1.1.4/tests.md) | [Pilot follow-ups](1.1.4/next.md) |
 | 1.1.3 | 2027-01-01 | [Main chat controls](1.1.3/changes.md) | [Manual pilot closed at step 1/8](1.1.3/tests.md) | [Pilot follow-ups](1.1.3/next.md) |
 
 Earlier verification records cover [Team 1.1.2](../team-1.1.2-verification.md)
