@@ -1001,3 +1001,72 @@ test("A20 role and route scope document selection and lookup instructions",()=>{
   t.bindings=[analyst];
   assert.throws(()=>read(["read"]),/Unbound step/);
 });
+
+test("A21 OpenSpec binds approved specs, design, plan and checklist without a product brief",()=>{
+  assert.throws(()=>route({flow:"market-research",openSpec:true}));
+  assert.deepEqual(route({flow:"feature",product:true,openSpec:true}).slice(0,6),
+    ["brief","requirements","specification","design","test-plan","checklist"]);
+  const p=journal(dir,"spec").claim("session","owner");
+  const [t]=enqueue(p,[{...sample(521),flow:"bug-fix",openSpec:true}],"SUPERVISED");
+  t.folder=dir;
+  t.bindings=["analyst","architect","qa-planner","developer"].map(roleId=>({...analyst,agentInstanceId:roleId,conversationId:roleId,roleId}));
+  const current=()=>t.bindings.find(b=>b.roleId===producer[t.steps[t.index]])!;
+  const read=()=>JSON.parse(packet(t,current(),[],[]));
+  const submit=(text:string)=>{
+    const b=current();
+    event(p,t,"worker","start","RUNNING");
+    receive(p,t,b,t.version,text,undefined,definitions);
+  };
+  const approve=()=>{
+    assert.ok(approvable(t,definitions),t.feedback??t.reason);
+    decide(p,t,t.questions.at(-1)!.id,t.version,owner,"","Reviewed","Approve");
+  };
+  const fixture=(path:string)=>readFileSync(join(import.meta.dirname,"../../../skills",path),"utf8");
+  const requirements=fixture("analysis/observable-requirements/examples/requirements.md");
+  submit(requirements);approve();
+  assert.match(read().openSpec,/missing decisions/);
+  const title="# proposal.md\nResume a lesson\n# specs/lesson/spec.md\n";
+  submit(title+"R-01 only");assert.match(t.feedback!,/IDs/);
+  submit(title+requirements);approve();
+  assert.equal(read().inputs[1].step,"specification");
+  submit(fixture("architecture/design-to-implementation/examples/design.md"));approve();
+  assert.match(read().openSpec,/Author test-plan/);
+  const plan=fixture("qa-planning/test-plan-traceability/examples/test-plan.md");
+  submit(plan);approve();
+  assert.equal(current().roleId,"architect");
+  assert.deepEqual(read().inputs.map((a:{step:string})=>a.step),["design","test-plan"]);
+  const a=t.artifacts.at(-1)!;
+  a.body+="changed";assert.throws(read,/approval/);a.body=plan;
+  submit("- [ ] Implement S-01");assert.match(t.feedback!,/automated/);
+  submit("- [ ] Implement S-01 S-02 S-03 S-04");approve();
+  assert.equal(read().inputs.at(-1).step,"checklist");
+  assert.equal(a.body,plan);
+});
+
+for(const flow of ["documentation-only","market-research"] as const) for(const extended of [false,true])
+test("A10 A11 owner records independent review after restart "+flow+" extended="+extended,()=>{
+  const store=journal(dir,flow+extended),p=store.claim("session","owner");
+  const [t]=enqueue(p,[{...sample(540),flow,guide:extended,product:extended}],"AUTONOMOUS");
+  t.folder=dir;
+  t.bindings=["analyst","developer","product-owner"].map(roleId=>({...analyst,agentInstanceId:roleId,roleId}));
+  for(const step of t.steps){
+    const b=t.bindings.find(b=>b.roleId===producer[step])!;
+    const request=JSON.parse(packet(t,b,["read"],[]));
+    if(step==="guide") assert.match(request.documentation,/Do not write/);
+    if(step==="guide" || step==="brief") assert.equal(request.inputs[0].step,t.steps[0]);
+    event(p,t,"worker","start","RUNNING");
+    receive(p,t,b,t.version,step==="brief"?readFileSync(join(import.meta.dirname,
+      "../../../skills/product/business-outcomes/examples/product-brief.md"),"utf8"):"Draft for review",undefined,definitions);
+  }
+  store.save(p);
+  const resumed=store.load()!,task=resumed.tasks[0],q=task.questions.at(-1)!;
+  assert.ok(approvable(task,definitions));
+  assert.equal(q.personal,true);
+  assert.throws(()=>decide(resumed,task,q.id,q.revision,owner,"","Accepted","Approve"),/review record/);
+  const record="Pat reviewed revision 1. Sources and examples checked.";
+  decide(resumed,task,q.id,q.revision,owner,"","Accepted","Approve",record);
+  assert.equal(task.status,"DONE");
+  assert.equal(q.reviewRecord,record);
+  assert.equal(task.candidate,undefined);
+  assert.ok(resumed.audit.some(e=>e.event==="handoff"));
+});

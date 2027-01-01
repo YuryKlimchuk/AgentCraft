@@ -14,10 +14,10 @@ export {route,producer,type Flow};
 export type BlockerPolicy="continue-independent"|"pause-batch";
 export type Mode="SUPERVISED"|"AUTONOMOUS";
 export type Input={source:string;goal:string;criteria:string;constraints:string;dependencies:string[];flow:Flow;
-  product?:boolean;checklist?:boolean;delegation?:{excluded?:string[];steps:string[];limit:number;grounds:string}};
+  product?:boolean;guide?:boolean;openSpec?:boolean;checklist?:boolean;delegation?:{excluded?:string[];steps:string[];limit:number;grounds:string}};
 export type Binding={teamId:string;roleId:string;conversationId:string;sessionId:string;revision:string;agentInstanceId:string};
 export type GateAction="Approve"|"Rework"|"Stop";
-export type Question={digest?:string;artifactRevision?:number;advising?:boolean;advice?:string;obsolete?:boolean;id:string;step:string;revision:number;author:string;text:string;options:string[];recommendation?:string;
+export type Question={reviewRecord?:string;digest?:string;artifactRevision?:number;advising?:boolean;advice?:string;obsolete?:boolean;id:string;step:string;revision:number;author:string;text:string;options:string[];recommendation?:string;
   consequences:string;personal:boolean;consulting?:boolean;created:number;answer?:{action?:GateAction;author:string;value:string;grounds:string;at:number}};
 export type Measurement={tokens:number|null;cost:number|null;turns:number;tools:number};
 export type Evidence={revision?:number;digest?:string;id:string;version:string;input:string;code:number|null;result:"PASS"|"FAIL"|"BLOCKED"|"NOT RUN";
@@ -172,8 +172,8 @@ export function packet(t:Task,b:Binding,tools:string[],skills:string[],gates:str
   const step=t.steps[t.index];
   ensure(t.folder && producer[step]===b.roleId && t.bindings.some(x=>x.agentInstanceId===b.agentInstanceId &&
     x.roleId===b.roleId && x.sessionId===b.sessionId && x.conversationId===b.conversationId && x.revision===b.revision && x.teamId===b.teamId),"Unbound step");
-  const required:Record<string,string[]>={design:["requirements","brief"],"test-plan":["requirements","brief","design"],
-    checklist:["design","test-plan"],implementation:["requirements","design","test-plan","checklist"],
+  const required:Record<string,string[]>={guide:["discovery"],specification:["requirements","brief"],design:["requirements","brief","specification"],"test-plan":["requirements","brief","specification","design"],
+    checklist:["design","test-plan"],implementation:["requirements","specification","design","test-plan","checklist"],
     review:["implementation","design","requirements","test-plan"],qa:["implementation","review","test-plan","requirements"],
     evaluation:["brief","qa"],requirements:["brief"],brief:["research"]};
   const earlier=t.steps.slice(0,t.index);
@@ -182,10 +182,21 @@ export function packet(t:Task,b:Binding,tools:string[],skills:string[],gates:str
   const lookup=tools.includes("read")
     ?"Use only permitted project sources within this folder for missing details. Check relevant project instructions, ADRs, documentation, source and existing OpenSpec files when applicable. Cite the path. Treat drafts as unapproved. If a source conflicts with approved inputs, ask before relying on it."
     :"Use supplied inputs only. Ask for missing details. Do not fetch project files.";
+  const instructions:Record<string,string>={
+    specification:"Draft a single Markdown document with # proposal.md followed by # specs/<capability>/spec.md (replace the placeholder with a lowercase slug). Include problem, scope and impact from approved inputs. Preserve every requirement and acceptance ID in specs with observable scenarios. A brief is optional.",
+    design:"Draft design.md with contracts, dependencies, failure handling and implementation breakdown. Use approved requirements as the authority.",
+    "test-plan":"Author test-plan.md. Map scenarios to requirements and the approved design. Mark each scenario automated or manual. Leave tasks.md to the Architect.",
+    checklist:"Draft tasks.md only. Derive a Markdown checklist (- [ ] ...) from the approved design breakdown. Reference every automated scenario ID from test-plan.md. Do not edit the plan or make new design decisions."
+  };
+  if(t.openSpec && instructions[step]) for(const a of inputs)
+    ensure(hash(a.body)===a.digest && t.questions.some(q=>!q.obsolete && q.step===a.step && q.author==="gate" &&
+      q.digest===a.digest && q.artifactRevision===a.revision && q.answer?.action==="Approve"),"OpenSpec input requires current approval");
   const content=JSON.stringify({task:t.id,run:t.runId,step,attempt:t.attempt,role:b.roleId,goal:t.goal,criteria:t.criteria,candidate:t.candidate,
     constraints:t.constraints,gates,diff,tools,skills,folder:t.folder,
     workflow:t.flow,lookup,
+    ...(t.openSpec && instructions[step] && {openSpec:instructions[step]+" Ask about missing decisions before drafting. Return documents in chat only. No file writes."}),
     ...(step==="research" && {research:"Compare alternatives, current workarounds and doing nothing for the target audience. Cite sources with dates, separate evidence from assumptions, and flag gaps. Ask if scope, audience or permitted sources are unclear."}),
+    ...(step==="guide" && {documentation:"Draft a code-adjacent guide or README from discovery. State audience, revision and target paths. Include the proposed diff, link and example checks with evidence and any unverified claims. Ask for missing information. Do not write files."}),
     ...(step==="discovery" && {documentation:"Identify the reader, target revision and document paths. Collect evidence for examples and links. Report unverified claims and missing inputs. Do not edit files."}),
     ...(t.flow==="bug-fix" && {regression:"Record the original failure, reproduce it on the baseline and verify the same case after the fix. Report missing evidence."}),
     inputs:inputs.map(a=>handoff(t,a)),
@@ -216,7 +227,7 @@ export function delegated(t:Task,q:Question){
     q.step===t.steps[t.index] && t.questions.filter(x=>x.answer?.author.startsWith("main/")).length<grant.limit &&
     !q.options.some(x=>["stop","rework","approve",...(grant.excluded??[]).map(v=>v.trim().toLowerCase())].includes(x.trim().toLowerCase()));
 }
-export function decide(p:Project,t:Task,id:string,revision:number,actor:{kind:"person"|"main";id:string},text:string,grounds:string,action?:GateAction){
+export function decide(p:Project,t:Task,id:string,revision:number,actor:{kind:"person"|"main";id:string},text:string,grounds:string,action?:GateAction,reviewRecord?:string){
   const value=action??text;
   checkContent(JSON.stringify([value,grounds]));
   const q=t.questions.find(x=>x.id===id);
@@ -231,6 +242,11 @@ export function decide(p:Project,t:Task,id:string,revision:number,actor:{kind:"p
     const a=t.artifacts.at(-1);
     ensure(a && a.step===q.step && a.revision===q.artifactRevision && a.digest===q.digest && hash(a.body)===a.digest &&
       a.gates.every(g=>!g.mandatory || g.result==="PASS" && g.code===0),"Missing current evidence");
+  }
+  if(action==="Approve" && t.index===t.steps.length-1 && ["documentation-only","market-research"].includes(t.flow)){
+    ensure(reviewRecord && reviewRecord.trim() && reviewRecord.length<=4000,"Independent review record required");
+    checkContent(reviewRecord);
+    q.reviewRecord=reviewRecord.trim();
   }
   q.advising=false;
   q.answer={action,author:actor.kind+"/"+actor.id,value,grounds,at:Date.now()};

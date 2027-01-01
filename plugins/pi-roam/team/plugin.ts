@@ -3,11 +3,11 @@ import { Override,ProfileChange } from "./schema.ts";
 
 export const teamPlugin=plugin("agentcraft.team");
 export const Management=teamPlugin.remote("management",{
-  version:8,params:{session:SessionId},hostAddress:({session})=>Session({session}),admission:obj({}),
+  version:9,params:{session:SessionId},hostAddress:({session})=>Session({session}),admission:obj({}),
   methods:{
     execution:method(obj({
       action:oneOf("retry","card","dismiss","inspect","start","advance","pause","resume","cancel","answer","authorize","recheck","revoke","recommend"),version:int({min:0}),
-      profileRevision:opt(int({min:0})),product:opt(bool()),checklist:opt(bool()),metrics:opt(bool()),
+      profileRevision:opt(int({min:0})),product:opt(bool()),guide:opt(bool()),reviewRecord:opt(str({max:4000})),openSpec:opt(bool()),checklist:opt(bool()),metrics:opt(bool()),
       delegation:opt(obj({excluded:opt(arr(str({min:1,max:1000}))),steps:arr(str({min:1,max:40})),limit:int({min:1,max:50}),grounds:str({min:1,max:2000})})),
       digest:opt(str()),draftId:opt(str()),projectId:opt(str()),
       task:opt(str()),goal:opt(str({max:8000})),criteria:opt(str({max:4000})),question:opt(str()),

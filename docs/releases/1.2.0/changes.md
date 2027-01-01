@@ -149,6 +149,13 @@ based on the specified version and intended reader. Check examples and
 links, report anything that could not be verified and show the proposed
 changes for review. Limit edits to authorized documentation paths.
 
+The Team draft offers a read-only Developer pass for technical guides.
+The Analyst and Developer receive only reading and skill-loading tools.
+The owner applies changes manually and records the reviewed revision,
+independent reading and example and link evidence in chat. Research
+requires a corresponding record of independent challenge. These records
+are owner attestations. Team does not authenticate the external reader.
+
 The [current workflow](../../../workflows/documentation-only.md) ends
 agent work after Analyst discovery. Agent drafting and controlled file
 updates follow the planned Team handoffs in ADR-0029.
@@ -262,7 +269,13 @@ role's read permissions. If a source conflicts with an approved input,
 surface the discrepancy before relying on it. Record the skill decision
 before adding it to the shared catalog.
 
-## Agreed direction · Q9.2 · The Architect assembles OpenSpec changes
+## Development build · Q9.2 · The Architect assembles OpenSpec changes
+
+Enable OpenSpec in the editable chat draft or Manage team. The Architect
+submits proposal and specs as one reviewable document before design.
+The worker checks the requirement and acceptance ID sets. The checklist
+must reference all automated test scenarios. Reviewers assess the meaning
+of the content. The package stays in the journal for manual application.
 
 Keep OpenSpec optional. When a workflow uses it, the Architect assembles
 the package from approved inputs available in that workflow. A separate

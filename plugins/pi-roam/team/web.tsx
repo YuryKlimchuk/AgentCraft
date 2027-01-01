@@ -189,7 +189,10 @@ function Panel({session,close,count}:{session:SessionId;close:()=>void;count:(n:
   const [steps,setSteps]=useState<string[]>([]);
   const [product,setProduct]=useState(false);
   const [checklist,setChecklist]=useState(false);
-  const scope=route({flow,product,checklist});
+  const [guide,setGuide]=useState(false);
+  const [useSpec,setSpec]=useState(false);
+  const openSpec=useSpec && ["feature","bug-fix"].includes(flow);
+  const scope=route({flow,product,checklist,openSpec,guide});
   const [metrics,setMetrics]=useState(false);
   const [excluded,setExcluded]=useState("");
   const [basis,setBasis]=useState("");
@@ -207,7 +210,7 @@ function Panel({session,close,count}:{session:SessionId;close:()=>void;count:(n:
     if(!api) return;
     run(async c=>{
       setProject(JSON.parse(await api.execution({action,task:active?.id,version:project?.revision??0,
-        ...action==="start" && {goal,criteria,mode,flow,product,checklist,metrics,
+        ...action==="start" && {goal,criteria,mode,flow,product,checklist,openSpec,guide:flow==="documentation-only" && guide,metrics,
           ...mode==="AUTONOMOUS" && {delegation:{excluded:excluded.split("\n").map(v=>v.trim()).filter(Boolean),steps:steps.filter(step=>scope.includes(step)),limit,grounds:basis}}},
         ...action==="authorize" && {digest:active?.runnerPreview},
         ...action==="recommend" && {question:question?.id},
@@ -376,8 +379,10 @@ function Panel({session,close,count}:{session:SessionId;close:()=>void;count:(n:
             {["feature","bug-fix","documentation-only","market-research"].map(x=><option key={x}>{x}</option>)}</select></label>
           <label style={{display:"block",padding:6}}>Mode<select style={{maxWidth:"100%"}} value={mode} onChange={e=>setMode(e.target.value as Mode)}>
             <option>SUPERVISED</option><option>AUTONOMOUS</option></select></label>
+          {flow==="documentation-only" && <label><input type="checkbox" checked={guide} onChange={e=>setGuide(e.target.checked)}/>Draft README or technical guide for manual application</label>}
           {["feature","market-research"].includes(flow) && <label style={{display:"block"}}><input type="checkbox" checked={product} onChange={e=>setProduct(e.target.checked)}/>Include product brief</label>}
-          {["feature","bug-fix"].includes(flow) && <label style={{display:"block"}}><input type="checkbox" checked={checklist} onChange={e=>setChecklist(e.target.checked)}/>Separate design checklist</label>}
+          {["feature","bug-fix"].includes(flow) && <label style={{display:"block"}}><input type="checkbox" checked={openSpec || checklist} disabled={openSpec} onChange={e=>setChecklist(e.target.checked)}/>Separate design checklist</label>}
+          {["feature","bug-fix"].includes(flow) && <label style={{display:"block"}}><input type="checkbox" checked={openSpec} onChange={e=>setSpec(e.target.checked)}/>OpenSpec drafts and final checklist (no file writes)</label>}
           <label style={{display:"block"}}><input type="checkbox" checked={metrics} onChange={e=>setMetrics(e.target.checked)}/>Collect local step metrics</label>
           {mode==="AUTONOMOUS" && <>
             <p>Delegate routine questions on selected steps. Personal approvals and decisions outside the rule stay with you.</p>
@@ -401,13 +406,14 @@ function Panel({session,close,count}:{session:SessionId;close:()=>void;count:(n:
           {active.reason && <p role="alert">{active.reason}</p>}
           {question?.consulting && <p>Main agent considering {question.text}</p>}
           {question && !question.consulting && !question.answer && ["WAITING_FOR_HUMAN","BLOCKED"].includes(active.status) && <>
+            {question.author==="gate" && ["market-research","documentation-only"].includes(active.flow) && <p>Record the independent review and approve in the chat card.</p>}
             <h4>{question.author==="gate"?"Review "+question.step+" · "+question.digest?.slice(0,10):question.text}</h4>
             {active.mode==="SUPERVISED" && question.author!=="gate" && (question.advice || question.advising?
               <p>Main recommendation · {question.advice??"waiting"}</p>:
               <button style={buttonStyle} onClick={()=>execute("recommend")}>Ask main for a recommendation</button>)}
             <p>{question.consequences} · Recommendation {question.recommendation??"unknown"}</p>
             <label style={{display:"block",padding:6}}>Grounds<textarea style={{maxWidth:"100%"}} value={grounds} onChange={e=>setGrounds(e.target.value)}/></label>
-            {question.options.map((value,i)=><button style={buttonStyle} key={i} disabled={!grounds.trim() || question.author==="gate" && value==="Approve" && !project?.canApprove} onClick={()=>execute("answer",value)}>{value}</button>)}
+            {question.options.map((value,i)=><button style={buttonStyle} key={i} disabled={!grounds.trim() || question.author==="gate" && value==="Approve" && (!project?.canApprove || ["market-research","documentation-only"].includes(active.flow))} onClick={()=>execute("answer",value)}>{value}</button>)}
             {question.author!=="gate" && <>
               <label style={{display:"block",padding:6}}>Custom answer<textarea style={{maxWidth:"100%"}} value={response} onChange={e=>setResponse(e.target.value)}/></label>
               <button style={buttonStyle} disabled={!grounds.trim() || !response.trim()} onClick={()=>execute("answer",response)}>Answer</button>

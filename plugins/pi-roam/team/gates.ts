@@ -93,6 +93,28 @@ export function parseResponse(body:string):{artifact:string;explicit:boolean}|{e
   return {questions};
 }
 
+function openSpecProblem(t:Task,step:string,body:string){
+  const prior=(key:string)=>t.artifacts.findLast(a=>a.step===key)?.body??"";
+  if(step==="specification"){
+    const parts=body.trim().split(/^# specs\/[a-z0-9][a-z0-9-]*\/spec\.md[ \t]*\r?$/m);
+    if(parts.length<2 || !/^# proposal\.md\s+\S/.test(parts[0]) || parts.some(part=>!part.trim()))
+      return "Provide # proposal.md and # specs/<capability>/spec.md with nonempty content.";
+    const ids=(text:string)=>new Set(text.match(/\b(?:R|AC)-\d+\b/g));
+    const required=ids(prior("requirements")),found=ids(parts.slice(1).join("\n"));
+    if(required.size!==found.size || [...required].some(id=>!found.has(id)))
+      return "Preserve the exact approved requirement and acceptance IDs in specs.";
+  }
+  if(step==="checklist"){
+    const lines=body.match(/^\s*- \[ \] .+$/gm);
+    if(!lines) return "Provide tasks.md with unchecked Markdown tasks.";
+    const refs=new Set(lines.join("\n").match(/\bS-\d+\b/g));
+    const scenarios=prior("test-plan").split(/^### (?=S-\d+:)/m).slice(1);
+    const automated=scenarios.filter(s=>/^Mode: automated\s*$/m.test(s)).map(s=>s.split(":")[0]);
+    if(automated.some(id=>!refs.has(id)) || [...refs].some(id=>!scenarios.some(s=>s.startsWith(id+":"))))
+      return "Reference every automated scenario from the approved test plan and no unknown scenarios.";
+  }
+}
+
 export function receive(p:Project,t:Task,b:Binding,version:number,body:string,runner?:{
   candidate:string;base:string;verify:()=>Evidence[]
 },source=definitions){
@@ -131,6 +153,10 @@ export function receive(p:Project,t:Task,b:Binding,version:number,body:string,ru
   }
   t.artifacts.push(result);
   for(const g of gates) event(p,t,"worker","gate "+g.id+" "+g.result,"VERIFYING");
+  if(t.openSpec){
+    const problem=openSpecProblem(t,step,body);
+    if(problem) return rework(p,t,problem);
+  }
   if(step==="implementation"){
     if(!runner || !checks.every(id=>gates.some(g=>g.id===id && g.base===runner.base && g.candidate===runner.candidate &&
       (id===checks[4] || (g.result==="PASS" && g.code===0))))){
@@ -157,11 +183,9 @@ export function receive(p:Project,t:Task,b:Binding,version:number,body:string,ru
     return rework(p,t,"Review requires changes",t.steps.indexOf("implementation"));
   if(step==="qa" && !result.verdict)
     return rework(p,t,"QA exit missing",t.steps.indexOf("implementation"));
-  if(t.index===t.steps.length-1 && ["documentation-only","market-research"].includes(t.flow)){
-    t.reason=t.flow==="documentation-only"?"Human draft and independent read required":"Independent human challenge and sponsor evidence required";
-    return event(p,t,"worker","handoff","BLOCKED");
-  }
-  if(t.index===t.steps.length-1 || ["brief","requirements","design","test-plan"].includes(step)){
+  if(t.index===t.steps.length-1 && ["documentation-only","market-research"].includes(t.flow))
+    event(p,t,"worker","handoff","VERIFYING");
+  if(t.index===t.steps.length-1 || (t.openSpec && ["specification","checklist"].includes(step)) || ["brief","requirements","design","test-plan"].includes(step)){
     const q=ask(p,t,"gate",{text:"Approve "+step+" "+result.digest+"?",options:["Approve","Rework","Stop"],
       consequences:"Approval advances the current revision."},true);
     q.digest=result.digest;q.artifactRevision=result.revision;

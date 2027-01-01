@@ -290,6 +290,11 @@ for(const grouped of [false,true]) test(grouped?"BUG-02 three questions in deskt
     await wait("![...document.querySelectorAll('.ac-chat button')].some(x=>x.innerText.includes('отключение'))");
     await click("Изменить");
     await seen("Критерии для запуска");
+    const toggleSpec="[...document.querySelectorAll('.ac-chat label')].find(x=>x.innerText.includes('OpenSpec')).querySelector('input').click()";
+    await b.evaluate(toggleSpec);
+    await seen("Этапы и результат · 10");
+    await b.evaluate(toggleSpec);
+    await seen("Этапы и результат · 8");
     await click("Готово");
     await b.screenshot("/private/tmp/estbot-draft.png");
     await click("Запустить");

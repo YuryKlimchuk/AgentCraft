@@ -10,8 +10,8 @@ import type {PiRoamPrincipal} from "@earendil-works/pi-roam/v1";
 
 type Ops=Awaited<ReturnType<ReturnType<typeof manager>["access"]>>;
 type Snapshot={problem?:string;teamId?:string;members:(Instance & {usage?:import("./execution.ts").Measurement;problem?:string;retryKey?:string;result?:string;run?:string})[]};
-export type Command={profileRevision?:number;draftId?:string;digest?:string;projectId?:string;action:"retry"|"card"|"dismiss"|"start"|"inspect"|"advance"|"pause"|"resume"|"cancel"|"answer"|"authorize"|"recheck"|"revoke"|"recommend";
-  version:number;product?:boolean;checklist?:boolean;metrics?:boolean;delegation?:Input["delegation"];task?:string;goal?:string;criteria?:string;mode?:Mode;flow?:Flow;question?:string;gate?:GateAction;answer?:string;grounds?:string};
+export type Command={reviewRecord?:string;profileRevision?:number;draftId?:string;digest?:string;projectId?:string;action:"retry"|"card"|"dismiss"|"start"|"inspect"|"advance"|"pause"|"resume"|"cancel"|"answer"|"authorize"|"recheck"|"revoke"|"recommend";
+  version:number;product?:boolean;guide?:boolean;openSpec?:boolean;checklist?:boolean;metrics?:boolean;delegation?:Input["delegation"];task?:string;goal?:string;criteria?:string;mode?:Mode;flow?:Flow;question?:string;gate?:GateAction;answer?:string;grounds?:string};
 export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session:string,roles:Definition[]){
   ensure(person.kind==="person","Person required");
   const projectId=ops.project();
@@ -70,6 +70,12 @@ export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session
     ensure(!snapshot.problem,"Bindings unavailable");
     return snapshot;
   };
+  const selection=(flow:Flow,roleId:string)=>{
+    const role=roles.find(r=>r.id===roleId);
+    if(!role || !["market-research","documentation-only"].includes(flow)) return {roleId};
+    const tools=role.settings?.tools?.filter(x=>x==="read" || x==="agentcraft_load_skill")??[];
+    return {roleId,override:{tools}};
+  };
   if(cmd.action==="start"){
     if(cmd.draftId) ensure((await ops.chat()).proposal?.id===cmd.draftId && !p.tasks.some(t=>t.draftId===cmd.draftId),"Draft expired");
     const current=await status();
@@ -83,10 +89,10 @@ export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session
     ensure(!p.tasks.some(t=>!["DONE","CANCELLED"].includes(t.status)),"Finish or cancel the current task");
     ensure(cmd.goal && cmd.criteria && cmd.flow,"Goal, criteria and workflow required");
     p.policy.metrics=cmd.metrics===true;
-    const [created]=enqueue(p,[{product:cmd.product,checklist:cmd.checklist,delegation:cmd.delegation,goal:cmd.goal,source:"chat/"+crypto.randomUUID(),criteria:cmd.criteria,flow:cmd.flow,
+    const [created]=enqueue(p,[{product:cmd.product,guide:cmd.guide,openSpec:cmd.openSpec,checklist:cmd.checklist,delegation:cmd.delegation,goal:cmd.goal,source:"chat/"+crypto.randomUUID(),criteria:cmd.criteria,flow:cmd.flow,
       constraints:"No publication. No credentials.",dependencies:[]}],cmd.mode??"SUPERVISED");
     ensure(folder,"Missing session folder");
-    await ops.validateStart([...new Set(created.steps.map(step=>producer[step]))].map(roleId=>({roleId})),current.teamId??"");
+    await ops.validateStart([...new Set(created.steps.map(step=>producer[step]))].map(roleId=>selection(created.flow,roleId)),current.teamId??"");
     created.folder=folder;created.draftId=cmd.draftId;
     if(members.length) created.retiring=current.teamId;
     if(runner && created.steps.includes("implementation")){
@@ -177,7 +183,7 @@ export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session
       ensure(runner && runner.digest===task.runnerDigest,"Runner changed");
       repository(runner.repo).verify(task.candidate);
     }
-    decide(p,task,cmd.question??"",task.version,{kind:"person",id:person.person},cmd.answer??"",cmd.grounds??"",cmd.gate);
+    decide(p,task,cmd.question??"",task.version,{kind:"person",id:person.person},cmd.answer??"",cmd.grounds??"",cmd.gate,cmd.reviewRecord);
     save();
     return output();
   }
@@ -270,9 +276,9 @@ export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session
 
     ensure(snapshot.members.every(m=>m.phase==="archived" || task.bindings.some(b=>b.agentInstanceId===m.agentInstanceId)),
       "Unmanaged member in session");
-    await ops.preflight([{roleId}],snapshot.teamId??"");
+    await ops.preflight([selection(task.flow,roleId)],snapshot.teamId??"");
     event(p,task,"worker","reserve","PREPARING");save();
-    snapshot=JSON.parse(await ops.create([{roleId}],snapshot.teamId??""));
+    snapshot=JSON.parse(await ops.create([selection(task.flow,roleId)],snapshot.teamId??""));
     const m=snapshot.members.find(x=>x.roleId===roleId && x.phase==="ready");
     ensure(m && !m.problem && snapshot.teamId && !m.submission,"Fresh registration failed");
     const {agentInstanceId,conversationId,revision,teamId,sessionId}=m;
@@ -289,6 +295,8 @@ export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session
   const m=snapshot.members.find(x=>x.agentInstanceId===b.agentInstanceId);
   if(!(m && m.phase==="ready" && m.revision===b.revision && m.conversationId===b.conversationId &&
     m.teamId===b.teamId && m.sessionId===session && m.roleId===roleId && (!m.problem || (m.retryKey && m.retryKey===task.request?.key)))) return block("Lost binding or uncertain delivery. Reconcile native messages.");
+  if(["market-research","documentation-only"].includes(task.flow) &&
+    m.config.tools.some(x=>x!=="read" && x!=="agentcraft_load_skill")) return block("Read-only specialist required");
   if(task.request?.submission){
     if(m.submission!==task.request.submission) return block("Submission changed outside execution");
     if(m.run==="done" && m.result){

@@ -139,6 +139,21 @@ installed in the owner's session. The joint pilot has not started.
     checked lookup guidance with and without read access. Actual file
     lookup and resolution of conflicting sources remain unverified.
 
+- 2027-01-02 · OpenSpec and human handoffs from `f599e43`.
+  - PASS · Repository suites (132, 241, 252), npm run check (77 unit,
+    4 package), isolated SDK (75 overlapping unit, 15 server) and Chrome
+    (5, including switching the preview between eight and ten steps).
+    Local package checks warned about EMFILE. Isolated watcher cycles passed.
+  - A21 · A bounded fix used the example requirements, design and plan
+    without a product brief. Missing IDs and omitted automated scenarios
+    triggered rework. Plan changes after approval invalidated handoff.
+    The product path also previews the two optional Architect steps.
+  - A10, A11 · Four journal tests covered discovery and technical drafts,
+    research with and without a checked brief, and owner acceptance after
+    restart. The worker rejected missing independent review evidence.
+    These tests do not establish the quality of human review or any edits
+    in the target repository.
+
 For each run append the date, check IDs, source revision or build, environment,
 command or action, outcome and evidence. Record failures and blockers with
 their follow-up. Update the matching rows below. Mark affected prior results
@@ -158,8 +173,8 @@ separately from individual test assertions.
 | A07 | Execution modes | Verify only SUPERVISED and AUTONOMOUS are offered. Check owner answers, delegated routine questions, exclusions and exhausted limits. Require owner approval of documents in both modes. | Not run |
 | A08 | Batch mode | Verify a single selector for the batch. All tasks retain the chosen mode across restart and resumption under either blocker policy. Reject conflicting per-task modes. | Partial · batch adapter only |
 | A09 | Workflow selection | Cover an explicit choice, an obvious task and an ambiguous request. Check the preview and manual override. No specialist starts before confirmation. | Partial · shared preview route |
-| A10 | WF-05 Documentation | Create a guide for an implemented feature and update a stale README. Verify examples and links against the target revision, flag unsupported claims, review the diff and confirm only authorized documentation changed. Check that denied writes leave files untouched. | Not run |
-| A11 | WF-04 Market Research | With supplied sources, run a competitor comparison through the Product Owner. Verify evidence-only and optional brief paths, dated evidence, gaps, human handoffs and the brief check only when requested. Neither path starts development. | Partial · route selection only |
+| A10 | WF-05 Documentation | Create a guide for an implemented feature and update a stale README. Verify examples and links against the target revision, flag unsupported claims, review the diff and confirm only authorized documentation changed. Check that denied writes leave files untouched. | Partial · draft and review record |
+| A11 | WF-04 Market Research | With supplied sources, run a competitor comparison through the Product Owner. Verify evidence-only and optional brief paths, dated evidence, gaps, human handoffs and the brief check only when requested. Neither path starts development. | Partial · both handoffs and review records |
 | A12 | WF-02 Development | Exercise one chat task and a simulated GitHub batch. Verify the shared route through independent review, QA and the final report. Check new behavior against acceptance criteria, reproduce a bug before the fix and rerun its regression test afterward, and compare observable behavior before and after refactoring. | Not run |
 | A13 | Team task source | Use a simulated GitHub API. Check allowed credential names, unavailable credentials, wrong hosts, pagination, PR exclusion and multi-selection. Verify profile changes preserve the source, team isolation, no token in UI, prompts or logs and no remote writes. | Passed · simulated API and worker checks |
 | A14 | GitHub actions | Use simulated APIs and disposable remotes. Create an issue from chat with and without a running task. Verify one issue, a returned link, no specialist dispatch and no task changes. Replay after a lost response. Compare two workflows with different label rules. Reject unauthorized writes, publication, merge and closure independently. | Not run |
@@ -169,7 +184,7 @@ separately from individual test assertions.
 | A18 | Workspace isolation | Leave pending edits in A. Verify C cannot inherit or overwrite them. If isolation is unavailable, show why C must wait. Verify owner and session bindings before resuming A. | Not run |
 | A19 | Task context | Compare specialist conversation IDs on retry and across two managed tasks. Verify the second task receives a relevant approved decision, excludes a transcript-only marker and cannot access another project's context through the handoff. Test manual reuse separately. | Partial · simulated managed isolation |
 | A20 | Context lookup | Verify deterministic input selection without a model call. Exercise a missing detail with and without OpenSpec, a denied source and a conflicting draft. Preserve approved inputs and role permissions. | Partial · selection and instructions |
-| A21 | OpenSpec handoff | Compare a product workflow with a bounded bug fix without a product brief. Verify the Architect preserves approved criteria, flags missing decisions and derives the final checklist from the approved test plan. Verify workflows without OpenSpec still run. | Not run |
+| A21 | OpenSpec handoff | Compare a product workflow with a bounded bug fix without a product brief. Verify the Architect preserves approved criteria, flags missing decisions and derives the final checklist from the approved test plan. Verify workflows without OpenSpec still run. | Partial · approved fixture handoff |
 | A22 | Owner-prepared project | Verify an empty disposable repository blocks implementation without creating files, branches or commits. Prepare the prerequisites outside AgentCraft. Recheck twice and verify no changes to files or history and no duplicate Developer dispatch. | Partial · isolated checks passed |
 | A23 | Runner diagnostics | Follow the guide in a disposable project. Check missing policy, changed verifier and incorrect Git base separately. Verify each message identifies the cause and next action, then correct the setup and recheck successfully. | Passed · worked fixture and diagnostics |
 | A24 | Implementation | Reject a changed verifier, stale approval, unexpected branch or edit outside allowed paths. Deliver one authorized change with build, test, style and diff evidence. Inject a failing check and verify that it blocks progress. | Partial · stale authorization rejected |

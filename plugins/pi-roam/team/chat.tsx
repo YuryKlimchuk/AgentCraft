@@ -9,7 +9,7 @@ import type {Task,Flow,Artifact} from "./execution.ts";
 import type {Command} from "./tasks.ts";
 import {Management} from "./plugin.ts";
 
-type Draft={id:string;goal:string;criteria:string;flow:Flow;product:boolean;proposals?:string;questions?:string};
+type Draft={id:string;goal:string;criteria:string;flow:Flow;product:boolean;guide?:boolean;openSpec?:boolean;proposals?:string;questions?:string};
 type Card={main:string;projectId:string;revision:number;task?:Task;proposal?:Draft;manual:boolean;unavailable?:boolean;
   native:{disabled:boolean;local:boolean;user?:boolean;project?:boolean};
   capability?:{diagnostic:string;folder:string;digest?:string;branch?:string;base?:string;paths?:string[]};canApprove:boolean;
@@ -17,10 +17,10 @@ type Card={main:string;projectId:string;revision:number;task?:Task;proposal?:Dra
   suggestion?:{task:string;version:number;question:string;kind:string;comment:string};
   report?:{state:string;criteria:string;risks:string[];next:string}};
 const names:Record<string,string>={brief:"Product Brief",requirements:"Требования",design:"Архитектура","test-plan":"План тестирования",
-  checklist:"План реализации",implementation:"Разработка",review:"Проверка кода",qa:"Отчёт QA",evaluation:"Оценка результата",
-  discovery:"Анализ документации",research:"Исследование рынка"};
-const roleNames:Record<string,string>={brief:"Product Owner",requirements:"Analyst",design:"Architect",checklist:"Architect",implementation:"Developer",qa:"QA Tester",
-  "test-plan":"QA Planner",review:"Code Reviewer",research:"Product Owner",evaluation:"Product Owner",discovery:"Analyst"};
+  specification:"Предложение и спецификации OpenSpec",checklist:"План реализации",implementation:"Разработка",review:"Проверка кода",qa:"Отчёт QA",evaluation:"Оценка результата",
+  guide:"Черновик документации",discovery:"Анализ документации",research:"Исследование рынка"};
+const roleNames:Record<string,string>={brief:"Product Owner",requirements:"Analyst",design:"Architect",specification:"Architect",checklist:"Architect",implementation:"Developer",qa:"QA Tester",
+  "test-plan":"QA Planner",review:"Code Reviewer",research:"Product Owner",evaluation:"Product Owner",guide:"Developer",discovery:"Analyst"};
 const panel={font:"14px/1.4 system-ui",border:"1px solid #87909c88",borderRadius:14,padding:"9px 11px",
   width:"min(640px, calc(100vw - 32px))",maxWidth:"100%",minWidth:0,boxSizing:"border-box",overflowWrap:"anywhere",
   whiteSpace:"normal",textAlign:"left",maxHeight:"48dvh",overflow:"auto",overscrollBehavior:"contain"} as const;
@@ -93,7 +93,7 @@ function Proposal({session,card,send}:Props & {session:SessionId}){
   const scope=route(draft);
   const title=draft.flow==="market-research"?"Исследование рынка":draft.flow==="documentation-only"?"Документация":"Разработка";
   const result=draft.flow==="market-research"?(draft.product?"Сравнение альтернатив и Product Brief":"Сравнение альтернатив со ссылками на источники"):
-    draft.flow==="documentation-only"?"Анализ материалов для документации":"Изменения кода, ревью и результаты тестирования";
+    draft.flow==="documentation-only"?(draft.guide?"Черновик инструкции для ручного применения":"Анализ материалов для документации"):"Изменения кода, ревью и результаты тестирования";
   const allowed=steps.filter(step=>scope.includes(step));
   return <>
     <strong>AgentCraft · Черновик · {title}{draft.flow==="bug-fix"?" · Исправление ошибки":""}</strong>
@@ -110,12 +110,14 @@ function Proposal({session,card,send}:Props & {session:SessionId}){
     {editing && <>
       <label style={{display:"block",margin:"5px 0"}}>Цель<textarea style={field} value={draft.goal} onChange={e=>edit({...draft,goal:e.target.value})}/></label>
       <label style={{display:"block",margin:"5px 0"}}>Критерии для запуска<textarea style={field} value={draft.criteria} onChange={e=>edit({...draft,criteria:e.target.value})}/></label>
-      <label style={{display:"block",margin:"5px 0"}}>Сценарий<select style={button} value={draft.flow} onChange={e=>edit({...draft,flow:e.target.value as Flow,product:e.target.value==="feature"})}>
+      <label style={{display:"block",margin:"5px 0"}}>Сценарий<select style={button} value={draft.flow} onChange={e=>edit({...draft,flow:e.target.value as Flow,guide:false,openSpec:false,product:e.target.value==="feature"})}>
         {["feature","bug-fix","documentation-only","market-research"].map(f=><option key={f}>{f}</option>)}</select></label>
       {(draft.flow==="feature" || draft.flow==="market-research") && <label style={{display:"block",margin:"5px 0"}}><input type="checkbox" checked={draft.product} onChange={e=>edit({...draft,product:e.target.checked})}/>Product Brief</label>}
+      {draft.flow==="documentation-only" && <label><input type="checkbox" checked={!!draft.guide} onChange={e=>edit({...draft,guide:e.target.checked})}/>Подготовить черновик README или технической инструкции</label>}
+      {["feature","bug-fix"].includes(draft.flow) && <label style={{display:"block"}}><input type="checkbox" checked={!!draft.openSpec} onChange={e=>edit({...draft,openSpec:e.target.checked})}/>OpenSpec · подготовить документы без записи файлов</label>}
     </>}
     {["feature","bug-fix"].includes(draft.flow)?<p style={{margin:"6px 0"}}>{card.capability?.diagnostic.startsWith("Local verifier")?
-      "Локальная разработка · "+card.capability.folder+" · "+card.capability.branch+" · "+card.capability.base+" · "+card.capability.paths?.join(", "):"Дойдём до плана тестирования. Для разработки потребуется runner."}</p>:
+      "Локальная разработка · "+card.capability.folder+" · "+card.capability.branch+" · "+card.capability.base+" · "+card.capability.paths?.join(", "):"Подготовим документы. Для разработки потребуется runner."}</p>:
       <p style={{margin:"6px 0"}}>После исследования или анализа потребуется участие человека.</p>}
     <select style={button} aria-label="Режим" value={autonomous?"AUTONOMOUS":"SUPERVISED"} onChange={e=>auto(e.target.value==="AUTONOMOUS")}>
       <option>SUPERVISED</option><option>AUTONOMOUS</option></select>
@@ -144,7 +146,7 @@ function Proposal({session,card,send}:Props & {session:SessionId}){
     </div>}
     <div><button style={primary} type="button" disabled={!draft.goal.trim() || !draft.criteria.trim() || card.manual || !native.disabled ||
       autonomous && (!allowed.length || !rule.trim() || !Number.isInteger(limit) || limit<1 || limit>50)}
-      onClick={()=>send({action:"start",draftId:draft.id,flow:draft.flow,product:draft.product,goal:draft.goal,criteria:draft.criteria,
+      onClick={()=>send({action:"start",draftId:draft.id,flow:draft.flow,product:draft.product,guide:draft.guide,openSpec:draft.openSpec,goal:draft.goal,criteria:draft.criteria,
         mode:autonomous?"AUTONOMOUS":"SUPERVISED",...autonomous && {delegation:{steps:allowed,limit,grounds:rule,excluded:excluded.split("\n").filter(x=>x.trim())}}})}>Запустить</button>
     <button style={button} type="button" onClick={()=>change(!editing)}>{editing?"Готово":"Изменить"}</button>
     <button style={button} type="button" onClick={()=>send({action:"dismiss",draftId:draft.id})}>Отменить черновик</button></div>
@@ -263,7 +265,7 @@ function Progress({card,send}:Props){
     <details><summary style={{padding:"7px 0",cursor:"pointer"}}>Ход работы и решения</summary>
       <p style={{margin:"6px 0"}}>{t.goal}</p>
       {t.artifacts.map(x=><Document key={x.revision} body={x.body} title={names[x.step]+" · "+x.attempt}/>)}
-      {t.questions.filter(x=>x.answer).map(x=><p key={x.id}>{x.obsolete?"Предыдущая версия · ":""}{x.author==="gate"?names[x.step]:x.text} · {x.answer?.author} · {x.answer?.value} · {x.answer?.grounds}</p>)}
+      {t.questions.filter(x=>x.answer).map(x=><p key={x.id}>{x.obsolete?"Предыдущая версия · ":""}{x.author==="gate"?names[x.step]:x.text} · {x.answer?.author} · {x.answer?.value} · {x.answer?.grounds} {x.reviewRecord}</p>)}
       {previous?.returnReason && <p style={{margin:"6px 0"}}>{previous.returnReason}</p>}
     </details>
     {card.report?<details><summary style={{padding:"7px 0",cursor:"pointer"}}>Итоговый отчёт</summary><p style={{margin:"6px 0"}}>{card.report.state} · {card.report.criteria}</p>
@@ -313,14 +315,18 @@ function Decision({card,send,q,grouped}:Props & {q:Task["questions"][number];gro
   const [basis,setBasis]=useState<string>();
   const [response,setResponse]=useState<string>();
   const gate=q.author==="gate";
+  const [record,setRecord]=useState("");
+  const handoff=gate && t.index===t.steps.length-1 && ["market-research","documentation-only"].includes(t.flow);
   const grounds=basis??(gate?suggestion?.comment:undefined)??"";
   const value=response??(!gate?suggestion?.comment:undefined)??"";
-  const answer=(input:{answer:string}|{gate:Command["gate"]})=>send({action:"answer",question:q.id,task:t.id,digest:q.digest,grounds,...input});
+  const answer=(input:{answer:string}|{gate:Command["gate"]})=>send({action:"answer",question:q.id,task:t.id,digest:q.digest,grounds,...handoff && {reviewRecord:record},...input});
   if(q.consulting) return <p style={{margin:"6px 0"}}>Главный агент рассматривает вопрос · {q.text}</p>;
   return <>
     {gate && a?<><p style={{margin:"6px 0"}}><strong>{names[q.step]} · версия {a.attempt} · нужно ваше решение</strong></p>
       <p style={{margin:"6px 0"}}>{card.canApprove?(a.gates.length?"Проверка пройдена · PASS · попытка "+a.attempt:"Личное согласование"):"Нет подтверждения текущей проверки"}</p>
       <Document body={a.body} title="Открыть документ"/>
+      {handoff && <label>{t.flow==="market-research"?"Укажите итоговый материал, кто независимо проверил исследование и какие были возражения":"Укажите версию документа, кто его прочитал, результаты проверки ссылок и примеров. Файлы применяются вручную."}
+        <textarea style={field} value={record} onChange={e=>setRecord(e.target.value)}/></label>}
       {prior && <Document body={difference(prior.body,a.body)} title="Изменения"/>}
     </>:<>
       <p style={{margin:"6px 0"}}><strong>{q.text}</strong></p><p style={{margin:"6px 0"}}>{q.consequences}</p>
@@ -333,7 +339,7 @@ function Decision({card,send,q,grouped}:Props & {q:Task["questions"][number];gro
     <label style={{display:"block",margin:"5px 0"}}>Основание или замечание<textarea style={field} rows={1} value={grounds} onChange={e=>setBasis(e.target.value)}/></label>
     {gate?<div>{(["Approve","Rework","Stop"] as const).map((v,i)=>
       <button style={v===(suggestion?.kind??"Approve")?primary:button} type="button" key={v}
-        disabled={!grounds.trim() || v==="Approve" && !card.canApprove} onClick={()=>answer({gate:v})}>
+        disabled={!grounds.trim() || v==="Approve" && (!card.canApprove || handoff && !record.trim())} onClick={()=>answer({gate:v})}>
         {["Согласовать","Вернуть на доработку","Остановить"][i]}</button>)}</div>:
       <div>{q.options.map((x,i)=><button style={button} type="button" key={i} disabled={!grounds.trim()} onClick={()=>answer({answer:x})}>{x}</button>)}
         <button style={primary} type="button" disabled={!grounds.trim() || !value.trim()} onClick={()=>answer({answer:value})}>Ответить</button></div>}

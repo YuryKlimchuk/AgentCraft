@@ -376,3 +376,21 @@ Keep previous versions offline. A failed integrity check requires restoring
 the matching complete backup. A blocked commit can be compared with the
 recorded parent, branch, tree and operation ID in the journal. Never repeat
 an uncertain commit or verifier manually without checking the worktree.
+
+### Optional review documents
+
+Edit a development draft and enable OpenSpec before launch. The Architect
+returns one proposal and specification document with Markdown file headings,
+then a design. The QA Planner prepares the plan. The Architect reads the
+approved plan and returns the implementation checklist. Review the meaning
+of each document before approving. ID checks cannot establish correctness.
+These steps do not install OpenSpec or write the documents to disk.
+
+For documentation, include the reader, paths and revision in the goal.
+Choose a technical draft to let Developer propose a README or guide after
+Analyst discovery. With discovery alone, supply the final draft yourself.
+Apply changes manually. For research, include the audience, decision and
+permitted sources. Request a brief when needed. Both flows use read-only
+specialist tools. In the chat card, record the independent review and
+reference the exact material reviewed before accepting it. The journal
+records the owner's attestation and the reviewed artifact digest.
