@@ -93,6 +93,27 @@ business-outcomes, test-plan-traceability, qa-test-data-and-evidence (report
 and diagram) and actionable-review-findings. The skill text marks each omitted
 resource. These examples have no location in the shared project.
 
+## Development build · Team profiles
+
+Open **Manage team → Team profile** as a session editor. Pick the model
+and thinking level for each role from the workspace list. Enter a name
+and choose **Save as new profile**. Saving creates a personal copy.
+Select its name under **Project profile** to use it. Use **Save project
+overrides** for local edits. **Reset role** restores the saved selection
+when the overrides are saved again. Switching back restores that
+profile's project overrides. A manual agent keeps its registered settings.
+
+Prepare a backup the same way. If the worker records a confirmed unanswered
+submission or a malformed clarification, review the selected choices in
+**Team profile** and press **Retry** for the displayed step. The worker
+checks the submission again before applying the models to owned agents.
+Selecting a profile alone sends no request. A missing submission requires
+reconciliation. Retry never authorizes an unknown delivery.
+
+Profile settings live in private server storage under `~/.agentcraft-team`.
+Keep credentials in Pi Roam. Profile names and choices are per editor.
+Only the active task owner can switch its profile during a retryable block.
+
 ## Installing 1.1.4 in a disposable profile
 
 1. Stop outstanding work. Save the previous bundle and a consistent offline

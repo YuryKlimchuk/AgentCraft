@@ -4,7 +4,7 @@ import type {Command} from "../team/tasks.ts";
 import {policyPath} from "../team/runner.ts";
 import {hash,journal,type Project} from "../team/execution.ts";
 // One installed package through the full lifecycle, using only scripted responses.
-import { SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
+import { SessionSettings,SessionHarness,HeldThings } from "@earendil-works/pi-roam/v1/worker/harness";
 import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir,tmpdir } from "node:os";
@@ -23,7 +23,7 @@ import {
 import { fauxAssistantMessage as reply, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import { packTeam } from "../package-team.ts";
 import { Management } from "../team/plugin.ts";
-import { ownerTask,store } from "../team/roam.ts";
+import { manager,ownerTask,store } from "../team/roam.ts";
 import { loader,resolve,type Instance,type Team } from "../team/domain.ts";
 import type { SubmissionId } from "@earendil-works/pi-roam/v1/worker";
 import type { Override } from "../team/schema.ts";
@@ -142,6 +142,22 @@ test("Team Management on a disposable installed worker",async t=>{
     assert.equal(m.problem,undefined);
   }
   t.diagnostic("3–4,14 registration and repeat verified");
+  const settings=await h.host.registry(SessionSettings,ctx);
+  const service=manager(h.session,roles,settings,await h.host.registry(SessionHarness,ctx),await h.host.registry(HeldThings,ctx));
+  const original={provider:a.config.provider,model:a.config.model,thinking:a.config.thinking} as import("@earendil-works/pi-roam/v1/harness").ModelChoice;
+  const alternative={...original,model:"faux-thinking" as never,thinking:"high" as const};
+  for(const choice of [alternative,original]){
+    const ops=await service.access(ctx,()=>({analyst:choice}));
+    await ops.applyModels(first.members);
+    const changed=await invoke("status");
+    const analyst=changed.members.find(x=>x.agentInstanceId===a.agentInstanceId)!;
+    assert.equal(analyst.problem,undefined);
+    assert.equal(analyst.actual.model.modelId,choice.model);
+    assert.equal(analyst.actual.thinking,choice.thinking);
+    assert.equal(analyst.conversationId,a.conversationId);
+    assert.equal(requests,0);
+  }
+  t.diagnostic("A05 native model switch and restoration preserved the conversation without a request");
   async function submit(m:Instance,text:string){
     const status=await invoke("send",m.agentInstanceId,text);
     const id=status.members.find(x=>x.agentInstanceId===m.agentInstanceId)!.submission;

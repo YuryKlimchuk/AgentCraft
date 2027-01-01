@@ -7,8 +7,11 @@ decisions describe plans and do not establish implementation status.
 ## Implementation follow-ups
 
 - 2027-01-02 · BUG-01 · Malformed question fields now block the step
-  before verification. Add an explicit retry for this block before
-  the pilot. Keep the existing answers and document retry budget.
+  before verification. The profile increment adds an explicit retry
+  through Team profile. Verify the complete recovery in the pilot.
+- 2027-01-02 · Q2 · Check the provider failure modes that do not return
+  a terminal unanswered submission. Verify recovery after a partial
+  model update across several roles. Do not retry unknown deliveries.
 
 ## Owner discussion queue · 2027-01-02
 

@@ -1,3 +1,7 @@
+import {ModelPicker,useSessionModels} from "@earendil-works/pi-roam/v1/web/providers";
+import type {ModelChoice} from "@earendil-works/pi-roam/v1/harness";
+import type {ModelMap,ProfileChange} from "./schema.ts";
+import type {ProfileView} from "./profiles.ts";
 import {Chat} from "./chat.tsx";
 import type {Project,Flow,Mode} from "./execution.ts";
 import type {Command} from "./tasks.ts";
@@ -13,7 +17,7 @@ import type { Instance } from "./domain.ts";
 
 const messages=teamPlugin.messages({en:{manage:"AgentCraft: Manage team"}});
 const manage={id:teamPlugin.id("manage"),title:messages.message("manage")};
-type View={managed?:boolean;
+type View={retryTask?:{id:string;step:string;version:number};profiles?:ProfileView;managed?:boolean;
   proposal?:{goal:string;criteria:string;flow:Flow};
   problem?:string;outcomes:{roleId:string;state:string;problem?:string}[];
   teamId?:string;warning:string;baseline?:Override;native:{disabled:boolean;local:boolean};
@@ -32,6 +36,49 @@ function Launcher({session,header=false}:{session:SessionId;header?:boolean}){
   </>;
 }
 function Header({session}:{session:SessionId}){return <Launcher session={session} header/>}
+function Profiles({session,view,profiles,save,locked,retry}:{retry:()=>void;session:SessionId;view:View;profiles:ProfileView;save:(cmd:ProfileChange)=>void;locked:boolean}){
+  const models=useSessionModels(session,"own");
+  const [name,setName]=useState("");
+  const [edits,setEdits]=useState<ModelMap>(profiles.custom);
+  const defaults=profiles.profiles.find(p=>p.name===profiles.name)?.models;
+  const rows=models.kind==="ready"?models.rows:undefined;
+  const current=view.roles.map(r=>{
+    const inherited={...view.baseline,...r.settings};
+    const choice=edits[r.id]??defaults?.[r.id]??(inherited.provider && inherited.model && inherited.thinking?
+      {provider:inherited.provider,model:inherited.model,thinking:inherited.thinking} as ModelChoice:null);
+    const provider=rows?.find(p=>p.provider===choice?.provider);
+    const model=provider?.models.find(m=>m.model===choice?.model);
+    const available=choice && model && (model.thinkingLevels.includes(choice.thinking) || (!model.reasoning && choice.thinking==="off"));
+    return {role:r.id,label:r.displayName,choice,available};
+  });
+  const unavailable=current.some(x=>!x.available);
+  const submit=(action:ProfileChange["action"],name:string,models:ModelMap={})=>
+    save({action,name,revision:profiles.revision,rows:Object.entries(models).map(([role,choice])=>({role,choice}))});
+  return <details>
+    <summary style={{padding:8}}>Team profile · {profiles.name || "Session defaults"}</summary>
+    <p>{view.retryTask?"Select a profile, review the models and retry separately. The retry updates the team in its existing conversations.":"Save a copy to reuse these models. Profile changes apply to future registrations. Existing agents keep their models."}</p>
+    <label>Project profile{" "}
+      <select aria-label="Project profile" disabled={locked} style={{maxWidth:"100%"}} value={profiles.name}
+        onChange={e=>submit("select",e.target.value)}>
+        <option value="">Session defaults</option>
+        {profiles.profiles.map(p=><option key={p.name} value={p.name}>{p.name}</option>)}
+      </select>
+    </label>
+    {locked && <p>Finish the current task before changing its profile.</p>}
+    {models.kind!=="ready" && <p>{models.kind==="loading"?"Loading workspace models…":models.kind==="failed"?models.error:models.why}</p>}
+    {current.map(({role,label,choice,available})=><div key={role} style={{padding:"8px 0",borderBottom:"1px solid #87909c55"}}>
+      <strong>{label}</strong>
+      {edits[role] && <button type="button" onClick={()=>setEdits(old=>{const copy={...old};delete copy[role];return copy})}>Reset role</button>}
+      {rows && !available && <p role="alert">{label} · Model or thinking level unavailable. Choose a replacement.</p>}
+      <ModelPicker models={rows} value={choice??null} onChange={value=>setEdits({...edits,[role]:value})}/>
+    </div>)}
+    {view.retryTask && <button disabled={unavailable || JSON.stringify(edits)!==JSON.stringify(profiles.custom)}
+      onClick={retry}>Retry {view.retryTask.step}</button>}
+    {profiles.name && <button disabled={locked || unavailable} onClick={()=>submit("customize",profiles.name,edits)}>Save project overrides</button>}
+    <p><label>New profile name <input maxLength={80} aria-label="New profile name" style={{maxWidth:"100%"}} value={name} onChange={e=>setName(e.target.value)}/></label>
+    <button disabled={!name.trim() || unavailable} onClick={()=>submit("save",name.trim(),Object.fromEntries(current.map(x=>[x.role,x.choice!])))}>Save as new profile</button></p>
+  </details>;
+}
 function Panel({session,close,count}:{session:SessionId;close:()=>void;count:(n:number)=>void}){
   const dialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{dialog.current?.showModal()},[]);
@@ -40,6 +87,7 @@ function Panel({session,close,count}:{session:SessionId;close:()=>void;count:(n:
   const api=held?.can.configure;
   const action=useAction(held);
   const workspace=useWorkspace(session,["info"]);
+  const offered=useSessionModels(session,"own");
   const make=workspace.kind==="ready"?workspace.held.can.make:undefined;
   const listed=useThings(session,{kind:SkillsKind,from:"here"});
   const row=listed.kind==="ready"?listed.rows[0]:undefined;
@@ -103,7 +151,7 @@ function Panel({session,close,count}:{session:SessionId;close:()=>void;count:(n:
         setCustom("{}");
       }
       count(state.members.filter(m=>m.phase!=="archived").length);
-      setView(state);
+      setView({...state,profiles:state.profiles??view?.profiles,managed:state.managed??view?.managed});
       setConfirm("");
     });
   }
@@ -123,17 +171,16 @@ function Panel({session,close,count}:{session:SessionId;close:()=>void;count:(n:
     }
   }catch(e){invalid=String(e)}
   function settings(r:View["roles"][number]){
-    const effective={...view?.baseline,...r.settings,skills:r.skills,...changes[r.id]};
+    const effective={...view?.baseline,...r.settings,...view?.profiles?.effective[r.id],skills:r.skills,...changes[r.id]};
     const patch=(fields:Override)=>setCustom(JSON.stringify({...changes,[r.id]:{...changes[r.id],...fields}},null,2));
     return <fieldset style={{minWidth:0}} disabled={!!invalid}><legend>{r.displayName} settings</legend>
-      {(["provider","model"] as const).map(k=><label style={{display:"block",padding:6}} key={k}>{k}
-        <input style={{maxWidth:"100%"}} placeholder={r.settings[k]??view?.baseline?.[k]??"unknown"} value={changes[r.id]?.[k]??""}
-          onChange={e=>patch({[k]:e.target.value||undefined})}/></label>)}
-      {(["thinking","communication"] as const).map(k=><label style={{display:"block",padding:6}} key={k}>{k}
-        <select style={{maxWidth:"100%"}} value={changes[r.id]?.[k]??""} onChange={e=>patch({[k]:e.target.value||undefined})}>
-          <option value="">Inherit ({r.settings[k]??view?.baseline?.[k]??"unknown"})</option>
-          {(k==="thinking"?["off","minimal","low","medium","high","xhigh"]:["orchestrated","direct"]).map(v=><option key={v}>{v}</option>)}
-        </select></label>)}
+      <ModelPicker models={offered.kind==="ready"?offered.rows:undefined} value={effective.provider && effective.model && effective.thinking?
+        {provider:effective.provider,model:effective.model,thinking:effective.thinking} as ModelChoice:null} onChange={choice=>patch(choice)}/>
+      <label style={{display:"block",padding:6}}>Communication
+        <select value={changes[r.id]?.communication??""} onChange={e=>patch({communication:e.target.value as Override["communication"]||undefined})}>
+          <option value="">Inherit ({r.settings.communication??"orchestrated"})</option>
+          <option>orchestrated</option><option>direct</option>
+        </select></label>
       {(["tools","skills","mandatorySkills"] as const).map(k=><div key={k}><strong>{k}</strong>
         {(k==="tools"?r.settings.tools:r.skills)?.map(id=>{
           const values:string[]=effective[k]??[];
@@ -218,6 +265,13 @@ function Panel({session,close,count}:{session:SessionId;close:()=>void;count:(n:
     {api && <button style={buttonStyle} disabled={action.pending} onClick={()=>run(c=>api.status({},c))}>Refresh status and results</button>}
     {api && view && <fieldset disabled={action.pending} style={{border:0,padding:0,minWidth:0,margin:0}}>
       <p>Shared files and direct messages. Creation disables Home and Project Skills for the whole session.</p>
+      {view.profiles && <Profiles key={view.profiles.revision} session={session} view={view} profiles={view.profiles}
+        locked={!!managed && !view.retryTask} save={cmd=>run(c=>api.profile(cmd,c))}
+        retry={()=>run(async c=>{
+          const task=view.retryTask!;
+          setProject(JSON.parse(await api.execution({action:"retry",version:task.version,task:task.id,profileRevision:view.profiles!.revision},c)));
+          return api.status({},c);
+        })}/>}
       <details><summary style={{padding:"8px 0",cursor:"pointer"}}>Session Skills · {view.native.local?"local":"inherited"}</summary>
         {view.warning} Only AgentCraft submissions check readiness. Native sends may reach the provider during setup. Analysts return text. QA needs an external runner for builds. Open Manage team from the session header. This also affects the main agent. After archive check for newer edits before restoring previous local values or removing the override to inherit.</details>
       <details><summary style={{padding:"8px 0",cursor:"pointer"}}>Project execution · preview</summary>

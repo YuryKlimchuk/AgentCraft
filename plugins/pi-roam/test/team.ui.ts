@@ -77,6 +77,18 @@ for(const [role,local] of [["editor",false],["editor",true],["viewer",false]] as
     })()`);
     await seen("Business Analyst");
     await seen("1.1.4");
+    if(local){
+      await seen("Team profile · Session defaults");
+      await b.evaluate("[...document.querySelectorAll('dialog summary')].find(x=>x.innerText.includes('Team profile')).click()");
+      await b.type('dialog input[aria-label="New profile name"]',"Pilot");
+      await click("Save as new profile");
+      await wait("!!document.querySelector('dialog option[value=Pilot]')");
+      await b.evaluate(`(()=>{
+        const el=document.querySelector('dialog select[aria-label="Project profile"]');
+        el.value="Pilot";el.dispatchEvent(new Event("change",{bubbles:true}));
+      })()`);
+      await seen("Team profile · Pilot");
+    }
     const choose=async(id:string)=>b.evaluate("document.querySelector('dialog [data-role="+id+"]').click()");
     const empty=async()=>{
       assert.equal(await b.evaluate("document.querySelectorAll('dialog [data-role]:checked').length"),0,"AC-18 empty selection");

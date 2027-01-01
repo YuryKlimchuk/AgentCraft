@@ -36,13 +36,14 @@ type Status="QUEUED"|"PREPARING"|"RUNNING"|"WAITING_FOR_HUMAN"|"VERIFYING"|"REWO
 export type Task=Input & {id:string;runId:string;mode:Mode;steps:string[];index:number;attempt:number;version:number;
   status:Status;previous?:Status;questions:Question[];artifacts:Artifact[];superseded?:Artifact[];bindings:Binding[];folder?:string;
   feedback?:string;draftId?:string;
+  retry?:{submission:number;kind:"unanswered"|"invalid-clarification"};
   retiring?:string;commitIntent?:import("./repository.ts").Intent;runnerDigest?:string;runnerBlocked?:boolean;
   publicationRequired?:boolean;attemptId?:string;
   automaticReturns?:Record<string,number>;
   attempts?:Record<string,number>;reason?:string;request?:{key:string;text:string;submission?:number};candidate?:string;started?:number};
 export type Project={schema:1;projectId:string;session:string;owner:string;revision:number;tasks:Task[];
   policy:{maxTasks:number;maxReturns:number;metrics:boolean};
-  audit:{attemptId?:string;task:string;step:string;version:number;at:number;actor:string;event:string}[];
+  audit:{attemptId?:string;profileRevision?:number;task:string;step:string;version:number;at:number;actor:string;event:string}[];
   metrics:{usage?:Measurement;attemptId?:string;flow:Flow;role:string;profile?:string;event:string;duration:number|null}[]};
 
 // Server-local private storage only. Publish immutable generations with a no-replace link.
@@ -119,12 +120,12 @@ export function journal(root:string,projectId:string){
   }
   return {load,save,claim,draft};
 }
-export function event(p:Project,t:Task,actor:string,name:string,status:Status){
+export function event(p:Project,t:Task,actor:string,name:string,status:Status,profileRevision?:number){
   const step=t.steps[t.index],at=Date.now();
   if(name==="start") t.started=at;
   t.status=status;
   if(name==="start") t.attemptId=randomUUID();
-  p.audit.push({...t.attemptId && {attemptId:t.attemptId},task:t.id,step,at,actor,event:name,version:++t.version});
+  p.audit.push({...profileRevision!==undefined && {profileRevision},...t.attemptId && {attemptId:t.attemptId},task:t.id,step,at,actor,event:name,version:++t.version});
   if(p.policy.metrics) p.metrics.push({...t.attemptId && {attemptId:t.attemptId},flow:t.flow,role:producer[step],profile:t.bindings.find(b=>b.roleId===producer[step])?.revision,
     event:name.split(" ")[0],duration:t.started===undefined?null:at-t.started});
 }

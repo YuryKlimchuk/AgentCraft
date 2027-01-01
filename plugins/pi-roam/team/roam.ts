@@ -92,7 +92,7 @@ type Outcome={roleId:string;agentInstanceId?:string;state:string;problem?:string
 type Waiting<T>=Parameters<typeof until<T>>[0];
 export function manager(session:SessionId,roles:Definition[],settings:Waiting<State>,
   harness:Waiting<OpenHarness|undefined>,held:Waiting<Holding|null|undefined>){
-  async function access(parent:Context){
+  async function access(parent:Context,modelSettings?:(project:string)=>import("./schema.ts").ModelMap){
     // The worker serializes mutations. Each member gets a fresh deadline.
     let c=withAbortSignal(AbortSignal.timeout(20000),parent);
     const open=await until(harness,v=>!!v,c);
@@ -269,6 +269,11 @@ export function manager(session:SessionId,roles:Definition[],settings:Waiting<St
         baseline:state().model,roles:roles.map(r=>({id:r.id,displayName:r.displayName,description:r.description,version:r.version,
           notes:Object.fromEntries(r.catalog.map(s=>[s.id,s.description])),skills:r.catalog.map(s=>s.id),settings:r.settings})),members,warning});
     }
+    function project(){
+      const info=held.value?.here.info.value;
+      ensure(info?.present && info.workspace===session && info.parent,"Missing project workspace");
+      return info.parent;
+    }
     type Selection={roleId:string;override?:Override}[];
     async function plan(selected:Selection,expected?:string){
       const current=await read();
@@ -281,10 +286,11 @@ export function manager(session:SessionId,roles:Definition[],settings:Waiting<St
       unique(selected.map(x=>x.roleId),"role");
       const baseline=state().model;
       ensure(baseline,"Choose a session model first");
+      const models=modelSettings?.(project())??{};
       return selected.map(item=>{
         const role=roles.find(r=>r.id===item.roleId);
         ensure(role,"Unknown role");
-        const config=resolve(role,baseline,override(item.override??{}));
+        const config=resolve(role,baseline,override({...models[role.id],...item.override}));
         modelOf(config);
         const prior=current?.members.find(m=>m.roleId===role.id && m.phase!=="archived");
         return {role,config,prior};
@@ -337,17 +343,54 @@ export function manager(session:SessionId,roles:Definition[],settings:Waiting<St
         ensure(msg?.role==="assistant","Missing main response");
         return msg.content.flatMap(part=>part.type==="text"?[part.text]:[]).join("");
       },
-      project(){
-        const info=held.value?.here.info.value;
-        ensure(info?.present && info.workspace===session && info.parent,"Missing project workspace");
-        return info.parent;
-      },
+      project,
       async folder(){
         const team=await read();
         ensure(team && team.folder===state().location?.folder,"Missing working folder");
         return team.folder;
       },
       status,
+      async applyModels(bindings:import("./execution.ts").Binding[]){
+        const team=await read();
+        ensure(team && team.members.filter(m=>m.phase!=="archived").length===bindings.length,"Team changed");
+        const choices=modelSettings?.(project())??{};
+        const configure=withTicks(open!.objects?.agent,"configure");
+        const pending=[];
+        for(const b of bindings){
+          const m=member(team,session,b.conversationId);
+          ensure(m && b.sessionId===session && m.agentInstanceId===b.agentInstanceId && m.teamId===b.teamId &&
+            m.revision===b.revision && m.roleId===b.roleId && m.phase==="ready","Stale model binding");
+          const baseline=state().model;
+          const role=roles.find(r=>r.id===m.roleId);
+          ensure(role && baseline,"Missing role or session model");
+          const choice=choices[m.roleId]??modelOf(resolve(role,baseline));
+          const config={...m.config,...choice};
+          const model=modelOf(config);
+          if(JSON.stringify(model)===JSON.stringify(modelOf(m.config))) continue;
+          ensure(configure,"Missing model configuration permission");
+          ensure(!await reconcile(m),"Delivery uncertain");
+          if(m.submission!==null){
+            const sub=await durable.submission(m.submission as SubmissionId,c);
+            const rec=await sub?.status(c);
+            ensure(rec?.status==="done" || rec?.status==="unanswered","Submission still active or missing");
+          }
+          await conversation(m);
+          ensure(trusted(team,session,keyOf(m),roles,state(),held.value),"Binding changed");
+          pending.push({m,config,model});
+        }
+        for(const {m,config,model} of pending){
+          c=withAbortSignal(AbortSignal.timeout(20000),parent);
+          const conversation=keyOf(m);
+          await configure!.setModel({conversation,model},c);
+          await until(settings,v=>{
+            const selected=v?.known && v.conversations.get(conversation)?.model;
+            return !!selected && selected.provider===model.provider && selected.model===model.model && selected.thinking===model.thinking;
+          },c);
+          await open!.ready(c);
+          await update(m,{config},"model-changed");
+          await verify(team,m);
+        }
+      },
       async preflight(selected:Selection,expected?:string){
         const planned=await plan(selected,expected);
         for(const {prior,role,config} of planned)

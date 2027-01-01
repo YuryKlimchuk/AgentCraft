@@ -10,7 +10,7 @@ import type {PiRoamPrincipal} from "@earendil-works/pi-roam/v1";
 
 type Ops=Awaited<ReturnType<ReturnType<typeof manager>["access"]>>;
 type Snapshot={problem?:string;teamId?:string;members:(Instance & {usage?:import("./execution.ts").Measurement;problem?:string;retryKey?:string;result?:string;run?:string})[]};
-export type Command={draftId?:string;digest?:string;projectId?:string;action:"card"|"dismiss"|"start"|"inspect"|"advance"|"pause"|"resume"|"cancel"|"answer"|"recheck"|"revoke"|"recommend";
+export type Command={profileRevision?:number;draftId?:string;digest?:string;projectId?:string;action:"retry"|"card"|"dismiss"|"start"|"inspect"|"advance"|"pause"|"resume"|"cancel"|"answer"|"recheck"|"revoke"|"recommend";
   version:number;product?:boolean;checklist?:boolean;metrics?:boolean;delegation?:Input["delegation"];task?:string;goal?:string;criteria?:string;mode?:Mode;flow?:Flow;question?:string;gate?:GateAction;answer?:string;grounds?:string};
 export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session:string,roles:Definition[]){
   ensure(person.kind==="person","Person required");
@@ -104,6 +104,21 @@ export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session
   }
   const task=p.tasks.find(t=>t.id===cmd.task);
   ensure(task,"Missing task");
+  if(cmd.action==="retry"){
+    ensure(task.status==="BLOCKED" && task.retry && folder===task.folder,"No confirmed retry");
+    const role=producer[task.steps[task.index]];
+    const binding=task.bindings.find(b=>b.roleId===role);
+    const snapshot=await status();
+    const m=snapshot.members.find(x=>x.agentInstanceId===binding?.agentInstanceId);
+    ensure(binding && m && !m.retryKey && m.submission===task.retry.submission &&
+      m.run===(task.retry.kind==="unanswered"?"unanswered":"done") && m.phase==="ready" &&
+      m.sessionId===session && m.teamId===binding.teamId && m.conversationId===binding.conversationId &&
+      m.revision===binding.revision && m.roleId===role,"Reconcile the previous submission before retry");
+    await ops.applyModels(task.bindings);
+    task.reason=undefined;task.request=undefined;task.retry=undefined;
+    event(p,task,p.owner,"retry-confirmed","QUEUED",cmd.profileRevision);save();
+    return output();
+  }
   if(cmd.action==="recommend"){
     const q=task.questions.at(-1);
     ensure(task.questions.filter(x=>!x.answer && !x.obsolete).length===1,"Select one question before requesting advice");
@@ -291,9 +306,11 @@ export async function execute(ops:Ops,cmd:Command,person:PiRoamPrincipal,session
         }};
       }
       receive(p,task,b,task.version,m.result,verification);
+      if("error" in parsed) task.retry={submission:m.submission,kind:"invalid-clarification"};
       save();
       await consult();
     }else if(m.run==="done" || m.run==="unanswered" || m.run==="missing"){
+      if(m.run==="unanswered") task.retry={submission:m.submission,kind:"unanswered"};
       task.reason=m.run==="done"?"Empty submission result":"Submission "+m.run;
       event(p,task,"worker","interrupted","BLOCKED");save();
     }

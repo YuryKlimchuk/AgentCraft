@@ -196,6 +196,7 @@ function Progress({card,send}:Props){
       <p style={text}>{t.feedback}</p>
       <button type="button" style={primary} onClick={()=>send({action:"resume",task:t.id,question:card.recovery,digest:q?.digest})}>Продолжить доработку</button>
     </div>:t.status==="BLOCKED" && t.reason && <p style={{margin:"6px 0"}}>{needsRunner?"Настройте среду запуска проверок проекта и нажмите «Проверить runner».":t.reason}</p>}
+    {t.status==="BLOCKED" && t.retry && <p>Откройте Manage team → Team profile, проверьте модели и нажмите Retry для этого шага.</p>}
     {current && q && <Questions key={step} card={card} send={send}/>}
     {(old.length>0 || a) && <Evidence rows={[...old,...a?[a]:[]]}/>}
     <details><summary style={{padding:"7px 0",cursor:"pointer"}}>Ход работы и решения</summary>

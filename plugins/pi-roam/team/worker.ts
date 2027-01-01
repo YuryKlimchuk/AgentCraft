@@ -1,3 +1,4 @@
+import {profileStore} from "./profiles.ts";
 import {drive} from "./background.ts";
 import {homedir} from "node:os";
 import {checkContent,journal} from "./execution.ts";
@@ -25,11 +26,22 @@ export default defineFacet(host=>{
     const run=async (c:Context,
       fn:(ops:Awaited<ReturnType<ReturnType<typeof manager>["access"]>>)=>Promise<string>)=>{
       ensure(runtime.value.session===session && principal.kind==="person","Session editor required");
-      const job=queue.then(async()=>fn(await service.access(c)));
+      const job=queue.then(async()=>fn(await service.access(c,id=>library(id).view().effective)));
       queue=job.then(()=>{},()=>{});
       return job;
     };
     type Ops=Awaited<ReturnType<typeof service.access>>;
+    const library=(project:string)=>{
+      ensure(principal.kind==="person","Person required");
+      return profileStore(homedir()+"/.agentcraft-team",principal.person,project,roles.map(r=>r.id));
+    };
+    const retryable=(ops:Ops)=>{
+      const p=journal(homedir()+"/.agentcraft-team",ops.project()).load();
+      const t=p?.tasks.at(-1);
+      return p && principal.kind==="person" && p.owner===principal.person && p.session===session &&
+        t?.status==="BLOCKED" && t.retry?{id:t.id,step:t.steps[t.index],version:p.revision}:undefined;
+    };
+    const status=async(ops:Ops)=>JSON.stringify({...JSON.parse(await ops.status()),managed:managed(ops),retryTask:retryable(ops),profiles:library(ops.project()).view()});
     const managed=(ops:Ops)=>{
       const project=journal(homedir()+"/.agentcraft-team",ops.project()).load();
       return project?.session===session && project.tasks.some(t=>!["CANCELLED","DONE"].includes(t.status));
@@ -37,10 +49,19 @@ export default defineFacet(host=>{
     const manual=(ops:Ops)=>ensure(!managed(ops),"Managed task active. Use the main conversation.");
     return {
       execution:(cmd,c)=>run(c,async ops=>{
+        if(cmd.action==="retry"){
+          const current=library(ops.project()).view();
+          ensure(cmd.profileRevision===current.revision,"Profile changed. Refresh status.");
+        }
         try{return await execute(ops,cmd,principal,session,roles)}
         finally{if(cmd.action!=="card" && cmd.action!=="inspect" && cmd.action!=="advance") notify()}
       }),
-      status:(_,c)=>run(c,async ops=>JSON.stringify({...JSON.parse(await ops.status()),managed:managed(ops)})),
+      status:(_,c)=>run(c,status),
+      profile:(cmd,c)=>run(c,async ops=>{
+        if(cmd.action!=="save" && !retryable(ops)) manual(ops);
+        library(ops.project()).change(cmd);
+        return status(ops);
+      }),
       preflight:({roles,expected},c)=>run(c,ops=>{manual(ops);return ops.preflight(roles,expected)}),
       create:({roles,expected},c)=>run(c,ops=>{manual(ops);return ops.create(roles,expected)}),
       send:({agentInstanceId,text,requestId},c)=>run(c,ops=>{

@@ -45,7 +45,12 @@ No automatic correction request is sent.
   with the current state, reason and next action in the interface language.
   Distinguish a missing runner from a Developer who has started work.
 
-## Agreed feature · Q1 · Reusable team profiles
+## Development build · Q1 · Reusable team profiles
+
+The first profile implementation uses a private library per editor.
+Each saved profile has separate overrides per project. Saving a new
+profile and selecting it are distinct actions. The prior manifest
+version remains in place for development checks.
 
 Select a named team profile when creating a project. Each role inherits
 its provider, model and thinking level from the profile. Override a role
@@ -57,7 +62,12 @@ thinking levels. Require no manual IDs or credentials. If a saved choice
 is unavailable, identify the affected role and let the owner choose a
 replacement.
 
-## Agreed feature · Q2 · Manual switch to a backup profile
+## Development build · Q2 · Manual switch to a backup profile
+
+The current retry path covers a confirmed unanswered submission and
+an invalid clarification. Unknown deliveries stay blocked. Provider
+errors outside these cases still need separate testing. The worker
+keeps the existing conversations and rechecks the bindings before sending.
 
 Prepare a named backup profile in advance. If a provider fails, show the
 affected step and preserve task progress. The owner selects the backup

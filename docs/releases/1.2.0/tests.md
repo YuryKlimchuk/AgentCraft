@@ -38,6 +38,29 @@ installed in the owner's session. The joint pilot has not started.
     zero errors. A separate `npm run team:build` in a temporary directory
     packaged 7 roles and 36 skills.
 
+- 2027-01-02 · Profile increment on `release/1.2.0` from `c2d9770`.
+  macOS, Node 26.15.1, Pi Roam 1.12.0. Scripted providers only.
+  - A01, A26 · `bash tests/run.sh` passed 132 asset, 241 validator
+    and 252 setup checks. `bash scripts/run-roam-integration.sh` passed
+    61 overlapping package and unit tests, 4 watcher cycles and 15 server
+    tests including the native switch. All 30 watchers closed without error.
+  - A02, A04, A05 · Initial `npm run check` passed 63 unit and 4
+    package tests with local watcher warnings. Two synthetic provider IDs,
+    two projects and two owners exercised persistence, switching, stale
+    changes and private overrides. A simulated unanswered submission
+    stayed blocked through polling. A missing delivery rejected retry.
+    One confirmed retry produced one new request despite a duplicate click.
+  - A03 · Optional retry metadata records the previous submission and kind.
+    A confirmed retry records the owner and profile revision. Model changes
+    use the existing member history. Saving settings alone starts no task.
+  - A26 · Standalone disposable Team test initially used a noncanonical
+    macOS temporary path. Retest with `TMPDIR=/private/tmp` passed. Switching
+    to faux-thinking and restoring the original model preserved conversation
+    identity and generated zero requests.
+  - A27 · Chrome first exposed a missing profile section. After wiring it
+    into the dialog all five scenarios passed including saving and selecting
+    the profile with a test provider. Live provider outages remain untested.
+
 For each run append the date, check IDs, source revision or build, environment,
 command or action, outcome and evidence. Record failures and blockers with
 their follow-up. Update the matching rows below. Mark affected prior results
@@ -51,8 +74,8 @@ separately from individual test assertions.
 | A01 | Repository | Run the asset, validator and setup suites on the candidate revision. | Passed · first increment |
 | A02 | Plugin | Run type checking, plugin validation, unit and package tests. Report overlapping runs separately. | Passed with watcher warning |
 | A03 | Project journal | Replay successful and failed steps, a clarification, a blocked step and restart. Reconstruct the sequence by task, role and attempt. Check reasons, timestamps, gate results, owner input and no duplicate events. Compare metrics on and off, missing usage and legacy journal reads. | Partial · clarification replay |
-| A04 | Team profiles | Use two configured test providers. Pick models and supported thinking levels without typing IDs. Reopen two projects sharing a profile and verify an override affects only one. Remove a model and verify no silent substitution. | Not run |
-| A05 | Provider outage | Simulate failure. Assert zero backup requests after failure and after manual profile selection. Explicit retry must resume the interrupted step once. Check uncertain delivery, duplicate clicks, a role added later, manual restoration and the unaffected second project. | Not run |
+| A04 | Team profiles | Use two configured test providers. Pick models and supported thinking levels without typing IDs. Reopen two projects sharing a profile and verify an override affects only one. Remove a model and verify no silent substitution. | Partial · persistence and selection passed |
+| A05 | Provider outage | Simulate failure. Assert zero backup requests after failure and after manual profile selection. Explicit retry must resume the interrupted step once. Check uncertain delivery, duplicate clicks, a role added later, manual restoration and the unaffected second project. | Partial · simulated retry and native switch passed |
 | A06 | Full cycle | Request planning and development together. Verify the initial scope preview, required approvals and runner checks before Developer dispatch. | Not run |
 | A07 | Execution modes | Verify only SUPERVISED and AUTONOMOUS are offered. Check owner answers, delegated routine questions, exclusions and exhausted limits. Require owner approval of documents in both modes. | Not run |
 | A08 | Batch mode | Verify a single selector for the batch. All tasks retain the chosen mode across restart and resumption under either blocker policy. Reject conflicting per-task modes. | Not run |

@@ -738,3 +738,72 @@ test("A25 input evidence is bound to the checked document and excludes verifier 
   delete g.revision;
   assert.deepEqual(read().inputs[0].gates,[]);
 });
+
+import {profileStore} from "../team/profiles.ts";
+import type {ModelChoice} from "@earendil-works/pi-roam/v1/harness";
+test("A04 personal profiles restore project overrides after switching and reopening",()=>{
+  const root=join(dir,"profiles");
+  const open=(project:string,owner="alice")=>profileStore(root,owner,project,["analyst","developer"]);
+  const a=open("A"),b=open("B");
+  const primary={provider:"one",model:"first",thinking:"high"} as ModelChoice;
+  const backup={provider:"two",model:"second",thinking:"off"} as ModelChoice;
+  const rows=(choice:ModelChoice)=>["analyst","developer"].map(role=>({role,choice}));
+  a.change({revision:0,action:"save",name:"Daily",rows:rows(primary)});
+  assert.equal(a.view().name,"");
+  assert.throws(()=>b.change({revision:0,action:"select",name:"Daily",rows:[]}),/Refresh/);
+  b.change({revision:1,action:"select",name:"Daily",rows:[]});
+  a.change({revision:2,action:"select",name:"Daily",rows:[]});
+  a.change({revision:3,action:"customize",name:"Daily",rows:[{role:"analyst",choice:backup}]});
+  a.change({revision:4,action:"save",name:"Reserve",rows:rows(backup)});
+  a.change({revision:5,action:"select",name:"Reserve",rows:[]});
+  assert.deepEqual(open("A").view().effective,{analyst:backup,developer:backup});
+  a.change({revision:6,action:"select",name:"Daily",rows:[]});
+  assert.deepEqual(open("A").view().effective,{analyst:backup,developer:primary});
+  assert.deepEqual(open("B").view().effective,{analyst:primary,developer:primary});
+  assert.equal(open("A","bob").view().profiles.length,0);
+  assert.throws(()=>a.change({revision:7,action:"save",name:"Partial",rows:rows(backup).slice(1)}));
+  assert.throws(()=>a.change({revision:7,action:"save",name:"Daily",rows:rows(backup)}));
+  assert.throws(()=>a.change({revision:7,action:"select",name:"Unknown",rows:[]}));
+  assert.equal(a.view().revision,7);
+});
+
+test("A05 unanswered submission waits for one explicit retry and rejects stale delivery",async t=>{
+  const old=process.env.HOME;
+  process.env.HOME=dir;
+  t.after(()=>{process.env.HOME=old});
+  const project="retry-confirmation",root=join(dir,".agentcraft-team");
+  const store=journal(root,project),p=store.claim("session","owner");
+  const [task]=enqueue(p,[sample(201)],"SUPERVISED");
+  task.folder=dir;task.bindings=[analyst];
+  task.request={key:"original",text:"request",submission:42};
+  event(p,task,"worker","start","RUNNING");store.save(p);
+  let requests=0,switches=0;
+  const row={...analyst,phase:"ready",submission:42,run:"unanswered",config:{tools:[],skills:[]}};
+  const status=()=>JSON.stringify({teamId:"t",members:[row]});
+  const ops={project:()=>project,location:()=>dir,folder:()=>dir,status,
+    applyModels:()=>{switches++},
+    send:(_id:string,_text:string,request:string)=>{
+      requests++;
+      Object.assign(row,{request,submission:43,run:"running"});
+      return status();
+    }};
+  const call=(action:"retry"|"advance",version=store.load()!.revision)=>execute(ops as never,
+    {action,task:task.id,version},{kind:"person",person:"owner",name:"Owner"} as never,"session",[{id:"analyst",catalog:[]}] as never);
+  await call("advance");
+  const paused=store.load()!;
+  assert.equal(paused.tasks[0].status,"BLOCKED");
+  await call("advance");
+  assert.equal(requests+switches,0);
+  row.run="missing";
+  await assert.rejects(call("retry"),/Reconcile/);
+  assert.equal(requests+switches,0);
+  row.run="unanswered";
+  await call("retry");
+  assert.equal(switches,1);
+  assert.equal(requests,0);
+  await assert.rejects(call("retry",paused.revision),/Refresh/);
+  await call("advance");
+  await call("advance");
+  assert.equal(requests,1);
+  assert.equal(store.load()!.audit.filter(e=>e.event==="retry-confirmed").length,1);
+});
